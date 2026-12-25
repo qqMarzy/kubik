@@ -19,7 +19,7 @@ export const OFFICES = [
 
 const PING = 8000; // как часто спрашиваем сервер, на месте ли он
 const DEAF = 24000; // столько тишины — связь оборвалась, даже если браузер этого не заметил
-const PATIENCE = 9000; // столько ждём ответа при подключении
+const PATIENCE = 12000; // столько ждём каждого ответа при подключении: в слабой сети они идут долго
 const SOON = 300; // первая попытка после обрыва; каждая следующая вдвое позже
 
 const utf8 = new TextEncoder();
@@ -48,12 +48,17 @@ function packet(kind, ...parts) {
   return out;
 }
 
-/** Одно подключение: само восстанавливается после обрыва. */
-function line({ url, user, password }, topic, { onNote, onChange }) {
+/**
+ * Одно подключение: само восстанавливается после обрыва. onTrace(текст) — что с ним
+ * происходит, для страницы tools/mail.html.
+ */
+export function line({ url, user, password }, topic, { onNote, onChange, onTrace = () => {} }) {
   let socket = null;
   let ready = false;
   let closed = false;
   let heard = 0; // когда сервер последний раз подавал голос
+  let asked = 0; // когда мы последний раз спросили, на месте ли он…
+  let lag = 0; // …и сколько ждали ответа
   let pause = SOON; // сколько ждать перед новой попыткой
   let timer = 0;
   let buffer = new Uint8Array(0);
@@ -62,16 +67,22 @@ function line({ url, user, password }, topic, { onNote, onChange }) {
     clearTimeout(timer);
     if (closed) return;
     buffer = new Uint8Array(0);
+    onTrace('подключаюсь');
     let mine;
     try {
       mine = new WebSocket(url, 'mqtt');
     } catch (e) {
+      onTrace(`не открывается: ${e.message}`);
       timer = setTimeout(connect, 15000);
       return;
     }
     socket = mine;
+    hope();
     mine.binaryType = 'arraybuffer';
     mine.onopen = () => {
+      if (socket !== mine) return;
+      onTrace('соединение открыто');
+      hope();
       const name = 'kubik' + Math.random().toString(36).slice(2, 12);
       const flags = 2 | (user ? 0xc0 : 0); // каждый раз начинаем с чистого листа
       mine.send(packet(0x10, text('MQTT'), [4, flags, 0, 40], text(name), user ? text(user) : [], user ? text(password) : []));
@@ -81,8 +92,19 @@ function line({ url, user, password }, topic, { onNote, onChange }) {
       heard = Date.now();
       read(new Uint8Array(event.data));
     };
-    mine.onclose = () => socket === mine && retry();
-    timer = setTimeout(() => socket === mine && !ready && retry(), PATIENCE);
+    mine.onclose = ({ code, reason }) => {
+      onTrace(`закрыто: ${code} ${reason || ''}`);
+      if (socket === mine) retry();
+    };
+  }
+
+  /** Ждём следующего ответа. Терпения хватает на каждый шаг, а не на все сразу. */
+  function hope() {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      onTrace('не дождались ответа');
+      retry();
+    }, PATIENCE);
   }
 
   /** Бросаем это подключение и скоро пробуем снова. */
@@ -112,7 +134,7 @@ function line({ url, user, password }, topic, { onNote, onChange }) {
     joined.set(buffer);
     joined.set(bytes, buffer.length);
     buffer = joined;
-    for (;;) {
+    while (socket) {
       let at = 1, size = 0, shift = 0, byte = 128;
       while (byte & 128) {
         if (at >= buffer.length || shift > 21) return;
@@ -129,10 +151,13 @@ function line({ url, user, password }, topic, { onNote, onChange }) {
   function take(kind, body) {
     switch (kind >> 4) {
       case 2: // сервер впустил или нет
-        if (body[1]) retry();
-        else socket.send(packet(0x82, [0, 1], text(topic), [0]));
+        onTrace(body[1] ? `сервер не впустил: ${body[1]}` : 'сервер впустил');
+        if (body[1]) return retry();
+        hope();
+        socket.send(packet(0x82, [0, 1], text(topic), [0]));
         break;
       case 9: // подписка оформлена
+        onTrace(body[2] === 0x80 ? 'подписаться не дали' : 'подписка есть');
         if (body[2] === 0x80) return retry();
         ready = true;
         pause = SOON;
@@ -144,10 +169,17 @@ function line({ url, user, password }, topic, { onNote, onChange }) {
         onNote(body.slice(skip));
         break;
       }
+      case 13: // сервер на месте
+        lag = Date.now() - asked;
+        break;
     }
   }
 
-  const ping = () => ready && socket.readyState === 1 && socket.send(packet(0xc0));
+  function ping() {
+    if (!ready || socket.readyState !== 1) return;
+    asked = Date.now();
+    socket.send(packet(0xc0));
+  }
   const watch = setInterval(() => {
     if (!ready) return;
     if (Date.now() - heard > DEAF) retry();
@@ -175,7 +207,8 @@ function line({ url, user, password }, topic, { onNote, onChange }) {
       }
       const before = heard, mine = socket;
       ping();
-      setTimeout(() => socket === mine && ready && heard === before && retry(), 1800);
+      const wait = Math.min(1800 + lag * 3, 6000); // медленный сервер — ещё не пропавший
+      setTimeout(() => socket === mine && ready && heard === before && retry(), wait);
     },
 
     close() {

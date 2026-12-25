@@ -144,6 +144,7 @@ export function createPad({ view, calm }) {
       },
       onLink(n) {
         linked = n;
+        if (quiet) render();
       },
     });
     render();

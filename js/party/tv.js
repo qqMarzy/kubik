@@ -9,7 +9,7 @@ import { memory } from '../memory.js';
 import { stayAwake } from '../awake.js';
 
 const KEEP = 3 * 60 * 60 * 1000; // столько помним комнату: страницу могли обновить, а телевизор — выключить
-const HOPE = 7000; // столько ждём связи, прежде чем жаловаться
+const HOPE = 12000; // столько ждём связи, прежде чем жаловаться
 
 const spaced = (code) => `${code.slice(0, 3)} ${code.slice(3)}`;
 const defaults = (game) => {

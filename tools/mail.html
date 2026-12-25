@@ -20,88 +20,47 @@
   <p>Через эти серверы телевизор и телефоны передают друг другу записки. Хватает одного рабочего.</p>
   <section id="list"></section>
   <script type="module">
-    import { OFFICES } from '../js/party/mail.js';
+    // Подключается тот же код, что и в игре, — просто рассказывает, что происходит.
+    import { OFFICES, line } from '../js/party/mail.js';
 
-    const list = document.getElementById('list');
-    const utf8 = new TextEncoder();
-    const word = (s) => [utf8.encode(s).length >> 8, utf8.encode(s).length & 255].concat(Array.from(utf8.encode(s)));
-    const packet = (kind, body) => {
-      const size = [];
-      let rest = body.length;
-      do {
-        size.push(rest > 127 ? (rest & 127) | 128 : rest);
-        rest >>= 7;
-      } while (rest);
-      return new Uint8Array([kind].concat(size, body));
-    };
+    // Другой сервер можно проверить так: mail.html?try=wss://адрес/mqtt
+    const extra = new URLSearchParams(location.search).getAll('try').map((url) => ({ url }));
 
-    function check({ url, user, password }) {
+    for (const office of OFFICES.concat(extra)) {
       const box = document.createElement('div');
-      box.innerHTML = '<b></b> <span></span><small></small>';
+      box.innerHTML = '<b></b> <span>— подключаюсь</span><small></small>';
       const [name, state, log] = box.children;
-      name.textContent = url.replace(/^wss:\/\//, '');
-      list.append(box);
-      const born = performance.now();
-      const lines = [];
-      const say = (text) => {
-        lines.push(`${((performance.now() - born) / 1000).toFixed(1)} с  ${text}`);
-        log.textContent = lines.slice(-9).join('\n');
-      };
+      name.textContent = office.url.replace(/^wss:\/\//, '');
+      document.getElementById('list').append(box);
+
+      const born = performance.now(), lines = [], trips = [];
+      let last = '';
       const topic = `kubik/test/${Math.random().toString(36).slice(2)}`;
-      const trips = [];
-      let tries = 0;
-
-      function connect() {
-        tries++;
-        let sent = 0, timer = 0, ping = 0, open = 0;
-        let socket;
-        try {
-          socket = new WebSocket(url, 'mqtt');
-        } catch (e) {
-          say(`не открывается: ${e.message}`);
-          return;
-        }
-        socket.binaryType = 'arraybuffer';
-        say(`попытка ${tries}`);
-        const send = () => {
-          sent = performance.now();
-          socket.send(packet(0x30, word(topic).concat(new Array(1400).fill(120))));
-        };
-        socket.onopen = () => {
-          open = performance.now();
-          say('соединение открыто');
-          const flags = 2 | (user ? 0xc0 : 0);
-          socket.send(packet(0x10, word('MQTT').concat(4, flags, 0, 40, word(`kubik${Math.random().toString(36).slice(2, 12)}`), user ? word(user) : [], user ? word(password) : [])));
-        };
-        socket.onmessage = (event) => {
-          const data = new Uint8Array(event.data), kind = data[0] >> 4;
-          if (kind === 2) {
-            say(data[3] ? `сервер не впустил: ${data[3]}` : 'сервер впустил');
-            socket.send(packet(0x82, [0, 1].concat(word(topic), 0)));
-          } else if (kind === 9) {
-            say('подписка есть');
-            send();
-            timer = setInterval(send, 2000);
-            ping = setInterval(() => socket.send(new Uint8Array([0xc0, 0])), 8000);
-          } else if (kind === 3) {
-            trips.push(Math.round(performance.now() - sent));
-            box.className = 'ok';
-            state.textContent = `— работает, туда и обратно ${trips.slice().sort((a, b) => a - b)[trips.length >> 1]} мс, записок ${trips.length}`;
-          }
-        };
-        socket.onclose = (event) => {
-          clearInterval(timer);
-          clearInterval(ping);
-          box.className = '';
-          state.textContent = '— нет связи';
-          say(`закрыто, код ${event.code}${event.reason ? ` ${event.reason}` : ''}${open ? `, прожило ${((performance.now() - open) / 1000).toFixed(1)} с` : ''}`);
-          if (tries < 6) setTimeout(connect, 1500 * tries);
-        };
-      }
-      connect();
+      const one = line(office, topic, {
+        onTrace(text) {
+          // Одинаковые попытки подряд не повторяем, только считаем.
+          const same = lines.length && last === text;
+          last = text;
+          lines.push(`${((performance.now() - born) / 1000).toFixed(1)} с  ${text}`);
+          if (!same) log.textContent = lines.slice(-8).join('\n');
+        },
+        onChange() {
+          box.className = one.ready ? 'ok' : '';
+          state.textContent = one.ready ? '— есть связь' : '— связь пропала';
+          if (one.ready) send();
+        },
+        onNote(bytes) {
+          trips.push(Math.round(performance.now() - new Float64Array(bytes.buffer, 0, 1)[0]));
+          state.textContent = `— работает: туда и обратно ${trips.slice().sort((a, b) => a - b)[trips.length >> 1]} мс, записок ${trips.length}`;
+        },
+      });
+      const send = () => {
+        const note = new Float64Array(175); // 1400 байт — примерно столько весит состояние игры
+        note[0] = performance.now(); // когда отправили
+        one.send(topic, new Uint8Array(note.buffer));
+      };
+      setInterval(send, 2000);
     }
-
-    OFFICES.forEach(check);
   </script>
 </body>
 </html>

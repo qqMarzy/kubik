@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <title>Кубик: приставка на одном экране</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    body, section { display: flex; justify-content: center; align-items: center; }
+    body { margin: 0; height: 100vh; background: #170f30; overflow: hidden; }
+    div { margin: 6px; border-radius: 10px; overflow: hidden; }
+    iframe { display: block; border: 0; transform-origin: 0 0; }
+  </style>
+</head>
+<body>
+  <section id="tv"></section>
+  <section id="pads"></section>
+  <!--
+    Телевизор и несколько телефонов рядом: проверить приставку одному, на компьютере.
+    Сколько телефонов — в адресе: party.html?pads=4. Связь настоящая, через те же серверы.
+  -->
+  <script>
+    const NAMES = ['Аня', 'Боря', 'Вика', 'Глеб', 'Даша', 'Егор', 'Женя'];
+    const TV = [1280, 720], PAD = [390, 760];
+    const count = Math.min(Math.max(Number(new URLSearchParams(location.search).get('pads')) || 2, 1), NAMES.length);
+
+    const frames = [];
+    function add(place, size, src) {
+      const box = document.createElement('div'), frame = document.createElement('iframe');
+      frame.width = size[0];
+      frame.height = size[1];
+      if (src) frame.src = src;
+      box.append(frame);
+      document.getElementById(place).append(box);
+      frames.push({ box, frame, size });
+      return frame;
+    }
+
+    const tv = add('tv', TV, '../#tv');
+    const pads = NAMES.slice(0, count).map((name, i) => {
+      const key = `pad${i + 1}`;
+      if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({ id: `test${i + 1}`, name }));
+      return add('pads', PAD);
+    });
+
+    // Телефоны «наводят камеру»: берут код прямо со страницы телевизора.
+    let code = '';
+    setInterval(() => {
+      const cells = tv.contentDocument ? tv.contentDocument.querySelectorAll('#tv .digits b') : [];
+      const now = Array.from(cells, (cell) => cell.textContent).join('');
+      if (now.length !== 6 || now === code) return;
+      code = now;
+      pads.forEach((pad, i) => {
+        if (pad.src) pad.contentWindow.location.hash = `#${code}`;
+        else pad.src = `../?as=${i + 1}#${code}`;
+      });
+    }, 300);
+
+    /** Телефоны справа от телевизора или под ним — смотря как выйдет крупнее. */
+    function layout() {
+      const gap = 12, row = count * PAD[0];
+      const beside = Math.min((innerWidth - (count + 1) * gap) / (TV[0] + row), (innerHeight - gap) / PAD[1]);
+      const below = Math.min((innerWidth - count * gap) / Math.max(TV[0], row), (innerHeight - 2 * gap) / (TV[1] + PAD[1]));
+      const scale = Math.max(beside, below);
+      document.body.style.flexDirection = below > beside ? 'column' : 'row';
+      frames.forEach(({ box, frame, size }) => {
+        frame.style.transform = `scale(${scale})`;
+        box.style.width = `${size[0] * scale}px`;
+        box.style.height = `${size[1] * scale}px`;
+      });
+    }
+    addEventListener('resize', layout);
+    layout();
+  </script>
+</body>
+</html>

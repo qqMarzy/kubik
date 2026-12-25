@@ -10,6 +10,8 @@ import { SIN, COS } from './camera.js';
 const CORE = HALF - ROUND;
 const SPREAD = 0.232; // от середины грани до точек, как в shaders.js
 const LAYERS = 10; // из стольких слоёв складывается мягкий край тени
+const FACE = CORE + ROUND * 0.72; // соседние грани сходятся посередине скруглённого ребра
+const BEND = 0.13; // насколько у граней срезаны углы, долей стороны
 const CORNERS = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => [i & 1 ? CORE : -CORE, i & 2 ? CORE : -CORE, i & 4 ? CORE : -CORE]);
 const PIPS = {
   1: [[0, 0]],
@@ -68,6 +70,19 @@ export function createFlatBrush(canvas, camera, colors) {
   function trace(points) {
     pen.beginPath();
     points.forEach((p, i) => (i ? pen.lineTo(p.x, p.y) : pen.moveTo(p.x, p.y)));
+    pen.closePath();
+  }
+
+  /** Четырёхугольник с мягкими углами. */
+  function traceSoft(p) {
+    const between = (a, b, k) => [a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k];
+    pen.beginPath();
+    p.forEach((corner, i) => {
+      const from = between(corner, p[(i + 3) % 4], BEND), to = between(corner, p[(i + 1) % 4], BEND);
+      if (i) pen.lineTo(from[0], from[1]);
+      else pen.moveTo(from[0], from[1]);
+      pen.quadraticCurveTo(corner.x, corner.y, to[0], to[1]);
+    });
     pen.closePath();
   }
 
@@ -158,10 +173,8 @@ export function createFlatBrush(canvas, camera, colors) {
         p[v] += y;
         return spot(world(die, p));
       };
-      pen.fillStyle = pen.strokeStyle = css(side.color);
-      pen.lineWidth = ROUND * 1.15 * scale;
-      trace([at(-CORE, -CORE, HALF), at(CORE, -CORE, HALF), at(CORE, CORE, HALF), at(-CORE, CORE, HALF)]);
-      pen.stroke();
+      pen.fillStyle = css(side.color);
+      traceSoft([at(-FACE, -FACE, FACE), at(FACE, -FACE, FACE), at(FACE, FACE, FACE), at(-FACE, FACE, FACE)]);
       pen.fill();
 
       const value = FACES[side.k];
