@@ -6,6 +6,8 @@ import { createHandful } from '../dice/handful.js';
 import { findGame } from '../games.js';
 import { memory } from '../memory.js';
 import { stayAwake } from '../awake.js';
+import { sound } from '../sound/sound.js';
+import { settings } from '../settings.js';
 
 const KEEP = 3 * 60 * 60 * 1000; // столько помним, в какой комнате были
 const NAME = 12;
@@ -28,6 +30,9 @@ export function createPad({ view, calm }) {
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5 7.5 12l7 7"/></svg>
       </button>
       <p></p>
+      <button class="icon" data-act="settings" aria-label="Настройки">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.2h7.6M16.8 8.2H20M4 15.8h3.2M12.4 15.8H20"/><circle cx="14.2" cy="8.2" r="2.6"/><circle cx="9.8" cy="15.8" r="2.6"/></svg>
+      </button>
       <button class="icon" data-act="help" aria-label="Правила">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.8 9.2a3.3 3.3 0 1 1 4.9 2.9c-1.1.6-1.7 1.3-1.7 2.4M12 18.2v.1"/></svg>
       </button>
@@ -35,7 +40,7 @@ export function createPad({ view, calm }) {
     <div class="body"></div>
     <p class="alarm" role="status" hidden></p>`;
   const [bar, body, alarm] = root.children;
-  const headline = bar.children[1], help = bar.children[2];
+  const headline = bar.children[1], help = bar.children[3];
   const sheet = document.getElementById('rules');
   const one = createHandful(view, 1, { calm }); // большой кубик улетает с главного экрана и возвращается
 
@@ -137,6 +142,7 @@ export function createPad({ view, calm }) {
       onState(next) {
         state = next;
         render();
+        settings.refresh();
       },
       onQuiet(now) {
         quiet = now;
@@ -326,6 +332,18 @@ export function createPad({ view, calm }) {
     sheet.scrollTop = 0;
   }
 
+  /** Ведущий отсюда же включает и выключает звук телевизора. */
+  function openSettings() {
+    const leads = guest && state && state.sound && state.host === me.id;
+    settings.open({
+      pad: true,
+      tv: leads ? () => Object.assign({ turn: (key, value) => {
+        state.sound.on[key] = value; // не ждём ответа, чтобы кнопка переключилась сразу
+        guest.act({ do: 'sound', key, value });
+      } }, state.sound) : null,
+    });
+  }
+
   function goHome() {
     if (guest && state) guest.act({ do: 'leave' });
     location.hash = '';
@@ -334,7 +352,8 @@ export function createPad({ view, calm }) {
   bar.addEventListener('click', (event) => {
     const button = event.target.closest('[data-act]');
     if (!button) return;
-    if (button.dataset.act === 'help') {
+    if (button.dataset.act === 'settings') openSettings();
+    else if (button.dataset.act === 'help') {
       const game = findGame(state.game);
       const running = page === 'game' && state.host === me.id && state.play && state.play.phase !== 'over';
       const quit = (key) => {
@@ -378,6 +397,7 @@ export function createPad({ view, calm }) {
       root.hidden = false;
       requestAnimationFrame(() => root.classList.remove('away'));
       stayAwake(true);
+      sound.music(false); // музыка играет на телевизоре
       page = '';
       follow();
       if (!from || !from.q || pad) return;

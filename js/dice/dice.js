@@ -10,6 +10,7 @@
 import { HALF } from './physics.js';
 import { createThrower, fairValue, poseAt, topValue } from './throw.js';
 import { matrix, smooth, turnBetween } from './math.js';
+import { panAt, sound } from '../sound/sound.js';
 
 /** Волна на столе: быстро расходится и гаснет. */
 export function ripple({ x, z, from, to, power, life, start }, now) {
@@ -52,6 +53,16 @@ export function createDice(view, { calm = false } = {}) {
     return s;
   }
 
+  /** Стук отдаём весь сразу, пока кубик только взлетает: так он точно совпадёт с картинкой. */
+  function racket({ hits, press }) {
+    return sound.racket(hits.map(({ t, power, x, z }) => ({
+      after: press + t / SPEED,
+      force: Math.min(1, power / 22),
+      pan: panAt(view.toScreen(x, 0, z).x),
+      big: true,
+    })));
+  }
+
   function paint(time, shutter, now) {
     const squash = (pose.squash = squashAt(time));
     const here = motion ? poseAt(motion.path, time) : rest;
@@ -80,7 +91,10 @@ export function createDice(view, { calm = false } = {}) {
     let finished = null;
     let time = 0;
     if (motion) {
-      if (motion.start === null) motion.start = now;
+      if (motion.start === null) {
+        motion.start = now;
+        motion.quiet = racket(motion);
+      }
       time = (now - motion.start) / 1000 - motion.press;
       if (time > 0) time *= SPEED;
       while (motion.next < motion.hits.length && motion.hits[motion.next].t <= time) {
@@ -133,6 +147,7 @@ export function createDice(view, { calm = false } = {}) {
         const spot = view.spotAt(point.x, point.y);
         const far = Math.hypot(spot.x, spot.z);
         if (far > 0.5) away = { x: -spot.x / far, z: -spot.z / far };
+        sound.hop(panAt(point.x));
         wave(spot.x, spot.z, 0.05, 1.9, 0.5, 0.5, performance.now());
       }
       let move = thrower.hop(rest, value, away);
@@ -159,7 +174,8 @@ export function createDice(view, { calm = false } = {}) {
     /** Закончить бросок сразу, не показывая. */
     finish() {
       if (!motion) return;
-      const { value, done } = motion;
+      const { value, done, quiet } = motion;
+      if (quiet) quiet();
       rest = motion.rest;
       motion = null;
       waves = [];

@@ -87,10 +87,11 @@ export function toss(dice, values, room) {
     if (!best || good || score < best.score) best = { run, good, score };
   }
 
-  const { frames, count, first, hits } = best.run;
+  const { frames, count, first, hits, clacks } = best.run;
   return {
     good: best.good,
-    hits: hits.map((hit) => ({ ...hit })),
+    hits,
+    clacks,
     paths: dice.map((die, i) => {
       const at = (f) => frames.subarray((f * n + i) * FRAME, (f * n + i) * FRAME + FRAME);
       const end = settle(Array.from(at(count - 1).subarray(3)));

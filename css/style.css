@@ -235,8 +235,16 @@ a {
 
 /* Подсказка и плитка с игрой появляются вместе с первым числом. */
 .first .note,
+.first .corner,
 .first .games {
   opacity: 0;
+}
+
+.corner {
+  position: absolute;
+  top: env(safe-area-inset-top);
+  right: 4px;
+  transition: opacity 0.4s ease-out;
 }
 
 .games {

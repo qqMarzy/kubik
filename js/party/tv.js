@@ -7,6 +7,7 @@ import { qrPicture } from './qr.js';
 import { GAMES, findGame } from '../games.js';
 import { memory } from '../memory.js';
 import { stayAwake } from '../awake.js';
+import { sound } from '../sound/sound.js';
 
 const KEEP = 3 * 60 * 60 * 1000; // столько помним комнату: страницу могли обновить, а телевизор — выключить
 const HOPE = 12000; // столько ждём связи, прежде чем жаловаться
@@ -40,7 +41,7 @@ export function createTv({ view, calm }) {
       <ol class="guests"></ol>
       <p class="hint" role="status"></p>
     </section>
-    <p class="reminder">Код комнаты <b></b></p>`;
+    <p class="reminder"><span>Код комнаты <b></b></span><span hidden>Нажми ОК, чтобы включить звук</span></p>`;
   const $ = (selector) => root.querySelector(selector);
   const lobby = $('.lobby'), guests = $('.guests'), hint = $('.hint'), digits = $('.digits'), spot = $('.spot');
   const fullKey = $('.full'), reminder = $('.reminder');
@@ -73,12 +74,18 @@ export function createTv({ view, calm }) {
         linked = n;
         showLobby();
       },
-      compose: () => ({ stage, game: current.id, options, play: stage === 'game' ? table().state() : null }),
+      compose: () => ({
+        stage,
+        game: current.id,
+        options,
+        play: stage === 'game' ? table().state() : null,
+        sound: { on: sound.on, locked: sound.locked },
+      }),
     });
     room.seat(stage === 'lobby', current.max);
     $('.qr').innerHTML = qrPicture(`${location.origin}${location.pathname}#${room.code}`);
     digits.innerHTML = room.code.split('').map((d) => `<b class="tile">${d}</b>`).join('');
-    reminder.children[0].textContent = spaced(room.code);
+    reminder.querySelector('b').textContent = spaced(room.code);
     clearTimeout(nagging);
     nagging = setTimeout(showLobby, HOPE);
     showLobby();
@@ -124,7 +131,8 @@ export function createTv({ view, calm }) {
       if (option && option.values.includes(what.value)) options = Object.assign({}, options, { [what.key]: what.value });
       showLobby();
       changed();
-    } else if (what.do === 'start' && host && waiting && room.people.length >= current.min) start();
+    } else if (what.do === 'sound' && host && ['effects', 'music'].includes(what.key)) sound.turn(what.key, Boolean(what.value));
+    else if (what.do === 'start' && host && waiting && room.people.length >= current.min) start();
     else if (what.do === 'lobby' && host && !waiting) finish();
     else if (!waiting) table().act(person, what, host);
   }
@@ -148,6 +156,9 @@ export function createTv({ view, calm }) {
       }
       guests.append(seat);
     }
+    const fresh = people.filter((one) => !known.includes(one.id)).length;
+    if (fresh) sound.join(people.length);
+    else if (people.length < known.length) sound.leave();
     known = people.map((one) => one.id);
     hint.textContent = advice();
     hint.classList.toggle('bad', !linked && Date.now() - opened >= HOPE);
@@ -203,6 +214,7 @@ export function createTv({ view, calm }) {
   async function finish() {
     const back = table().stop(aim());
     stage = 'lobby';
+    sound.mood = 0;
     room.seat(true, current.max);
     reveal();
     changed();
@@ -231,7 +243,20 @@ export function createTv({ view, calm }) {
     const asked = expand.call(page);
     if (asked && asked.catch) asked.catch(() => {});
   }
-  const showFull = () => (fullKey.hidden = !expand || isFull());
+  /** Звук, как и полный экран, браузер включает только по нажатию — пусть хватит одного. */
+  function showFull() {
+    const small = Boolean(expand) && !isFull(), { locked } = sound;
+    fullKey.hidden = !small && !locked;
+    fullKey.children[0].textContent = !locked ? 'На весь экран' : small ? 'Полный экран и звук' : 'Включить звук';
+    const [code, wait] = reminder.children;
+    code.hidden = locked;
+    wait.hidden = !locked;
+  }
+  sound.watch(() => {
+    if (root.hidden) return;
+    showFull();
+    if (room) room.send();
+  });
   document.addEventListener('fullscreenchange', showFull);
   document.addEventListener('webkitfullscreenchange', showFull);
   showFull();
@@ -271,6 +296,9 @@ export function createTv({ view, calm }) {
     enter(from) {
       root.hidden = false;
       requestAnimationFrame(() => root.classList.remove('away'));
+      sound.open();
+      sound.music(true);
+      showFull();
       const saved = memory.read('party');
       open(saved && Date.now() - saved.time < KEEP ? saved : null);
       stayAwake(true, { tv: true });

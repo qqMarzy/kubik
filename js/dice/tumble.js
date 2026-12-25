@@ -37,8 +37,8 @@ const ROOM = 160; // столько касаний между кубиками �
 
 /**
  * dice — [{ p, q, v, w }], room — бортики { x0, x1, z0, z1 }.
- * Возвращает позы всех кубиков по HZ в секунду, удары и время, когда каждый
- * кубик впервые чего-то коснулся после взлёта.
+ * Возвращает позы всех кубиков по HZ в секунду, удары о стол (hits), друг о друга и о
+ * бортики (clacks) и время, когда каждый кубик впервые чего-то коснулся после взлёта.
  */
 export function tumble(dice, room, limit = 3) {
   const n = dice.length;
@@ -79,6 +79,8 @@ export function tumble(dice, room, limit = 3) {
   const first = new Float64Array(n).fill(Infinity);
   const hits = [];
   const lastHit = new Float64Array(n).fill(-1);
+  const clacks = [];
+  const lastClack = {}; // последний удар каждой пары: долгое касание — это один удар
   let calm = 0, rested = false;
 
   for (let step = 1; count <= maxFrames; step++) {
@@ -298,6 +300,13 @@ export function tumble(dice, room, limit = 3) {
       if (cn[c] <= 0.02) continue;
       if (first[ca[c]] === Infinity) first[ca[c]] = time;
       if (cb[c] >= 0 && first[cb[c]] === Infinity) first[cb[c]] = time;
+      if (cn[c] < 0.7) continue;
+      const pair = cb[c] < 0 ? ca[c] : (Math.min(ca[c], cb[c]) + 1) * n + Math.max(ca[c], cb[c]);
+      const last = lastClack[pair];
+      if (last && last.t === time) last.power += cn[c];
+      else if (!last || time - last.end > 0.04) {
+        clacks.push((lastClack[pair] = { t: time, end: time, power: cn[c], x: pos[ca[c] * 3], z: pos[ca[c] * 3 + 2], solid: cb[c] < 0 }));
+      } else last.end = time;
     }
 
     // Сдвиг и поворот.
@@ -339,5 +348,5 @@ export function tumble(dice, room, limit = 3) {
     }
   }
 
-  return { frames: frames.subarray(0, count * n * FRAME), count, n, first, hits, rested };
+  return { frames: frames.subarray(0, count * n * FRAME), count, n, first, hits, clacks, rested };
 }

@@ -7,6 +7,7 @@ import { createTaps } from './taps.js';
 import { rulebook } from './rulebook.js';
 import { dicePhrase, fillKey, fillNote, format, goalPhrase, sumUp, winPhrase } from './words.js';
 import { memory } from '../memory.js';
+import { sound } from '../sound/sound.js';
 
 const GOALS = [5000, 10000];
 
@@ -224,6 +225,7 @@ export function createFarkle({ view, calm }) {
     enter(from) {
       root.hidden = false;
       requestAnimationFrame(() => root.classList.remove('away'));
+      sound.music(true);
       table.open(memory.read('farkle'), setup.count, from);
     },
 

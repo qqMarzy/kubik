@@ -7,6 +7,7 @@ import { createHandful } from '../dice/handful.js';
 import { DICE, canRoll, canTake, diceLeft, leaders, pot, toggle, usefulDice } from './game.js';
 import { createTaps } from './taps.js';
 import { dicePhrase, fillKey, fillNote, format, goalPhrase, sumUp } from './words.js';
+import { sound } from '../sound/sound.js';
 
 const ALL = Array.from({ length: DICE }, (_, i) => i);
 const SPECK = 0.01; // такой мелкий кубик на холсте не рисуется: его здесь нет
@@ -120,6 +121,7 @@ export function createFarklePad({ view, calm, root, act, headline }) {
   /** И улетают обратно вверх. */
   function depart(which) {
     const far = beyond();
+    sound.whoosh(0.1 + 0.015 * which.length);
     return Promise.all(which.map((die, i) => {
       const { x } = hand.look(die);
       return hand.fly(die, { x: x * 0.55 + random(-0.2, 0.2), z: far - 1.5, size: 1.1 }, { delay: i * 0.03, time: 0.34, height: 1.2, twirl: 1 });
@@ -177,6 +179,7 @@ export function createFarklePad({ view, calm, root, act, headline }) {
       await empty();
       if (me !== flight) return;
       if (navigator.vibrate) navigator.vibrate(60);
+      sound.next();
       thrown = ALL;
       landing = true;
       show();
@@ -273,6 +276,7 @@ export function createFarklePad({ view, calm, root, act, headline }) {
     const which = thrown.map((_, i) => i).filter((i) => useful[i]);
     taps.place(which.map((i) => ({ die: thrown[i], value: game.roll[i], on: game.picked[i] })), (k) => {
       toggle(game, which[k]);
+      sound.mark(game.picked[which[k]], game.picked.filter(Boolean).length);
       act({ do: 'toggle', i: which[k], at: game.step });
       show();
     });

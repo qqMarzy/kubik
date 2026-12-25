@@ -24,6 +24,13 @@
   <link rel="modulepreload" href="js/memory.js">
   <link rel="modulepreload" href="js/awake.js">
   <link rel="modulepreload" href="js/games.js">
+  <link rel="modulepreload" href="js/settings.js">
+  <link rel="modulepreload" href="js/sound/sound.js">
+  <link rel="modulepreload" href="js/sound/desk.js">
+  <link rel="modulepreload" href="js/sound/band.js">
+  <link rel="modulepreload" href="js/sound/tune.js">
+  <link rel="modulepreload" href="js/sound/tones.js">
+  <link rel="modulepreload" href="js/sound/stock.js">
   <link rel="modulepreload" href="js/dice/dice.js">
   <link rel="modulepreload" href="js/dice/handful.js">
   <link rel="modulepreload" href="js/dice/throw.js">
@@ -75,6 +82,9 @@
       <span class="value" id="value"></span>
       <span class="note" id="note">Нажми, чтобы бросить</span>
     </div>
+    <button class="icon corner" data-settings aria-label="Настройки">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.2h7.6M16.8 8.2H20M4 15.8h3.2M12.4 15.8H20"/><circle cx="14.2" cy="8.2" r="2.6"/><circle cx="9.8" cy="15.8" r="2.6"/></svg>
+    </button>
     <nav class="games" aria-label="Мини-игры">
       <a class="tile game" href="#farkle">
         <b>Фаркл</b>
@@ -94,6 +104,9 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5 7.5 12l7 7"/></svg>
       </a>
       <p id="goal"></p>
+      <button class="icon" data-settings aria-label="Настройки">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.2h7.6M16.8 8.2H20M4 15.8h3.2M12.4 15.8H20"/><circle cx="14.2" cy="8.2" r="2.6"/><circle cx="9.8" cy="15.8" r="2.6"/></svg>
+      </button>
       <button class="icon" id="rules-open" aria-label="Правила">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.8 9.2a3.3 3.3 0 1 1 4.9 2.9c-1.1.6-1.7 1.3-1.7 2.4M12 18.2v.1"/></svg>
       </button>
@@ -120,6 +133,7 @@
   <canvas id="dice" aria-hidden="true"></canvas>
   <div class="stamp" id="stamp" hidden><b></b><span></span></div>
   <dialog class="sheet" id="rules" aria-label="Правила Фаркла"></dialog>
+  <dialog class="sheet" id="settings" aria-label="Настройки"></dialog>
   <p class="spoken" id="spoken" role="status"></p>
 
   <!-- Совсем старый браузер, например в телевизоре до 2019 года: модули он не понимает -->

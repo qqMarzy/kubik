@@ -10,10 +10,12 @@ import { match } from '../dice/toss.js';
 import { DICE, canRoll, canTake, diceLeft, endTurn, leaders, newGame, pickScore, pot, roll, toggle, usefulDice } from './game.js';
 import { bestPick } from './rules.js';
 import { format } from './words.js';
+import { panAt, sound } from '../sound/sound.js';
 
 const ALL = Array.from({ length: DICE }, (_, i) => i);
 const FAR = 20; // камера дальше, чем на главном экране: стол большой, а кубики маленькие
 const TINY = 0.04; // такого размера кубик, когда ныряет в плитку игрока
+const TENSE = [500, 1000]; // с какой ставки музыка напрягается, а с какой почти замолкает
 
 const $ = (id) => document.getElementById(id);
 const random = (a, b) => a + Math.random() * (b - a);
@@ -55,6 +57,7 @@ export function createTable({ view, calm, root, ring, kept, purse, makeSeat, big
   let room = { x0: -3, x1: 3, z0: -3, z1: 3 };
   let table = { left: 0, right: 0, top: 0, bottom: 0 };
   let laps = [];
+  let finale = false; // последний круг уже объявлен
 
   const nameOf = (i) => game.players[i].name;
   const say = (text) => (spoken.textContent = text);
@@ -262,8 +265,22 @@ export function createTable({ view, calm, root, ring, kept, purse, makeSeat, big
 
   // ---------- Ход партии ----------
 
+  /** Сыграли все шесть: можно бросить их снова. */
+  const cleared = () => canTake(game) && diceLeft(game) === DICE;
+
+  /** Музыка следит за игрой: чем больше на кону, тем напряжённее. */
+  function feel() {
+    if (!game || game.phase === 'over') {
+      sound.mood = 0;
+      return;
+    }
+    const stake = game.phase === 'choose' && !secret ? pot(game) : game.bank;
+    sound.mood = stake >= TENSE[1] ? 3 : stake >= TENSE[0] || game.last !== null ? 2 : 1;
+  }
+
   /** Плитки и отметки обновляем сами, остальное — дело хозяина стола. */
   function changed() {
+    feel();
     if (game) {
       showSeats();
       if (!locked && game.phase === 'choose') {
@@ -295,14 +312,17 @@ export function createTable({ view, calm, root, ring, kept, purse, makeSeat, big
     const me = life;
     game = newGame(names, goal, first);
     news = [];
+    finale = false;
     locked = true;
     clear();
     unmark();
     changed();
     layout();
+    sound.whoosh(0.12);
     await gather(homes(game.turn));
     if (me !== life) return;
     if (pads) gulp(game.turn);
+    sound.next();
     unlock();
     say(`Ходит ${nameOf(game.turn)}`);
   }
@@ -340,6 +360,7 @@ export function createTable({ view, calm, root, ring, kept, purse, makeSeat, big
       await gather(spotsAt(game.turn), { time: 0.4, stagger: 0.02 });
       if (me !== life) return;
     } else if (held.length) shelve(picked);
+    sound.whoosh(0.07 + 0.015 * flying.length, panAt(center(seats()[game.turn].getBoundingClientRect()).x));
     await hand.toss(flying, values, room, out);
     if (me !== life) return;
     if (game.phase === 'bust') {
@@ -347,6 +368,7 @@ export function createTable({ view, calm, root, ring, kept, purse, makeSeat, big
       return;
     }
     unlock();
+    if (cleared()) sound.hot();
     say(`Выпало ${values.join(', ')}. ${pickScore(game).parts.map((p) => `${p.name} ${p.points}`).join(', ')}`);
   }
 
@@ -354,6 +376,7 @@ export function createTable({ view, calm, root, ring, kept, purse, makeSeat, big
     if (locked || !game || !canTake(game)) return;
     const who = game.turn, points = pot(game), before = game.players[who].score;
     locked = true;
+    sound.gain(points);
     flyPoints(points, who, before);
     endTurn(game);
     news = [`${nameOf(who)}: `, [`+${format(points)}`]];
@@ -365,6 +388,7 @@ export function createTable({ view, calm, root, ring, kept, purse, makeSeat, big
     secret = false;
     thrown.forEach((die) => hand.dim(die, true));
     say(`Фаркл. ${lost ? `Сгорело ${lost}` : 'Нет кубиков с очками'}`);
+    sound.bust();
     showStamp('Фаркл!', lost ? `сгорело ${format(lost)}` : 'ни одного кубика с очками');
     onChange();
     await new Promise((done) => {
@@ -400,12 +424,18 @@ export function createTable({ view, calm, root, ring, kept, purse, makeSeat, big
     unmark();
     clear();
     const over = game.phase === 'over';
+    const opening = !finale && game.last !== null && !over;
+    finale = game.last !== null;
     changed();
     const next = over ? leaders(game)[0] || 0 : game.turn;
+    sound.whoosh(0.11);
     runLap(who, next);
     await gather(over ? spotsAt(next) : homes(next), { time: 0.6, height: 2 });
     if (me !== life) return;
     if (pads && !over) gulp(next);
+    if (over) sound.win();
+    else if (opening) sound.last();
+    else sound.next();
     unlock();
     say(over ? middle.textContent : `Ходит ${nameOf(game.turn)}`);
     if (over && !calm) cheer(spotsAt(next));
@@ -525,7 +555,10 @@ export function createTable({ view, calm, root, ring, kept, purse, makeSeat, big
     /** Снять или поставить отметку на кубике i из броска. */
     toggle(i) {
       if (locked || !game || game.phase !== 'choose') return;
+      const before = cleared();
       toggle(game, i);
+      if (!pads) sound.mark(game.picked[i], game.picked.filter(Boolean).length);
+      if (cleared() && !before) sound.hot();
       changed();
     },
 
@@ -553,6 +586,7 @@ export function createTable({ view, calm, root, ring, kept, purse, makeSeat, big
       const me = ++life;
       game = saved ? saved.game : null;
       news = saved ? saved.news : [];
+      finale = Boolean(game) && game.last !== null;
       locked = true;
       clear();
       seatPlayers(game ? game.players.length : count);

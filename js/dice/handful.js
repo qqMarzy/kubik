@@ -13,6 +13,7 @@ import { AXES, FACES, heading, poseAt, topValue } from './throw.js';
 import { toss } from './toss.js';
 import { ripple } from './dice.js';
 import { DEG, around, between, blend, matrix, mul, smooth, turnBetween, yaw } from './math.js';
+import { panAt, sound } from '../sound/sound.js';
 
 const SPEED = 1.45; // маленькие кубики и двигаются быстрее большого
 const PRESS = 0.05; // касание сначала прижимает кубики к столу, секунд
@@ -73,6 +74,26 @@ export function createHandful(view, total, { calm = false } = {}) {
     return false;
   }
 
+  /** С какой стороны слышен звук от места (x, z) на столе. */
+  const side = (x, z) => panAt(view.toScreen(x, 0, z).x);
+
+  /** Весь стук броска отдаём сразу, пока кубики взлетают: так он точно совпадёт с картинкой. */
+  function racket({ hits, clacks }) {
+    const after = ({ t }) => PRESS + t / SPEED;
+    return sound.racket(
+      hits.map((hit) => ({ after: after(hit), force: Math.min(1, hit.power / 17), pan: side(hit.x, hit.z) })).concat(
+        clacks.map((hit) => ({ after: after(hit), force: Math.min(1, hit.power / 8) * (hit.solid ? 0.5 : 1), pan: side(hit.x, hit.z), die: !hit.solid }))
+      )
+    );
+  }
+
+  /** Кубик опустили на стол: слышно, если это место видно. */
+  function land({ to, height }) {
+    if (height < 0.3 || to.size < 0.3) return;
+    const spot = view.toScreen(to.x, 0, to.z);
+    if (spot.y > 0) sound.land(panAt(spot.x));
+  }
+
   function frame(now) {
     ticking = false;
     if (!shown) return;
@@ -106,7 +127,10 @@ export function createHandful(view, total, { calm = false } = {}) {
       const m = die.motion;
       let time = 0;
       if (m) {
-        if (m.start === null) m.start = now + m.delay * 1000;
+        if (m.start === null) {
+          m.start = now + m.delay * 1000;
+          if (m.noise) m.quiet = racket(m.noise);
+        }
         time = (now - m.start) / 1000;
         while (m.hits && m.hits.length && m.hits[0].t / SPEED + PRESS <= time) {
           const hit = m.hits.shift();
@@ -115,6 +139,7 @@ export function createHandful(view, total, { calm = false } = {}) {
         if (time >= m.time) {
           die.rest = m.to;
           die.motion = null;
+          if (!m.path) land(m);
           done.push(m.done);
         } else busy = true;
       }
@@ -168,7 +193,11 @@ export function createHandful(view, total, { calm = false } = {}) {
   }
 
   /** Кубик перехватили в полёте: тот, кто ждал конца, дальше не ждёт. */
-  const stop = (die) => die.motion && die.motion.done();
+  function stop({ motion }) {
+    if (!motion) return;
+    if (motion.quiet) motion.quiet();
+    motion.done();
+  }
 
   return {
     total,
@@ -216,6 +245,7 @@ export function createHandful(view, total, { calm = false } = {}) {
         const { path, rest, length } = run.paths[k];
         const hits = run.hits.filter((hit) => hit.i === k).slice(0, 1);
         dice[i].motion = { path, out: out && out[k], to: Object.assign({ size: 1 }, rest), hits, delay: 0, time: PRESS + length / SPEED, start: null, done };
+        if (!k) dice[i].motion.noise = run; // стук у всей горсти общий
         wake();
       })));
     },

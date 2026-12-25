@@ -9,6 +9,7 @@ import { createHome } from './home.js';
 import { createFarkle } from './farkle/screen.js';
 import { createTv } from './party/tv.js';
 import { createPad } from './party/pad.js';
+import { settings } from './settings.js';
 
 const root = document.documentElement;
 const css = getComputedStyle(root);
@@ -68,6 +69,7 @@ function start() {
         if (next.follow) next.follow();
         return;
       }
+      settings.close();
       const from = current ? await current.leave(home.aim()) : null;
       current = next;
       root.classList.toggle('on-tv', next === tv);
@@ -81,6 +83,7 @@ function start() {
   if (window.ResizeObserver) new ResizeObserver(layout).observe(root);
   else addEventListener('resize', layout);
   addEventListener('hashchange', route);
+  document.querySelectorAll('[data-settings]').forEach((button) => button.addEventListener('click', () => settings.open()));
   route();
   root.classList.add('ready');
   document.getElementById('trouble').hidden = true;

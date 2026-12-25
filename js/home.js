@@ -2,6 +2,7 @@
 
 import { createDice } from './dice/dice.js';
 import { memory } from './memory.js';
+import { sound } from './sound/sound.js';
 
 const FAR = 9; // расстояние до камеры в ширинах кубика: близко, поэтому кубик объёмный
 
@@ -79,6 +80,7 @@ export function createHome({ view, calm }) {
     enter(from) {
       root.hidden = false;
       requestAnimationFrame(() => root.classList.remove('away'));
+      sound.music(true);
       $('farkle-note').textContent = memory.read('farkle') ? 'Продолжить партию' : '2–6 игроков';
       // Большой экран — это телевизор, маленький — джойстик к нему.
       const big = matchMedia('(min-width: 900px) and (min-height: 440px)').matches;

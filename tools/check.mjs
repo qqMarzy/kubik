@@ -7,6 +7,7 @@
 // 5. Партии на 2–6 игроков идут по кругу и честно заканчиваются.
 // 6. В коде нет слов, которых не знают браузеры телевизоров 2020 года.
 // 7. QR-код рисуется правильно, а телевизор и телефоны слышат друг друга.
+// 8. Звуки без перегруза и щелчков по краям, музыка играет без пропусков и не вылезает из нот.
 
 import { readFileSync, readdirSync } from 'node:fs';
 
@@ -18,6 +19,8 @@ import { yaw } from '../js/dice/math.js';
 import { bestPick, score, touch, useful } from '../js/farkle/rules.js';
 import { canTake, diceLeft, endTurn, leaders, newGame, pot, roll, toggle } from '../js/farkle/game.js';
 import { qrCells } from '../js/party/qr.js';
+import * as tones from '../js/sound/tones.js';
+import { MOODS, SCALE, createTune } from '../js/sound/tune.js';
 
 const fail = (text) => {
   if (!process.exitCode) console.error(`✗ ${text}`);
@@ -279,6 +282,65 @@ console.log(`Таблица: ${THROWS.length} бросков, отпечаток
   await until(() => anna.state.closed, 'комната закрылась');
   [anna, other, late].forEach((one) => one.guest.close());
   console.log(`Приставка: комната на ${urls.length} серверах, нажатий ${acts.length}, все дошли по порядку`);
+}
+
+// ---------- 8 ----------
+{
+  const { CRISP, WARM } = tones;
+  const all = {
+    knock: () => tones.knock(CRISP, Math.random(), random(1, 2.2)), clack: () => tones.clack(CRISP), tap: () => tones.tap(CRISP),
+    whoosh: () => tones.whoosh(CRISP), drop: () => tones.drop(CRISP, 76), boom: () => tones.boom(WARM), sigh: () => tones.sigh(WARM, 60, 0.6, 2),
+    bell: () => tones.bell(WARM, 77), keys: () => tones.keys(WARM, 60), pad: () => tones.pad(WARM, 60), bass: () => tones.bass(WARM, 38),
+    kick: () => tones.kick(CRISP), brush: () => tones.brush(CRISP), hat: () => tones.hat(CRISP), shaker: () => tones.shaker(CRISP), snap: () => tones.snap(CRISP),
+  };
+  for (const [name, make] of Object.entries(all)) {
+    const data = make();
+    const top = data.reduce((max, v) => Math.max(max, Math.abs(v)), 0); // NaN тоже поймается
+    if (!(top > 0.95 && top < 1.0001)) fail(`звук ${name}: громкость ${top}`);
+    if (Math.abs(data[0]) > 0.02 || Math.abs(data[data.length - 1]) > 0.02) fail(`звук ${name}: щелчок на краю`);
+  }
+
+  // Ансамбль играет понарошечному пульту, время идёт само.
+  const { createBand, tuneUp } = await import('../js/sound/band.js');
+  const { take } = await import('../js/sound/stock.js');
+  tuneUp();
+  await new Promise((done) => {
+    const wait = setInterval(() => take('snap0') && done(clearInterval(wait)), 20);
+  });
+  const notes = [];
+  let tick = null;
+  const real = globalThis.setInterval;
+  globalThis.setInterval = (fn) => (tick = fn);
+  const desk = { now: 0, strip: (player) => player, play: (sample, how) => notes.push(how) };
+  const band = createBand(desk);
+  band.start();
+  globalThis.setInterval = real;
+  let holes = 0;
+  for (let i = 0; i < 6000; i++) {
+    desk.now += 0.1;
+    if (i % 170 === 0) band.mood = (i / 170) % MOODS;
+    const before = notes.length;
+    tick();
+    if (notes.slice(before).some(({ at, gain, rate }) => at < desk.now - 0.01 || !(gain > 0 && gain < 1.3) || !(rate > 0.75 && rate < 1.34))) fail('музыка: нота опоздала или не того размера');
+  }
+  const times = notes.map(({ at }) => at).sort((a, b) => a - b);
+  times.forEach((at, i) => (holes = i ? Math.max(holes, at - times[i - 1]) : 0));
+  if (holes > 1.6) fail(`музыка: тишина ${holes.toFixed(1)} с`);
+
+  const tune = createTune();
+  const range = { bass: [28, 52], keys: [48, 70], pad: [48, 70], bell: [64, 88] };
+  const songs = new Set();
+  for (let bar = 0; bar < 2000; bar++) {
+    const lists = tune.bar(bar % 300 < 200 ? 1 : 2);
+    if (lists.length !== MOODS) fail('музыка: настроений не столько');
+    lists.forEach((list) => list.forEach(([step, voice, note]) => {
+      if (!(step >= 0 && step < 16)) fail(`музыка: шаг ${step}`);
+      if (range[voice] && !(note >= range[voice][0] && note <= range[voice][1])) fail(`музыка: ${voice} играет ${note}`);
+    }));
+    songs.add(lists[1].filter(([, voice]) => voice === 'bell').map(([step, , note]) => `${step}:${note}`).join(' '));
+  }
+  if (SCALE.some((note) => ![9, 0, 2, 4, 7].includes(note % 12))) fail('звоны событий не из ля-минорной пентатоники');
+  console.log(`Звук: ${Object.keys(all).length} заготовок, 10 минут музыки — ${notes.length} нот, самая долгая пауза ${holes.toFixed(1)} с, разных тактов мелодии ${songs.size}`);
 }
 
 if (!process.exitCode) console.log('✓ всё сходится');
