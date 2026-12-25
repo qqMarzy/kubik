@@ -1,15 +1,15 @@
 // Фаркл на одном телефоне: выбор игроков, кнопки под столом и правила. Сам стол и
 // ход партии — в table.js.
 
-import { DICE, canRoll, canTake, diceLeft, leaders, pot, usefulDice } from './game.js';
+import { DICE, diceLeft, leaders, pot } from './game.js';
 import { createTable } from './table.js';
-import { createTaps } from './taps.js';
 import { rulebook } from './rulebook.js';
 import { dicePhrase, fillKey, fillNote, format, goalPhrase, sumUp, winPhrase } from './words.js';
 import { memory } from '../memory.js';
 import { sound } from '../sound/sound.js';
 
 const GOALS = [5000, 10000];
+const GRACE = 450; // мс после броска, когда касание кубиков ещё не бросает: вдруг палец просто торопится
 
 const $ = (id) => document.getElementById(id);
 
@@ -23,12 +23,12 @@ export function createFarkle({ view, calm }) {
   const sheet = $('rules');
 
   const setup = Object.assign({ count: 2, goal: 10000, names: [] }, memory.read('farkle-setup'));
-  const saved = memory.read('farkle-hints');
-  let hints = saved === null ? 3 : saved; // сколько ещё раз подсказать про отметки
+  const saved = memory.read('farkle-again');
+  let hints = saved === null ? 3 : saved; // сколько ещё раз подсказать про касание кубиков
+  let settled = 0; // когда кубики улеглись после броска
 
   const table = createTable({ view, calm, root, ring, kept: $('kept'), purse: takeKey, makeSeat, biggest: 76, onChange: render });
   const { middle } = table;
-  const taps = createTaps({ view, hand: table.hand, box: ring });
 
   const note = (...parts) => fillNote(tally, parts);
 
@@ -57,7 +57,6 @@ export function createFarkle({ view, calm }) {
     const { game, news, locked } = table;
     memory.write('farkle', game && game.phase !== 'over' ? { game, news } : null);
     root.classList.toggle('setup', !game);
-    placeTaps();
     if (!game) {
       renderSetup();
       return;
@@ -98,13 +97,13 @@ export function createFarkle({ view, calm }) {
       return;
     }
     const left = diceLeft(game);
-    const hot = canRoll(game) && left === DICE;
+    const hot = left === DICE;
     const parts = sumUp(game);
     if (hot) parts.push({ line: 'Сыграли все шесть: можно снова' });
-    else if (hints > 0 && parts.length) parts.push({ line: 'Лишний кубик можно снять касанием' });
-    note(...(parts.length ? parts : ['Отметь хотя бы один кубик']));
-    fillKey(rollKey, hot ? 'Бросить снова' : 'Бросить ещё', canRoll(game) ? dicePhrase(left) : '', canRoll(game));
-    fillKey(takeKey, 'Забрать', canTake(game) ? format(pot(game)) : '', canTake(game));
+    else if (hints > 0) parts.push({ line: 'Коснись кубиков, чтобы бросить ещё' });
+    note(...parts);
+    fillKey(rollKey, hot ? 'Бросить снова' : 'Бросить ещё', dicePhrase(left));
+    fillKey(takeKey, 'Забрать', format(pot(game)));
   }
 
   /** Невидимая кнопка на весь стол: бросить можно касанием где угодно. */
@@ -117,19 +116,14 @@ export function createFarkle({ view, calm }) {
     return call;
   }
 
-  function placeTaps() {
-    const { game, locked, thrown } = table;
-    if (!game || game.phase !== 'choose' || locked) {
-      taps.clear();
-      return;
-    }
-    const useful = usefulDice(game);
-    const which = thrown.map((_, i) => i).filter((i) => useful[i]);
-    taps.place(which.map((i) => ({ die: thrown[i], value: game.roll[i], on: game.picked[i] })), (k) => {
-      if (hints) memory.write('farkle-hints', (hints = 0));
-      table.toggle(which[k]);
-    });
-  }
+  // Кубики лежат — бросить ещё можно касанием самих кубиков.
+  ring.addEventListener('pointerdown', (event) => {
+    const { game, locked } = table;
+    if (!event.isPrimary || event.button || locked || !game || game.phase !== 'choose') return;
+    if (performance.now() - settled < GRACE || !table.touched(event.clientX, event.clientY)) return;
+    if (hints) memory.write('farkle-again', (hints = 0));
+    rollDice({ x: event.clientX, y: event.clientY });
+  });
 
   function renderSetup() {
     goalLine.textContent = 'Фаркл';
@@ -168,10 +162,10 @@ export function createFarkle({ view, calm }) {
     table.begin(names, goal, first);
   }
 
-  /** Подсказку про отметки показываем несколько первых раз. */
   async function rollDice(point) {
     await table.roll(point);
-    if (hints && table.game && table.game.phase === 'choose') memory.write('farkle-hints', --hints);
+    settled = performance.now();
+    if (hints && table.game && table.game.phase === 'choose') memory.write('farkle-again', --hints);
   }
 
   rollKey.addEventListener('click', () => {
@@ -232,7 +226,6 @@ export function createFarkle({ view, calm }) {
     /** Кубики разлетаются, один возвращается на главный экран. home — его камера. */
     async leave(home) {
       if (sheet.open) sheet.close();
-      taps.clear();
       root.classList.add('away');
       const q = await table.close(home);
       root.hidden = true;

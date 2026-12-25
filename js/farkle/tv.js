@@ -114,7 +114,6 @@ export function createFarkleTv({ view, calm, root, changed }) {
       if (!game || (locked && what.do !== 'hurry')) return;
       const mine = ids[game.turn] === id && what.at === step;
       if (what.do === 'roll' && mine) table.roll();
-      else if (what.do === 'toggle' && mine) table.toggle(what.i);
       else if (what.do === 'take' && mine && canTake(game)) table.take();
       else if (what.do === 'hurry' && ids[game.turn] === id) table.hurry();
       else if (what.do === 'pass' && what.at === step && !online(ids[game.turn])) table.pass();

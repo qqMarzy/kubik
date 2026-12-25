@@ -281,6 +281,21 @@ export function createHandful(view, total, { calm = false } = {}) {
       return { x, z, size, value: topValue(q) };
     },
 
+    /** Какой из кубиков which под этой точкой экрана; палец толстый, поэтому с запасом. −1 — мимо. */
+    near(x, y, which) {
+      let best = -1, close = 1;
+      for (const i of which) {
+        const { x: at, z, size } = this.look(i);
+        const spot = view.toScreen(at, HALF * size, z);
+        const away = Math.hypot(spot.x - x, spot.y - y) / Math.max(spot.size * size * 0.85, 34);
+        if (away < close) {
+          best = i;
+          close = away;
+        }
+      }
+      return best;
+    },
+
     /** Как повёрнут лежащий кубик i. */
     turn: (i) => dice[i].rest.q,
 

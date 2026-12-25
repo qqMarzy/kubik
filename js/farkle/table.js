@@ -7,8 +7,7 @@ import { HALF } from '../dice/physics.js';
 import { createHandful } from '../dice/handful.js';
 import { fairValue } from '../dice/throw.js';
 import { match } from '../dice/toss.js';
-import { DICE, canRoll, canTake, diceLeft, endTurn, leaders, newGame, pickScore, pot, roll, toggle, usefulDice } from './game.js';
-import { bestPick } from './rules.js';
+import { DICE, canRoll, canTake, diceLeft, endTurn, leaders, newGame, pickScore, pot, roll } from './game.js';
 import { format } from './words.js';
 import { panAt, sound } from '../sound/sound.js';
 
@@ -278,16 +277,15 @@ export function createTable({ view, calm, root, ring, kept, purse, makeSeat, big
     sound.mood = stake >= TENSE[1] ? 3 : stake >= TENSE[0] || game.last !== null ? 2 : 1;
   }
 
-  /** Плитки и отметки обновляем сами, остальное — дело хозяина стола. */
+  /** Плитки и рамки вокруг кубиков с очками — здесь, остальное — дело хозяина стола. */
   function changed() {
     feel();
     if (game) {
       showSeats();
       if (!locked && game.phase === 'choose') {
-        const useful = usefulDice(game);
         thrown.forEach((die, i) => {
           hand.mark(die, game.picked[i]);
-          hand.dim(die, !useful[i]);
+          hand.dim(die, pads && !game.picked[i]); // издалека так виднее, а в руках эти кубики ещё полетят
         });
       }
     }
@@ -407,7 +405,6 @@ export function createTable({ view, calm, root, ring, kept, purse, makeSeat, big
   async function pass() {
     if (locked || !game || (game.phase !== 'ready' && game.phase !== 'choose')) return;
     if (game.phase === 'choose') {
-      if (!canTake(game)) game.picked = bestPick(game.roll);
       await takePoints();
       return;
     }
@@ -530,9 +527,6 @@ export function createTable({ view, calm, root, ring, kept, purse, makeSeat, big
     get news() {
       return news;
     },
-    get thrown() {
-      return thrown;
-    },
     get locked() {
       return locked;
     },
@@ -552,15 +546,8 @@ export function createTable({ view, calm, root, ring, kept, purse, makeSeat, big
     take: takePoints,
     pass,
 
-    /** Снять или поставить отметку на кубике i из броска. */
-    toggle(i) {
-      if (locked || !game || game.phase !== 'choose') return;
-      const before = cleared();
-      toggle(game, i);
-      if (!pads) sound.mark(game.picked[i], game.picked.filter(Boolean).length);
-      if (cleared() && !before) sound.hot();
-      changed();
-    },
+    /** Попал ли палец по кубикам, которые лежат после броска. */
+    touched: (x, y) => hand.near(x, y, thrown) >= 0,
 
     /** Не ждать, пока надпись «Фаркл!» исчезнет сама. */
     hurry: () => skip && skip(),

@@ -16,8 +16,8 @@ import { simulate, FRAME, HALF } from '../js/dice/physics.js';
 import { createThrower, fairValue, topValue } from '../js/dice/throw.js';
 import { toss } from '../js/dice/toss.js';
 import { yaw } from '../js/dice/math.js';
-import { bestPick, score, touch, useful } from '../js/farkle/rules.js';
-import { canTake, diceLeft, endTurn, leaders, newGame, pot, roll, toggle } from '../js/farkle/game.js';
+import { bestPick, score } from '../js/farkle/rules.js';
+import { diceLeft, endTurn, leaders, newGame, pot, roll } from '../js/farkle/game.js';
 import { qrCells } from '../js/party/qr.js';
 import * as tones from '../js/sound/tones.js';
 import { MOODS, SCALE, createTune } from '../js/sound/tune.js';
@@ -111,32 +111,24 @@ console.log(`Таблица: ${THROWS.length} бросков, отпечаток
   for (const dice of ['2', '22', '234', '2225', '1123']) {
     if ((score([...dice].map(Number)) === null) !== (dice !== '2225')) fail(`${dice}: лишний кубик не замечен`);
   }
-  // Известное число бросков без единого очка из 6ⁿ.
+  // Все броски до единого: фарклов ровно столько, сколько известно, а в остальных
+  // откладывается всё, что приносит очки, и ничего лишнего.
   const busts = [0, 4, 16, 60, 204, 600, 1080];
   for (let n = 1; n <= 6; n++) {
     let bust = 0;
     for (let k = 0; k < 6 ** n; k++) {
       const values = Array.from({ length: n }, (_, i) => (Math.floor(k / 6 ** i) % 6) + 1);
-      if (!bestPick(values).some(Boolean)) bust++;
+      const picked = bestPick(values);
+      if (!picked.some(Boolean)) {
+        bust++;
+        continue;
+      }
+      if (!score(values.filter((_, i) => picked[i]))) fail(`${values}: отложены лишние кубики`);
+      if (bestPick(values.filter((_, i) => !picked[i])).some(Boolean)) fail(`${values}: на столе остались очки`);
     }
     if (bust !== busts[n]) fail(`фаркл на ${n} кубиках: ${bust} из ${6 ** n}, должно быть ${busts[n]}`);
   }
-  // Как ни нажимай на кубики, отмеченное всегда можно посчитать.
-  for (let k = 0; k < 20000; k++) {
-    const values = Array.from({ length: 1 + (k % 6) }, fairValue);
-    let picked = bestPick(values);
-    const alive = useful(values);
-    for (let t = 0; t < 4; t++) {
-      const i = Math.floor(Math.random() * values.length);
-      if (!alive[i]) continue;
-      const was = picked[i];
-      picked = touch(values, picked, i);
-      if (picked[i] === was) fail(`${values}: касание кубика ${i + 1} ничего не изменило`);
-      const chosen = values.filter((_, j) => picked[j]);
-      if (chosen.length && !score(chosen)) fail(`${values}: отметились лишние кубики`);
-    }
-  }
-  console.log('Очки Фаркла: таблица, вероятности и отметки сходятся');
+  console.log('Очки Фаркла: таблица, вероятности и выбор кубиков сходятся');
 }
 
 // ---------- 5 ----------
@@ -156,8 +148,6 @@ console.log(`Таблица: ${THROWS.length} бросков, отпечаток
         if (game.kept.length + game.roll.length !== 6) fail('кубиков стало не шесть');
         if (game.phase === 'bust') break;
         if (game.bank !== before) fail('отложенные очки потерялись');
-        if (Math.random() < 0.3) toggle(game, useful(game.roll).indexOf(true));
-        if (!canTake(game)) toggle(game, useful(game.roll).indexOf(true));
         if (pot(game) >= 300 || diceLeft(game) < 3) {
           bank[who] += pot(game);
           break;

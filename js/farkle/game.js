@@ -6,7 +6,7 @@
 //        'bust'   — фаркл, очки хода сгорели;
 //        'over'   — партия окончена.
 
-import { bestPick, score, touch, useful } from './rules.js';
+import { bestPick, score } from './rules.js';
 
 export const DICE = 6;
 
@@ -25,10 +25,10 @@ const fresh = () => ({ phase: 'ready', roll: [], picked: [], kept: [], bank: 0 }
 
 const chosen = (game) => game.roll.filter((_, i) => game.picked[i]);
 
-/** Очки за отмеченные кубики и из чего они сложились. */
+/** Очки за последний бросок и из чего они сложились. */
 export const pickScore = (game) => score(chosen(game)) || { points: 0, parts: [] };
 
-/** Сколько очков на кону: отложенное за ход плюс отмеченное сейчас. */
+/** Сколько очков на кону: отложенное раньше за этот ход плюс последний бросок. */
 export const pot = (game) => game.bank + pickScore(game).points;
 
 /** Сколько кубиков полетит, если бросить сейчас. */
@@ -38,10 +38,13 @@ export function diceLeft(game) {
   return left || DICE; // сыграли все шесть — бросаем их заново
 }
 
-export const canRoll = (game) => game.phase === 'ready' || (game.phase === 'choose' && chosen(game).length > 0);
-export const canTake = (game) => game.phase === 'choose' && chosen(game).length > 0;
+export const canRoll = (game) => game.phase === 'ready' || game.phase === 'choose';
+export const canTake = (game) => game.phase === 'choose';
 
-/** Бросок: values — что выпало, их ровно diceLeft(game). */
+/**
+ * Бросок: values — что выпало, их ровно diceLeft(game). Кубики с очками откладываются
+ * сами: picked — какие из них.
+ */
 export function roll(game, values) {
   if (game.phase === 'choose') {
     game.bank = pot(game);
@@ -52,13 +55,6 @@ export function roll(game, values) {
   game.picked = bestPick(values);
   game.phase = game.picked.some(Boolean) ? 'choose' : 'bust';
 }
-
-/** Игрок коснулся кубика i. */
-export function toggle(game, i) {
-  if (game.phase === 'choose') game.picked = touch(game.roll, game.picked, i);
-}
-
-export const usefulDice = (game) => useful(game.roll);
 
 /** Забрать очки или, после фаркла, просто передать ход следующему по кругу. */
 export function endTurn(game) {

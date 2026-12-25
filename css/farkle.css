@@ -275,13 +275,6 @@
   color: var(--on-citron);
 }
 
-/* Невидимые кнопки точно над лежащими кубиками. */
-.tap {
-  position: absolute;
-  transform: translate(-50%, -50%);
-  border-radius: 30%;
-}
-
 /* ---------- Панель ---------- */
 
 .panel {
@@ -357,6 +350,7 @@
   grid-auto-flow: column;
   grid-auto-columns: minmax(0, 1fr);
   gap: 12px;
+  min-height: 60px; /* кнопок нет, а всё над ними на месте */
 }
 
 /* На кнопке «Забрать» главное — число. */
@@ -575,7 +569,8 @@
     grid-template-rows: 0 56px;
   }
 
-  .key {
+  .key,
+  .actions {
     min-height: 54px;
   }
 

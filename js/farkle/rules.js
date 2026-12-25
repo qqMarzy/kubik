@@ -66,53 +66,20 @@ export function score(values) {
   return best;
 }
 
-/** Все способы выбрать кубики из броска: битовые маски от одного кубика до всех. */
-const masks = (n) => Array.from({ length: 2 ** n - 1 }, (_, i) => i + 1);
-const take = (values, mask) => values.filter((_, i) => mask & (1 << i));
-const toMask = (picked) => picked.reduce((m, on, i) => (on ? m | (1 << i) : m), 0);
-const toPicked = (mask, n) => Array.from({ length: n }, (_, i) => Boolean(mask & (1 << i)));
-const size = (mask) => mask.toString(2).replace(/0/g, '').length;
-
-/** Самый дорогой выбор среди масок, подходящих под условие; при равенстве — где меньше кубиков. */
-function richest(values, fits) {
-  let best = 0, points = 0;
-  for (const mask of masks(values.length)) {
-    if (!fits(mask)) continue;
-    const found = score(take(values, mask));
-    const s = found ? found.points : 0;
-    if (s > points || (s === points && s > 0 && size(mask) < size(best))) {
-      best = mask;
-      points = s;
-    }
-  }
-  return best;
-}
-
-/** Какие кубики отложить, чтобы очков было больше всего. Все false — это фаркл. */
-export const bestPick = (values) => toPicked(richest(values, () => true), values.length);
-
-/** Какие кубики вообще могут принести очки в этом броске. */
-export function useful(values) {
-  let all = 0;
-  for (const mask of masks(values.length)) if (score(take(values, mask))) all |= mask;
-  return toPicked(all, values.length);
-}
-
 /**
- * Игрок коснулся кубика i. Снимаем его или добавляем — вместе с теми, без кого
- * комбинация не считается: три двойки отмечаются и снимаются разом.
+ * Какие кубики отложить, чтобы очков было больше всего; при равных очках — где кубиков
+ * меньше. Все false — это фаркл.
  */
-export function touch(values, picked, i) {
-  const now = toMask(picked), bit = 1 << i;
-  if (now & bit) {
-    const left = now & ~bit;
-    return toPicked(richest(values, (mask) => (mask & left) === mask), values.length);
+export function bestPick(values) {
+  let best = 0, points = 0, size = 0;
+  // Каждое число от 1 до 2ⁿ − 1 — один из способов выбрать кубики: бит i — это кубик i.
+  for (let mask = 1; mask < 2 ** values.length; mask++) {
+    const some = values.filter((_, i) => mask & (1 << i));
+    const found = score(some);
+    if (!found || found.points < points || (found.points === points && some.length >= size)) continue;
+    best = mask;
+    points = found.points;
+    size = some.length;
   }
-  const want = now | bit;
-  let best = 0;
-  for (const mask of masks(values.length)) {
-    if ((mask & want) !== want || !score(take(values, mask))) continue;
-    if (!best || size(mask) < size(best)) best = mask;
-  }
-  return best ? toPicked(best, values.length) : picked;
+  return values.map((_, i) => Boolean(best & (1 << i)));
 }

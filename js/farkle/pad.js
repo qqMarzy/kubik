@@ -1,17 +1,23 @@
 // Фаркл на телефоне-джойстике. Стол на телевизоре, а здесь — то, что в руках у
 // игрока: в свой ход кубики прилетают в телефон, смахиваешь их вверх — и они летят
-// на стол, а потом возвращаются, чтобы выбрать, какие отложить.
+// на стол. Потом возвращаются: те, что с очками, ложатся в ряд внизу, а остальные ждут
+// под пальцем, чтобы полететь снова.
 
 import { HALF } from '../dice/physics.js';
 import { createHandful } from '../dice/handful.js';
-import { DICE, canRoll, canTake, diceLeft, leaders, pot, toggle, usefulDice } from './game.js';
-import { createTaps } from './taps.js';
+import { match } from '../dice/toss.js';
+import { DICE, diceLeft, leaders, pickScore, pot } from './game.js';
 import { dicePhrase, fillKey, fillNote, format, goalPhrase, sumUp } from './words.js';
+import { memory } from '../memory.js';
 import { sound } from '../sound/sound.js';
 
 const ALL = Array.from({ length: DICE }, (_, i) => i);
 const SPECK = 0.01; // такой мелкий кубик на холсте не рисуется: его здесь нет
 const PATIENCE = 2500; // столько ждём, что телевизор ответит на нажатие, потом показываем, как у него
+const LOOK = 650; // мс, чтобы увидеть, что выпало, прежде чем кубики с очками уедут вниз
+const GRACE = 450; // мс после прилёта, когда касание кубиков ещё не бросает: вдруг палец просто торопится
+
+const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 
 const random = (a, b) => a + Math.random() * (b - a);
 const center = (rect) => ({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 });
@@ -41,16 +47,18 @@ export function createFarklePad({ view, calm, root, act, headline }) {
   const call = $('.call'), kept = $('.kept'), tally = $('.tally');
   const [rollKey, takeKey] = panel.querySelectorAll('.key');
   const hand = createHandful(view, DICE, { calm });
-  const taps = createTaps({ view, hand, box: tray });
+  const taught = memory.read('farkle-again');
+  let hints = taught === null ? 3 : taught; // сколько ещё раз подсказать про касание кубиков
 
   let now = null; // последнее от телевизора: { play, me, host, people, waiting }
-  let game = null; // положение на столе; отметки меняем сразу, не дожидаясь ответа
+  let game = null; // положение на столе
   let scene = ''; // 'wait', 'hand', 'air', 'tray', 'took', 'bust' или 'over'
   let sent = null; // нажатие, на которое ещё нет ответа: { step, time }
   let held = []; // какие кубики отложены
-  let thrown = []; // какие лежат для выбора, в том же порядке, что game.roll
+  let thrown = []; // какие полетят, если бросить ещё
   let flight = 0; // меняется с каждой новой сценой: старые анимации дальше не идут
   let landing = false; // кубики ещё летят в телефон
+  let settled = 0; // когда они легли
   let shownStep = 0;
   let aim = null;
 
@@ -77,17 +85,16 @@ export function createFarklePad({ view, calm, root, act, headline }) {
     return out;
   }
 
-  /** Стопка в руке перед броском: кубики почти касаются друг друга. */
-  const pile = () => ALL.map((k) => ({ x: ((k % 3) - 1) * 1.14, z: (Math.floor(k / 3) - 0.5) * 1.14, angle: random(-3, 3) }));
+  /** Кубики в руке перед броском: почти касаются друг друга. */
+  const pile = (n) => rows(n).map(({ x, z }) => ({ x: x * 0.83, z: z * 0.76, angle: random(-3, 3) }));
 
   /** За верхним краем экрана — там, где телевизор. */
   const beyond = () => view.spotAt(aim.x, -140).z;
 
-  /** Места отложенных кубиков; размер задаёт css. */
-  function slots(count) {
+  /** Места отложенных кубиков, размер задаёт css; рядом — сколько они принесли. */
+  function slots(count, sum) {
     if (kept.querySelectorAll('i').length !== count) kept.innerHTML = '<i></i>'.repeat(count) + (count ? '<b></b>' : '');
-    const sum = kept.querySelector('b');
-    if (sum) sum.textContent = format(game.bank);
+    if (count) kept.querySelector('b').textContent = format(sum);
     return Array.from(kept.querySelectorAll('i'), (slot) => {
       const rect = slot.getBoundingClientRect();
       const { x, y } = center(rect);
@@ -131,7 +138,6 @@ export function createFarklePad({ view, calm, root, act, headline }) {
   /** Убрать с холста всё, что лежит: сразу или улетев вверх. */
   function empty() {
     unmark();
-    taps.clear();
     const lying = held.concat(thrown);
     held = [];
     thrown = [];
@@ -161,7 +167,6 @@ export function createFarklePad({ view, calm, root, act, headline }) {
     const fresh = play.step !== shownStep;
     const following = sceneOf(play);
     if (!fresh && following === scene && landing) return;
-    if (!fresh && scene === 'tray' && waiting) return; // отметки уже поменяли сами
     shownStep = play.step;
     game = Object.assign({}, play);
     if (following !== scene || (fresh && following === 'tray')) enter(following);
@@ -184,7 +189,7 @@ export function createFarklePad({ view, calm, root, act, headline }) {
       landing = true;
       show();
       layout();
-      await arrive(ALL, pile(), ALL.map(() => 1 + Math.floor(Math.random() * 6)));
+      await arrive(ALL, pile(DICE), ALL.map(() => 1 + Math.floor(Math.random() * 6)));
     } else if (next === 'tray' || next === 'bust') {
       landing = true;
       show();
@@ -193,20 +198,68 @@ export function createFarklePad({ view, calm, root, act, headline }) {
         // Не было здесь этих кубиков (страницу открыли заново): раскладываем с нуля.
         held = ALL.slice(0, game.kept.length);
         thrown = ALL.slice(held.length);
-        const spots = slots(held.length);
+        const spots = slots(held.length, game.bank);
         held.forEach((die, i) => hand.put(die, Object.assign({ value: game.kept[i] }, spots[i])));
       }
       unmark();
       await arrive(thrown, rows(thrown.length), game.roll);
       if (me !== flight) return;
-      if (next === 'bust') thrown.forEach((die) => hand.dim(die, true));
+      if (next === 'tray') sortOut(me);
+      else thrown.forEach((die) => hand.dim(die, true));
     } else if (next !== 'air') {
       show();
       await empty();
     }
     if (me !== flight) return;
     landing = false;
+    settled = performance.now();
     show();
+  }
+
+  /** Кубики с очками обводим, а потом они уезжают в ряд внизу, остальные собираются под палец. */
+  async function sortOut(me) {
+    const scored = thrown.filter((_, i) => game.picked[i]);
+    const rest = thrown.filter((_, i) => !game.picked[i]);
+    scored.forEach((die) => hand.mark(die, true));
+    // Сыграли все шесть — в руку возвращаются все.
+    held = rest.length ? held.concat(scored) : [];
+    thrown = rest.length ? rest : ALL;
+    await pause(calm ? 0 : LOOK);
+    if (me !== flight) return;
+    unmark();
+    shelve();
+    const spots = pile(thrown.length), order = match(thrown.map((die) => hand.look(die)), spots);
+    thrown.forEach((die, i) => hand.fly(die, spots[order[i]], { time: 0.4, height: 0.5 }));
+    show();
+  }
+
+  /** Отложенные кубики — на свои места внизу. */
+  function shelve() {
+    const spots = slots(held.length, pot(game));
+    held.forEach((die, i) => {
+      const { x, z } = hand.look(die);
+      const near = Math.hypot(x - spots[i].x, z - spots[i].z) < 0.7;
+      hand.fly(die, Object.assign({ angle: 0 }, spots[i]), { time: 0.36, height: near ? 0.1 : 0.9 });
+    });
+  }
+
+  /** Кнопка-невидимка над кубиками: до первого броска она во весь поднос, потом — только вокруг них. */
+  function placeCall() {
+    const first = scene === 'hand';
+    call.hidden = landing || Boolean(sent) || !(first || scene === 'tray');
+    if (call.hidden) return;
+    const box = tray.getBoundingClientRect();
+    const spots = thrown.map((die) => {
+      const { x, z } = hand.look(die);
+      return view.toScreen(x, HALF, z);
+    });
+    const reach = aim.unit * 0.5 + 24;
+    const xs = spots.map(({ x }) => x), ys = spots.map(({ y }) => y);
+    const left = first ? 0 : Math.max(0, Math.min(...xs) - reach - box.left);
+    const top = first ? 0 : Math.max(0, Math.min(...ys) - reach - box.top);
+    const right = first ? box.width : Math.min(box.width, Math.max(...xs) + reach - box.left);
+    const bottom = first ? box.height : Math.min(box.height, Math.max(...ys) + reach - box.top);
+    call.style.cssText = `left:${left}px;top:${top}px;width:${right - left}px;height:${bottom - top}px`;
   }
 
   // ---------- Надписи и кнопки ----------
@@ -233,12 +286,11 @@ export function createFarklePad({ view, calm, root, act, headline }) {
     const staked = scene === 'tray' ? pot(game) : play.bank;
     mine.children[1].children[1].textContent = me === turn && staked && !over ? `+${format(staked)}` : '';
 
-    call.hidden = scene !== 'hand' || !ready;
+    placeCall();
     fillNote(tally, []);
     fillKey(rollKey, '');
     fillKey(takeKey, '');
     queue.textContent = '';
-    taps.clear();
 
     if (scene === 'hand') {
       say('Твой ход!', 'Смахни кубики вверх');
@@ -248,15 +300,13 @@ export function createFarklePad({ view, calm, root, act, headline }) {
     } else if (scene === 'took') {
       return;
     } else if (scene === 'tray') {
-      say('Выбирай', 'Касание снимает и ставит отметку');
-      const left = diceLeft(game);
-      const hot = canRoll(game) && left === DICE;
-      const parts = sumUp(game);
-      if (hot) parts.push({ line: 'Сыграли все шесть: можно снова' });
-      fillNote(tally, parts.length ? parts : ['Отметь хотя бы один кубик']);
-      fillKey(rollKey, hot ? 'Бросить снова' : 'Бросить ещё', canRoll(game) ? dicePhrase(left) : '', canRoll(game) && ready);
-      fillKey(takeKey, 'Забрать', canTake(game) ? format(pot(game)) : '', canTake(game) && ready);
-      if (!landing) markDice();
+      const { points } = pickScore(game);
+      const left = diceLeft(game), hot = left === DICE;
+      say(landing ? '' : `+${format(points)}`, landing ? '' : sumUp(game).map((part) => (Array.isArray(part) ? part[0] : part)).join(''));
+      if (hot && !landing) fillNote(tally, ['Сыграли все шесть: можно снова']);
+      else if (hints > 0 && !landing) fillNote(tally, ['Коснись кубиков, чтобы бросить ещё']);
+      fillKey(rollKey, hot ? 'Бросить снова' : 'Бросить ещё', dicePhrase(left), ready);
+      fillKey(takeKey, 'Забрать', format(pot(game)), ready);
     } else if (scene === 'bust') {
       say(landing ? '' : 'Фаркл!', landing ? '' : play.bank ? `сгорело ${format(play.bank)}` : 'ни одного кубика с очками');
     } else if (over) {
@@ -264,22 +314,6 @@ export function createFarklePad({ view, calm, root, act, headline }) {
     } else {
       showQueue(people, me, turn, ids);
     }
-  }
-
-  function markDice() {
-    const useful = usefulDice(game);
-    thrown.forEach((die, i) => {
-      hand.mark(die, game.picked[i]);
-      hand.dim(die, !useful[i]);
-    });
-    if (sent) return;
-    const which = thrown.map((_, i) => i).filter((i) => useful[i]);
-    taps.place(which.map((i) => ({ die: thrown[i], value: game.roll[i], on: game.picked[i] })), (k) => {
-      toggle(game, which[k]);
-      sound.mark(game.picked[which[k]], game.picked.filter(Boolean).length);
-      act({ do: 'toggle', i: which[k], at: game.step });
-      show();
-    });
   }
 
   /** Строка списка: имя, что на кону и счёт. */
@@ -336,27 +370,32 @@ export function createFarklePad({ view, calm, root, act, headline }) {
   };
 
   function rollDice() {
-    if (sent || landing || !(scene === 'hand' || (scene === 'tray' && canRoll(game)))) return;
+    if (sent || landing || !(scene === 'hand' || scene === 'tray')) return;
     const first = scene === 'hand';
-    const again = first || diceLeft(game) === DICE;
-    const picked = first ? [] : thrown.filter((_, i) => game.picked[i]);
-    const flying = again ? held.concat(thrown) : thrown.filter((_, i) => !game.picked[i]);
     send({ do: 'roll' });
     flight++;
     scene = 'air';
     unmark();
-    taps.clear();
-    if (!first) game.bank = pot(game);
-    held = again ? [] : held.concat(picked);
-    thrown = again ? ALL : flying;
-    const spots = slots(held.length);
-    held.forEach((die, i) => hand.fly(die, Object.assign({ angle: 0 }, spots[i]), { time: 0.36, height: picked.includes(die) ? 1 : 0.1 }));
-    depart(flying);
+    if (!first) {
+      if (hints) memory.write('farkle-again', --hints);
+      shelve();
+      game.bank = pot(game);
+    }
+    depart(thrown);
     show();
   }
 
+  /** Коснулись самих кубиков. */
+  function touchDice() {
+    if (scene === 'tray') {
+      if (performance.now() - settled < GRACE) return;
+      if (hints) memory.write('farkle-again', (hints = 0));
+    }
+    rollDice();
+  }
+
   function takePoints() {
-    if (sent || landing || scene !== 'tray' || !canTake(game)) return;
+    if (sent || landing || scene !== 'tray') return;
     const points = pot(game);
     send({ do: 'take' });
     flight++;
@@ -373,7 +412,7 @@ export function createFarklePad({ view, calm, root, act, headline }) {
   });
   takeKey.addEventListener('click', () => (scene === 'over' ? act({ do: 'lobby' }) : takePoints()));
   // Смахнуть или просто коснуться — кубики улетают, как только палец их задел.
-  call.addEventListener('pointerdown', (event) => event.isPrimary && event.button === 0 && rollDice());
+  call.addEventListener('pointerdown', (event) => event.isPrimary && event.button === 0 && touchDice());
   call.addEventListener('click', (event) => event.detail === 0 && rollDice());
   root.addEventListener('pointerdown', () => scene === 'bust' && !landing && act({ do: 'hurry' }));
 
@@ -383,9 +422,9 @@ export function createFarklePad({ view, calm, root, act, headline }) {
     layout() {
       layout();
       if (!aim || !game || landing) return;
-      slots(held.length).forEach((spot, i) => hand.put(held[i], Object.assign({ q: hand.turn(held[i]) }, spot)));
-      if (scene === 'hand') pile().forEach((spot, i) => hand.put(i, spot));
-      else if (scene === 'tray' || scene === 'bust') rows(thrown.length).forEach((spot, i) => hand.put(thrown[i], spot));
+      slots(held.length, scene === 'tray' ? pot(game) : game.bank).forEach((spot, i) => hand.put(held[i], Object.assign({ q: hand.turn(held[i]) }, spot)));
+      if (scene === 'hand' || scene === 'tray') pile(thrown.length).forEach((spot, i) => hand.put(thrown[i], spot));
+      else if (scene === 'bust') rows(thrown.length).forEach((spot, i) => hand.put(thrown[i], spot));
       show();
     },
 
@@ -398,7 +437,6 @@ export function createFarklePad({ view, calm, root, act, headline }) {
       held = [];
       thrown = [];
       kept.innerHTML = '';
-      taps.clear();
       vanish();
       hand.show(false);
       view.draw({ dice: [] });
