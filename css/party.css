@@ -24,6 +24,38 @@
   font-family: 'Rubik TV', Rubik, sans-serif;
 }
 
+/* ---------- Ночник: с ним телевизор не гаснет, см. js/awake.js ---------- */
+
+/* Ролик лежит под столом на весь экран. Крышка того же цвета почти закрывает его, но не
+   совсем: ролик, которого не видно, телевизор мог бы и не посчитать. */
+.lamp,
+.lamp video,
+.lamp i {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.lamp {
+  z-index: -1;
+  pointer-events: none;
+}
+
+.lamp video {
+  object-fit: fill;
+}
+
+.lamp i {
+  background: var(--table);
+  opacity: 0.98;
+}
+
+.lit body {
+  background: none;
+}
+
 /* ---------- Телевизор: приглашение ---------- */
 
 .on-tv {

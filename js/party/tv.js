@@ -273,7 +273,7 @@ export function createTv({ view, calm }) {
       requestAnimationFrame(() => root.classList.remove('away'));
       const saved = memory.read('party');
       open(saved && Date.now() - saved.time < KEEP ? saved : null);
-      stayAwake(true);
+      stayAwake(true, { tv: true });
       wake();
       if (stage === 'game') {
         start(saved.play, from);

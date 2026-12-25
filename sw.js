@@ -11,6 +11,7 @@ self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim(
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET' || new URL(request.url).origin !== location.origin) return;
+  if (request.headers.has('range')) return; // видео браузер качает сам, кусками
   event.respondWith(answer(request));
 });
 
