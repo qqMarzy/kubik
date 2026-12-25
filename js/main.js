@@ -54,6 +54,7 @@ try {
   const home = document.getElementById('home');
   home.hidden = false;
   home.classList.remove('first');
+  home.querySelector('nav').hidden = true; // играть всё равно не получится
   document.getElementById('note').textContent = 'Кубику нужен браузер поновее: с поддержкой WebGL 2';
 }
 
