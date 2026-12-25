@@ -9,7 +9,7 @@
 // общий для телевизора и телефона, игра идёт. Прочитать записки они не могут:
 // link.js их шифрует.
 
-const OFFICES = [
+export const OFFICES = [
   { url: 'wss://broker.hivemq.com:8884/mqtt' },
   { url: 'wss://broker.emqx.io:8084/mqtt' },
   { url: 'wss://test.mosquitto.org:8081/mqtt' },

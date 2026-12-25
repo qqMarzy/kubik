@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <title>Кубик: проверка связи</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    body { margin: 0; padding: 5vmin; background: #5c4d6d; color: #d9cfe3; font: 16px/1.5 system-ui, sans-serif; }
+    h1 { margin: 0 0 8px; color: #f4f2f6; font-size: 24px; }
+    p { margin: 0 0 14px; }
+    div { margin: 12px 0; padding: 12px 16px; border-radius: 12px; background: rgba(23, 15, 48, 0.18); }
+    b { color: #f4f2f6; }
+    small { display: block; white-space: pre-wrap; word-break: break-word; font: 13px/1.45 monospace; opacity: 0.85; }
+    .ok { box-shadow: inset 5px 0 0 #b8b42d; }
+  </style>
+</head>
+<body>
+  <!-- Открой на том устройстве, которое не подключается к приставке, и пришли снимок экрана. -->
+  <h1>Проверка связи</h1>
+  <p>Через эти серверы телевизор и телефоны передают друг другу записки. Хватает одного рабочего.</p>
+  <section id="list"></section>
+  <script type="module">
+    import { OFFICES } from '../js/party/mail.js';
+
+    const list = document.getElementById('list');
+    const utf8 = new TextEncoder();
+    const word = (s) => [utf8.encode(s).length >> 8, utf8.encode(s).length & 255].concat(Array.from(utf8.encode(s)));
+    const packet = (kind, body) => {
+      const size = [];
+      let rest = body.length;
+      do {
+        size.push(rest > 127 ? (rest & 127) | 128 : rest);
+        rest >>= 7;
+      } while (rest);
+      return new Uint8Array([kind].concat(size, body));
+    };
+
+    function check({ url, user, password }) {
+      const box = document.createElement('div');
+      box.innerHTML = '<b></b> <span></span><small></small>';
+      const [name, state, log] = box.children;
+      name.textContent = url.replace(/^wss:\/\//, '');
+      list.append(box);
+      const born = performance.now();
+      const lines = [];
+      const say = (text) => {
+        lines.push(`${((performance.now() - born) / 1000).toFixed(1)} с  ${text}`);
+        log.textContent = lines.slice(-9).join('\n');
+      };
+      const topic = `kubik/test/${Math.random().toString(36).slice(2)}`;
+      const trips = [];
+      let tries = 0;
+
+      function connect() {
+        tries++;
+        let sent = 0, timer = 0, ping = 0, open = 0;
+        let socket;
+        try {
+          socket = new WebSocket(url, 'mqtt');
+        } catch (e) {
+          say(`не открывается: ${e.message}`);
+          return;
+        }
+        socket.binaryType = 'arraybuffer';
+        say(`попытка ${tries}`);
+        const send = () => {
+          sent = performance.now();
+          socket.send(packet(0x30, word(topic).concat(new Array(1400).fill(120))));
+        };
+        socket.onopen = () => {
+          open = performance.now();
+          say('соединение открыто');
+          const flags = 2 | (user ? 0xc0 : 0);
+          socket.send(packet(0x10, word('MQTT').concat(4, flags, 0, 40, word(`kubik${Math.random().toString(36).slice(2, 12)}`), user ? word(user) : [], user ? word(password) : [])));
+        };
+        socket.onmessage = (event) => {
+          const data = new Uint8Array(event.data), kind = data[0] >> 4;
+          if (kind === 2) {
+            say(data[3] ? `сервер не впустил: ${data[3]}` : 'сервер впустил');
+            socket.send(packet(0x82, [0, 1].concat(word(topic), 0)));
+          } else if (kind === 9) {
+            say('подписка есть');
+            send();
+            timer = setInterval(send, 2000);
+            ping = setInterval(() => socket.send(new Uint8Array([0xc0, 0])), 8000);
+          } else if (kind === 3) {
+            trips.push(Math.round(performance.now() - sent));
+            box.className = 'ok';
+            state.textContent = `— работает, туда и обратно ${trips.slice().sort((a, b) => a - b)[trips.length >> 1]} мс, записок ${trips.length}`;
+          }
+        };
+        socket.onclose = (event) => {
+          clearInterval(timer);
+          clearInterval(ping);
+          box.className = '';
+          state.textContent = '— нет связи';
+          say(`закрыто, код ${event.code}${event.reason ? ` ${event.reason}` : ''}${open ? `, прожило ${((performance.now() - open) / 1000).toFixed(1)} с` : ''}`);
+          if (tries < 6) setTimeout(connect, 1500 * tries);
+        };
+      }
+      connect();
+    }
+
+    OFFICES.forEach(check);
+  </script>
+</body>
+</html>
