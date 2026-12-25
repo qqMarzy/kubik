@@ -7,7 +7,8 @@
 // Серверы чужие и ничего не обещают, так что подключаемся сразу ко всем: записка
 // уходит через каждый, а лишние копии отбрасывает link.js. Пока жив хотя бы один
 // общий для телевизора и телефона, игра идёт. Прочитать записки они не могут:
-// link.js их шифрует.
+// link.js их шифрует. Часть серверов — на порту 443: в чужом Wi-Fi остальные порты
+// бывают закрыты.
 
 export const OFFICES = [
   { url: 'wss://broker.hivemq.com:8884/mqtt' },
@@ -15,6 +16,7 @@ export const OFFICES = [
   { url: 'wss://test.mosquitto.org:8081/mqtt' },
   { url: 'wss://mqtt.eclipseprojects.io:443/mqtt' },
   { url: 'wss://public.cloud.shiftr.io:443/', user: 'public', password: 'public' },
+  { url: 'wss://iot.coreflux.cloud:443/mqtt' },
 ];
 
 const PING = 8000; // как часто спрашиваем сервер, на месте ли он
