@@ -1,0 +1,596 @@
+/* Экран Фаркла: сверху и снизу стола сидят игроки, под столом — кнопки. */
+
+.farkle {
+  --die-width: 60px; /* ширину кубика и сдвиг надписи от него считает screen.js */
+  --aside: 0px;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  max-width: 560px;
+  margin: 0 auto;
+  padding: env(safe-area-inset-top) 0 max(16px, calc(env(safe-area-inset-bottom) + 4px));
+}
+
+/* ---------- Верхняя строка ---------- */
+
+.bar {
+  display: grid;
+  grid-template-columns: 48px 1fr 48px;
+  align-items: center;
+  height: 44px;
+  padding: 0 4px;
+  text-align: center;
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.bar.hot {
+  color: var(--flash);
+}
+
+.setup .bar {
+  color: var(--flash);
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.setup .bar .icon {
+  color: var(--ink);
+}
+
+.icon {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 44px;
+}
+
+.icon svg {
+  width: 26px;
+  height: 26px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* ---------- Круг игроков ---------- */
+
+.ring {
+  position: relative;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  padding: 4px 10px 9px;
+}
+
+.track {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.track .line {
+  stroke: rgb(150 132 168 / 0.3);
+  stroke-width: 3;
+}
+
+.track .runner {
+  stroke: var(--citron);
+  stroke-width: 5;
+  stroke-dasharray: 46 954;
+  opacity: 0;
+}
+
+.track .arrows {
+  stroke: rgb(176 160 194 / 0.75);
+  stroke-width: 3;
+}
+
+.seats {
+  position: relative;
+  display: flex;
+  justify-content: space-evenly;
+  gap: 10px;
+  padding: 0;
+  list-style: none;
+}
+
+/* Нижний ряд идёт справа налево: ход движется по кругу. */
+.seats.back {
+  flex-direction: row-reverse;
+}
+
+.seat {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  max-width: 148px;
+  height: 54px;
+  padding: 5px 4px 6px;
+  text-align: center;
+  transition: background-color 0.25s, color 0.25s, transform 0.25s cubic-bezier(0.3, 1.7, 0.5, 1);
+}
+
+.seat .name {
+  display: block;
+  width: 100%;
+  height: 21px;
+  border-radius: 5px;
+  text-align: center;
+  text-overflow: ellipsis;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 21px;
+  opacity: 0.9;
+  pointer-events: none;
+}
+
+.seat .points {
+  display: flex;
+  justify-content: center;
+  align-items: baseline;
+  gap: 4px;
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 22px;
+  white-space: nowrap;
+}
+
+.seat .points i {
+  font-size: 13px;
+  font-style: normal;
+}
+
+.seat.turn {
+  --face: var(--citron);
+  --side: var(--citron-side);
+  color: var(--on-citron);
+  transform: scale(1.05);
+}
+
+.seat.won {
+  transform: scale(1.09);
+}
+
+.farkle.setup .seat {
+  display: grid;
+  align-content: center;
+}
+
+.farkle.setup .seat .points {
+  display: none;
+}
+
+.farkle.setup .seat .name {
+  height: 34px;
+  pointer-events: auto;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.seat .name::placeholder {
+  color: inherit;
+  opacity: 0.8;
+}
+
+.seat .name:focus {
+  outline: none;
+  background: rgb(23 15 48 / 0.18);
+}
+
+/* ---------- Середина стола ---------- */
+
+.middle {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  transition: opacity 0.18s;
+}
+
+/* Имя отступает от кубиков, которые лежат перед игроком. */
+.farkle:not(.setup) .middle > :not(.call) {
+  transform: translateY(var(--aside));
+}
+
+.middle.off {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.middle h1,
+.middle h2 {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+.middle h1 {
+  font-size: 40px;
+  color: var(--flash);
+}
+
+.middle h2 {
+  font-size: 34px;
+  color: var(--flash);
+}
+
+.middle p {
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.middle .call {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+}
+
+.choice {
+  display: flex;
+  justify-content: center;
+  gap: 11px;
+  margin: 10px 0 24px;
+}
+
+.choice .key {
+  min-width: 54px;
+  min-height: 54px;
+  padding: 0 16px;
+  --face: var(--olive);
+  --side: var(--olive-side);
+  color: var(--on-olive);
+}
+
+.choice .key b {
+  font-size: 22px;
+}
+
+.choice .key[aria-pressed='true'] {
+  --face: var(--citron);
+  --side: var(--citron-side);
+  color: var(--on-citron);
+}
+
+/* Невидимые кнопки точно над лежащими кубиками. */
+.tap {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  border-radius: 30%;
+}
+
+/* ---------- Панель ---------- */
+
+.panel {
+  padding: 4px 14px 6px;
+}
+
+/* Ряд отложенных кубиков всегда на одном месте, что бы ни было написано над ним. */
+.info {
+  display: grid;
+  grid-template-rows: 43px 62px;
+  align-items: center;
+  text-align: center;
+}
+
+.kept {
+  grid-row: 2;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  height: 62px;
+}
+
+.kept:empty {
+  display: none;
+}
+
+.tally {
+  grid-row: 1;
+}
+
+.kept:empty + .tally {
+  grid-row: 1 / 3;
+}
+
+.kept i {
+  width: calc(min(var(--die-width) * 0.68, 42px) * 1.13);
+  height: 46px;
+}
+
+.kept b {
+  min-width: 74px;
+  margin-left: 6px;
+  color: var(--flash);
+  font-size: 20px;
+  font-weight: 700;
+  text-align: left;
+}
+
+.setup .info {
+  grid-template-rows: 0 84px;
+}
+
+.tally {
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 21px;
+  text-wrap: balance;
+}
+
+.tally b {
+  color: var(--flash);
+  font-weight: 600;
+}
+
+.tally em {
+  display: block;
+  color: var(--one);
+  font-style: normal;
+}
+
+.actions {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+/* На кнопке «Забрать» главное — число. */
+#take:not(:has([hidden])) b {
+  font-size: 15px;
+  font-weight: 500;
+}
+
+#take:not(:has([hidden])) span {
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.15;
+  opacity: 1;
+}
+
+/* ---------- «Фаркл!» поверх кубиков и летящие очки ---------- */
+
+.stamp {
+  position: fixed;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transform: translate(-50%, -50%);
+  color: var(--flash);
+  text-align: center;
+  text-shadow: 0 3px 0 var(--pip), 0 6px 26px rgb(23 15 48 / 0.75);
+  pointer-events: none;
+}
+
+.stamp b {
+  font-size: 60px;
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+.stamp span {
+  font-size: 19px;
+  font-weight: 600;
+}
+
+.gain {
+  position: fixed;
+  z-index: 1;
+  color: var(--citron);
+  font-size: 26px;
+  font-weight: 800;
+  text-shadow: 0 2px 0 var(--on-citron), 0 0 9px rgb(23 15 48 / 0.95), 0 0 3px rgb(23 15 48 / 0.95);
+  pointer-events: none;
+}
+
+/* ---------- Правила ---------- */
+
+.sheet {
+  width: min(100%, 560px);
+  max-width: none;
+  max-height: 88%;
+  margin: auto auto 0;
+  padding: 22px 20px max(22px, env(safe-area-inset-bottom));
+  border: 0;
+  border-radius: 24px 24px 0 0;
+  background: #483a57;
+  color: #d9cfe3;
+  font-size: 16px;
+  line-height: 1.45;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.sheet::backdrop {
+  background: rgb(23 15 48 / 0.55);
+}
+
+.sheet[open] {
+  animation: rise 0.28s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+
+@keyframes rise {
+  from {
+    transform: translateY(40%);
+    opacity: 0;
+  }
+}
+
+.sheet h2 {
+  color: var(--flash);
+  font-size: 26px;
+  font-weight: 700;
+}
+
+.sheet h3 {
+  margin: 20px 0 8px;
+  color: var(--flash);
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.sheet ol {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+  padding-left: 22px;
+}
+
+.sheet table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.sheet td {
+  padding: 7px 0;
+  border-top: 1px solid rgb(176 160 194 / 0.2);
+  vertical-align: middle;
+}
+
+.sheet td:last-child {
+  color: var(--flash);
+  font-weight: 600;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.sheet .faces {
+  display: flex;
+  gap: 4px;
+}
+
+.sheet .faces svg {
+  width: 27px;
+  height: 27px;
+}
+
+.sheet .actions {
+  position: sticky;
+  bottom: calc(max(22px, env(safe-area-inset-bottom)) * -1);
+  margin: 12px -20px calc(max(22px, env(safe-area-inset-bottom)) * -1);
+  padding: 26px 20px max(24px, calc(env(safe-area-inset-bottom) + 8px));
+  background: linear-gradient(transparent, #483a57 24px);
+}
+
+/* ---------- Маленький телефон ---------- */
+
+.key b {
+  white-space: nowrap;
+}
+
+@media (max-width: 370px) {
+  .key b {
+    font-size: 17px;
+  }
+
+  .choice {
+    gap: 8px;
+  }
+}
+
+@media (max-height: 660px) {
+  .farkle {
+    padding-bottom: 12px;
+  }
+
+  .bar {
+    height: 36px;
+  }
+
+  .seat {
+    height: 46px;
+    padding: 2px 4px 3px;
+  }
+
+  .seat .points {
+    font-size: 17px;
+    line-height: 19px;
+  }
+
+  .farkle.setup .seat .name {
+    height: 30px;
+  }
+
+  .info {
+    grid-template-rows: 42px 42px;
+  }
+
+  .kept {
+    height: 42px;
+  }
+
+  .setup .info {
+    grid-template-rows: 0 56px;
+  }
+
+  .key {
+    min-height: 54px;
+  }
+
+  .middle h2 {
+    font-size: 26px;
+  }
+
+  .choice {
+    margin: 6px 0 14px;
+  }
+
+  .choice .key {
+    min-height: 44px;
+  }
+}
+
+@media (max-height: 600px) {
+  .setup .middle > p:last-child {
+    display: none;
+  }
+}
+
+/* ---------- Низкий и широкий экран: кнопки справа от стола ---------- */
+
+@media (max-height: 540px) and (min-aspect-ratio: 1/1) {
+  .farkle {
+    grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) 230px;
+    max-width: 900px;
+    padding-bottom: 8px;
+  }
+
+  .bar {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .ring {
+    grid-column: 1;
+    grid-row: 1 / 3;
+  }
+
+  .panel {
+    grid-column: 2;
+    grid-row: 2;
+    align-self: end;
+  }
+
+  .actions {
+    grid-auto-flow: row;
+  }
+
+  .info {
+    grid-template-rows: 66px 44px;
+  }
+
+  .setup .choice {
+    margin: 4px 0 8px;
+  }
+}

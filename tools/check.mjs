@@ -1,18 +1,27 @@
-// Быстрая проверка броска без экрана: node tools/check.mjs
+// Быстрая проверка без экрана: node tools/check.mjs
 //
-// Таблица должна точно совпадать с физикой, каждое число 1–6 — находиться из
-// любого положения кубика, а сам кубик — останавливаться ровно в середине.
+// 1. Таблица бросков большого кубика точно совпадает с физикой.
+// 2. Большой кубик из любого положения выпадает нужным числом и ложится в середину.
+// 3. Горсть: числа верные, кубики лежат ровно, не друг в друге и не за бортиком.
+// 4. Очки Фаркла и вероятность фаркла сходятся с известными.
+// 5. Партии на 2–6 игроков идут по кругу и честно заканчиваются.
 
 import { THROWS } from '../js/dice/throws.js';
-import { simulate, FRAME, HZ, HALF } from '../js/dice/physics.js';
+import { simulate, FRAME, HALF } from '../js/dice/physics.js';
 import { createThrower, fairValue, topValue } from '../js/dice/throw.js';
+import { toss } from '../js/dice/toss.js';
+import { yaw } from '../js/dice/math.js';
+import { bestPick, score, touch, useful } from '../js/farkle/rules.js';
+import { canTake, diceLeft, endTurn, leaders, newGame, pot, roll, toggle } from '../js/farkle/game.js';
 
 const fail = (text) => {
-  console.error(`✗ ${text}`);
+  if (!process.exitCode) console.error(`✗ ${text}`);
   process.exitCode = 1;
 };
+const random = (a, b) => a + Math.random() * (b - a);
+const middle = (list) => list.sort((a, b) => a - b)[list.length >> 1].toFixed(2);
 
-// 1. Каждая строка таблицы заканчивается той гранью, что в ней записана.
+// ---------- 1 ----------
 let sum = 0;
 THROWS.forEach((row, i) => {
   const [vx, vy, vz, wx, wy, wz] = row.map((n) => n / 1000);
@@ -20,34 +29,148 @@ THROWS.forEach((row, i) => {
   const f = sim.frames.subarray((sim.count - 1) * FRAME);
   const up = [2 * (f[3] * f[4] + f[5] * f[6]), 1 - 2 * (f[3] ** 2 + f[5] ** 2), 2 * (f[4] * f[5] - f[3] * f[6])];
   const [axis, sign] = [row[6] >> 1, row[6] & 1 ? -1 : 1];
-  if (!sim.rested || up[axis] * sign < 0.999) fail(`строка ${i} заканчивается не той гранью`);
+  if (!sim.rested || up[axis] * sign < 0.999) fail(`строка ${i} таблицы заканчивается не той гранью`);
   for (const n of sim.frames) sum = (Math.imul(sum, 31) + Math.round(n * 1e6)) | 0;
 });
-
-// 2. Длинная цепочка бросков: число, остановка в середине, наклон, длительность.
-const thrower = createThrower();
-const seen = [0, 0, 0, 0, 0, 0, 0];
-const times = [];
-const taps = [null, { x: 1, z: 0 }, { x: -0.7, z: 0.7 }, { x: 0, z: -1 }];
-let rest = null;
-const ROLLS = 6000;
-for (let i = 0; i < ROLLS; i++) {
-  const wanted = fairValue();
-  seen[wanted]++;
-  const move = rest ? thrower.hop(rest, wanted, taps[i % taps.length]) : thrower.fall(wanted);
-  const first = move.path[0], last = move.path[move.path.length - 1];
-  if (move.value !== wanted || topValue(last.q) !== wanted) fail(`бросок ${i}: хотели ${wanted}, вышло ${move.value}`);
-  if (Math.hypot(last.x, last.y - HALF, last.z) > 1e-6) fail(`бросок ${i} остановился не в середине`);
-  if (rest) {
-    const jump = 1 - Math.abs(first.q.reduce((s, v, k) => s + v * rest.q[k], 0));
-    if (jump > 1e-9 || Math.hypot(first.x, first.z) > 1e-9) fail(`бросок ${i} начался рывком`);
-    times.push(move.length);
-  }
-  rest = move.rest;
-}
-times.sort((a, b) => a - b);
-
 console.log(`Таблица: ${THROWS.length} бросков, отпечаток движения ${(sum >>> 0).toString(16)}`);
-console.log(`Цепочка: ${ROLLS} бросков, выпало 1–6: ${seen.slice(1).join(' ')}`);
-console.log(`Длительность: ${times[0].toFixed(2)}–${times.at(-1).toFixed(2)} с, обычно ${times[times.length >> 1].toFixed(2)} с (кадров в секунду: ${HZ})`);
+
+// ---------- 2 ----------
+{
+  const thrower = createThrower();
+  const seen = [0, 0, 0, 0, 0, 0];
+  const times = [];
+  const taps = [null, { x: 1, z: 0 }, { x: -0.7, z: 0.7 }, { x: 0, z: -1 }];
+  let rest = null;
+  for (let i = 0; i < 6000; i++) {
+    const wanted = fairValue();
+    seen[wanted - 1]++;
+    const move = rest ? thrower.hop(rest, wanted, taps[i % taps.length]) : thrower.fall(wanted);
+    const first = move.path[0], last = move.path[move.path.length - 1];
+    if (move.value !== wanted || topValue(last.q) !== wanted) fail(`бросок ${i}: хотели ${wanted}, вышло ${move.value}`);
+    if (Math.hypot(last.x, last.y - HALF, last.z) > 1e-6) fail(`бросок ${i} остановился не в середине`);
+    if (rest) {
+      const jump = 1 - Math.abs(first.q.reduce((s, v, k) => s + v * rest.q[k], 0));
+      if (jump > 1e-9 || Math.hypot(first.x, first.z) > 1e-9) fail(`бросок ${i} начался рывком`);
+      times.push(move.length);
+    }
+    rest = move.rest;
+  }
+  console.log(`Большой кубик: 6000 бросков, выпало 1–6: ${seen.join(' ')}; обычно ${middle(times)} с`);
+}
+
+// ---------- 3 ----------
+{
+  const room = { x0: -3, x1: 3, z0: -3.2, z1: 3.4 };
+  const times = [], costs = [];
+  let tries = 0, clean = 0;
+  for (let round = 0; round < 60; round++) {
+    // Как в игре: сначала все шесть из кучки перед игроком, потом оставшиеся с их мест.
+    const side = round % 2 ? 1 : -1, shift = random(-1.2, 1.2);
+    let dice = Array.from({ length: 6 }, (_, i) => ({ x: shift + ((i % 3) - 1) * 1.17, z: side * 1.9 + (Math.floor(i / 3) - 0.5) * 1.17, q: yaw(random(-0.1, 0.1)) }));
+    for (let n = 6; n > 0; n--) {
+      dice = dice.slice(0, n);
+      const values = dice.map(() => fairValue());
+      const start = performance.now();
+      const { paths, good } = toss(dice, values, room);
+      costs.push(performance.now() - start);
+      tries++;
+      clean += good;
+      paths.forEach(({ path, rest }, i) => {
+        if (topValue(rest.q) !== values[i] || topValue(path[path.length - 1].q) !== values[i]) fail(`горсть: хотели ${values[i]}, вышло ${topValue(rest.q)}`);
+        if (Math.hypot(path[0].x - dice[i].x, path[0].z - dice[i].z) > 1e-6) fail('горсть: кубик начал с рывка');
+        if (rest.x < room.x0 || rest.x > room.x1 || rest.z < room.z0 || rest.z > room.z1) fail('горсть: кубик за бортиком');
+        for (let j = 0; j < i; j++) {
+          if (Math.hypot(rest.x - paths[j].rest.x, rest.z - paths[j].rest.z) < 0.98) fail('горсть: кубики друг в друге');
+        }
+      });
+      times.push(Math.max(...paths.map((p) => p.length)));
+      dice = paths.map((p) => p.rest);
+    }
+  }
+  if (clean / tries < 0.97) fail(`горсть: чисто легли только ${clean} из ${tries}`);
+  console.log(`Горсть: ${tries} бросков, чисто легли ${clean}; обычно ${middle(times)} с, расчёт ${middle(costs)} мс`);
+}
+
+// ---------- 4 ----------
+{
+  const table = {
+    1: 100, 5: 50, 11: 200, 55: 100, 111: 1000, 222: 200, 333: 300, 444: 400, 555: 500, 666: 600,
+    1111: 1100, 2222: 1000, 55555: 2000, 666666: 3000, 123456: 1500, 223344: 1500, 444422: 1500, 222555: 2500, 15222: 350,
+  };
+  for (const [dice, points] of Object.entries(table)) {
+    if (score([...dice].map(Number))?.points !== points) fail(`${dice}: ждали ${points}, вышло ${score([...dice].map(Number))?.points}`);
+  }
+  for (const dice of ['2', '22', '234', '2225', '1123']) {
+    if ((score([...dice].map(Number)) === null) !== (dice !== '2225')) fail(`${dice}: лишний кубик не замечен`);
+  }
+  // Известное число бросков без единого очка из 6ⁿ.
+  const busts = [0, 4, 16, 60, 204, 600, 1080];
+  for (let n = 1; n <= 6; n++) {
+    let bust = 0;
+    for (let k = 0; k < 6 ** n; k++) {
+      const values = Array.from({ length: n }, (_, i) => (Math.floor(k / 6 ** i) % 6) + 1);
+      if (!bestPick(values).some(Boolean)) bust++;
+    }
+    if (bust !== busts[n]) fail(`фаркл на ${n} кубиках: ${bust} из ${6 ** n}, должно быть ${busts[n]}`);
+  }
+  // Как ни нажимай на кубики, отмеченное всегда можно посчитать.
+  for (let k = 0; k < 20000; k++) {
+    const values = Array.from({ length: 1 + (k % 6) }, fairValue);
+    let picked = bestPick(values);
+    const alive = useful(values);
+    for (let t = 0; t < 4; t++) {
+      const i = Math.floor(Math.random() * values.length);
+      if (!alive[i]) continue;
+      const was = picked[i];
+      picked = touch(values, picked, i);
+      if (picked[i] === was) fail(`${values}: касание кубика ${i + 1} ничего не изменило`);
+      const chosen = values.filter((_, j) => picked[j]);
+      if (chosen.length && !score(chosen)) fail(`${values}: отметились лишние кубики`);
+    }
+  }
+  console.log('Очки Фаркла: таблица, вероятности и отметки сходятся');
+}
+
+// ---------- 5 ----------
+{
+  let games = 0, turns = 0, ties = 0;
+  for (let round = 0; round < 1500; round++) {
+    const n = 2 + (round % 5), goal = round % 2 ? 5000 : 10000;
+    const game = newGame(Array.from({ length: n }, (_, i) => `Игрок ${i + 1}`), goal, round % n);
+    const bank = new Array(n).fill(0), played = new Array(n).fill(0);
+    let trigger = null, expected = game.turn;
+    while (game.phase !== 'over') {
+      if (game.turn !== expected) fail(`ход у ${game.turn}, а должен быть у ${expected}`);
+      const who = game.turn;
+      for (;;) {
+        const count = diceLeft(game), before = game.phase === 'ready' ? 0 : pot(game);
+        roll(game, Array.from({ length: count }, fairValue));
+        if (game.kept.length + game.roll.length !== 6) fail('кубиков стало не шесть');
+        if (game.phase === 'bust') break;
+        if (game.bank !== before) fail('отложенные очки потерялись');
+        if (Math.random() < 0.3) toggle(game, useful(game.roll).indexOf(true));
+        if (!canTake(game)) toggle(game, useful(game.roll).indexOf(true));
+        if (pot(game) >= 300 || diceLeft(game) < 3) {
+          bank[who] += pot(game);
+          break;
+        }
+      }
+      endTurn(game);
+      played[who]++;
+      turns++;
+      if (trigger === null && bank[who] >= goal) trigger = who;
+      if (game.players.some((p, i) => p.score !== bank[i])) fail('счёт не сходится');
+      expected = (who + 1) % n;
+      if (played[who] > 2000) fail('партия не заканчивается');
+    }
+    if (expected !== trigger) fail('последний круг оборвался раньше времени');
+    if (Math.max(...played) - Math.min(...played) > 1) fail('кто-то ходил чаще других');
+    const best = leaders(game);
+    if (best.some((i) => bank[i] !== Math.max(...bank))) fail('победил не тот');
+    ties += best.length > 1;
+    games++;
+  }
+  console.log(`Партии: ${games} на 2–6 игроков, в среднем ${Math.round(turns / games)} ходов, ничьих ${ties}`);
+}
+
 if (!process.exitCode) console.log('✓ всё сходится');

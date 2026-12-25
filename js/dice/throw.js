@@ -9,8 +9,8 @@ const LEAN = 26; // насколько криво кубику можно леч
 const MEMORY = 24; // столько последних бросков не повторяется
 
 // Оси кубика в том же порядке, что в таблице бросков, и числа на этих гранях.
-const AXES = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
-const FACES = [3, 4, 1, 6, 2, 5];
+export const AXES = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
+export const FACES = [3, 4, 1, 6, 2, 5];
 
 const random = (a, b) => a + Math.random() * (b - a);
 const wrap = (deg) => ((((deg + 45) % 90) + 90) % 90) - 45;
@@ -21,7 +21,7 @@ function faceAlong(v) {
   return i * 2 + (v[i] < 0 ? 1 : 0);
 }
 
-const topFace = (q) => faceAlong(rotate(back(q), [0, 1, 0]));
+export const topFace = (q) => faceAlong(rotate(back(q), [0, 1, 0]));
 
 /** Число на верхней грани. */
 export const topValue = (q) => FACES[topFace(q)];
@@ -35,13 +35,13 @@ export function fairValue() {
 }
 
 /** На сколько лежащий кубик повёрнут от ровного положения: −45…45 градусов. */
-function heading(q) {
+export function heading(q) {
   const side = AXES.map((a) => rotate(q, a)).find((v) => Math.abs(v[1]) < 0.5);
   return wrap(Math.atan2(-side[2], side[0]) / DEG);
 }
 
 /** Ставит кубик ровно на грань, ничего больше не меняя. */
-const settle = (q) => normalize(mul(between(rotate(q, AXES[topFace(q)]), [0, 1, 0]), q));
+export const settle = (q) => normalize(mul(between(rotate(q, AXES[topFace(q)]), [0, 1, 0]), q));
 
 /**
  * Дорожка движения из расчёта физики. Весь бросок можно повернуть вокруг

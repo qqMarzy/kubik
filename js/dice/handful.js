@@ -1,0 +1,246 @@
+// Горсть кубиков для мини-игр:
+//
+//   const hand = createHandful(view, 6);
+//   hand.put(0, { x: 0, z: 0, value: 5 });          // положить на стол
+//   await hand.toss([0, 1, 2], [4, 1, 6], room);    // бросить три кубика
+//   await hand.fly(1, { x: 2, z: 3, size: 0.7 });   // перенести дугой
+//   hand.mark(2, true); hand.dim(0, true);          // отметить, погасить
+//
+// Координаты — на столе, в ширинах кубика: x вправо, z к игроку.
+
+import { HALF } from './physics.js';
+import { AXES, FACES, heading, poseAt, topValue } from './throw.js';
+import { toss } from './toss.js';
+import { ripple } from './dice.js';
+import { DEG, around, between, blend, matrix, mul, smooth, turnBetween, yaw } from './math.js';
+
+const SPEED = 1.45; // маленькие кубики и двигаются быстрее большого
+const PRESS = 0.05; // касание сначала прижимает кубики к столу, секунд
+
+/** Поворот лежащего кубика: какое число сверху и на сколько градусов он развёрнут. */
+const lying = (value, angle = 0) => mul(yaw(angle * DEG), between(AXES[FACES.indexOf(value)], [0, 1, 0]));
+
+export function createHandful(view, total, { calm = false } = {}) {
+  const dice = Array.from({ length: total }, () => ({
+    rest: { x: 0, y: HALF, z: 0, q: lying(1), size: 1 },
+    motion: null,
+    mark: 0, markGoal: 0,
+    dim: 0, dimGoal: 0,
+    pose: { x: 0, y: 0, z: 0, rot: new Float32Array(9), size: 1, squash: 1, dim: 0, blur: null },
+  }));
+  let waves = [];
+  let zoom = null;
+  let ticking = false;
+  let before = 0;
+  let shown = false;
+
+  function at(die, time) {
+    const m = die.motion;
+    if (!m) return die.rest;
+    if (m.path) return { ...poseAt(m.path, Math.max(0, time - PRESS) * SPEED), size: die.rest.size };
+    const k = Math.min(1, Math.max(0, time / m.time));
+    const e = smooth(k);
+    const lift = m.height * 4 * k * (1 - k);
+    const size = m.from.size + (m.to.size - m.from.size) * e;
+    return {
+      x: m.from.x + (m.to.x - m.from.x) * e,
+      y: m.from.y + (m.to.y - m.from.y) * e + lift,
+      z: m.from.z + (m.to.z - m.from.z) * e,
+      q: mul(around([1, 0, 0], -m.twirl * 2 * Math.PI * e), blend(m.from.q, m.to.q, e)),
+      size,
+    };
+  }
+
+  /** Плавно подводит значение к цели; возвращает true, пока ещё движется. */
+  function ease(die, key, step) {
+    const goal = die[`${key}Goal`];
+    die[key] += (goal - die[key]) * (1 - Math.exp(-step / 0.055));
+    if (Math.abs(goal - die[key]) > 0.004) return true;
+    die[key] = goal;
+    return false;
+  }
+
+  function frame(now) {
+    ticking = false;
+    if (!shown) return;
+    const step = Math.min(Math.max(now - before, 4), 34) / 1000;
+    before = now;
+    waves = waves.filter((w) => now - w.start < w.life * 1000);
+    let busy = waves.length > 0;
+    const done = [];
+
+    if (zoom) {
+      zoom.start ??= now;
+      const k = Math.min(1, (now - zoom.start) / 1000 / zoom.time);
+      const e = smooth(k);
+      const mix = (a, b) => a + (b - a) * e;
+      const { from, to } = zoom;
+      view.aim({
+        x: mix(from.x, to.x),
+        y: mix(from.y, to.y),
+        unit: from.unit * (to.unit / from.unit) ** e,
+        far: from.far * (to.far / from.far) ** e,
+      });
+      if (k === 1) {
+        done.push(zoom.done);
+        zoom = null;
+      } else busy = true;
+    }
+
+    for (const die of dice) {
+      busy = ease(die, 'mark', step) || busy;
+      busy = ease(die, 'dim', step) || busy;
+      const m = die.motion;
+      let time = 0;
+      if (m) {
+        m.start ??= now + m.delay * 1000;
+        time = (now - m.start) / 1000;
+        while (m.hits?.length && m.hits[0].t / SPEED + PRESS <= time) {
+          const hit = m.hits.shift();
+          if (!calm) waves.push({ x: hit.x, z: hit.z, from: 0.35, to: 1.15, power: 0.3, life: 0.4, start: now });
+        }
+        if (time >= m.time) {
+          die.rest = m.to;
+          die.motion = null;
+          done.push(m.done);
+        } else busy = true;
+      }
+      const here = at(die, time);
+      const was = at(die, time - step * 0.5);
+      const p = die.pose;
+      const squash = m?.path && !calm ? squashAt(time) : 1;
+      Object.assign(p, { x: here.x, y: here.y - HALF * here.size * (1 - squash), z: here.z, size: here.size, squash, dim: die.dim });
+      matrix(here.q, p.rot);
+      p.blur = { x: here.x - was.x, y: here.y - was.y, z: here.z - was.z, ...turnBetween(was.q, here.q) };
+    }
+
+    paint(now);
+    if (busy) tick();
+    done.forEach((fn) => fn());
+  }
+
+  function squashAt(time) {
+    if (time < 0) return 1;
+    if (time < PRESS) return 1 - 0.07 * smooth(time / PRESS);
+    const after = time - PRESS;
+    return 1 - 0.07 * Math.cos((after * Math.PI) / 0.07) * Math.exp(-after / 0.05);
+  }
+
+  function paint(now) {
+    view.draw({
+      dice: dice.map((die) => die.pose),
+      waves: waves.map((wave) => ripple(wave, now)),
+      marks: dice.filter((die) => die.mark > 0).map((die) => ({
+        x: die.pose.x,
+        z: die.pose.z,
+        radius: HALF * die.pose.size + 0.17 - 0.08 * (1 - die.mark),
+        width: 0.085,
+        color: 'one',
+        power: die.mark * Math.max(0, 1 - (die.pose.y - HALF * die.pose.size) * 3),
+        square: 1,
+        angle: heading(die.rest.q) * DEG,
+      })),
+    });
+  }
+
+  function tick() {
+    if (ticking || !shown) return;
+    ticking = true;
+    requestAnimationFrame(frame);
+  }
+
+  function wake() {
+    if (!ticking) before = performance.now();
+    tick();
+  }
+
+  return {
+    total,
+
+    /** Показать горсть или убрать её с холста. */
+    show(on) {
+      shown = on;
+      if (on) wake();
+    },
+
+    /** Положить кубик на стол сразу, без движения: числом value вверх или с поворотом q. */
+    put(i, { x, z, value = topValue(dice[i].rest.q), angle = 0, size = 1, q = lying(value, angle) }) {
+      const die = dice[i];
+      die.motion?.done();
+      die.motion = null;
+      die.rest = { x, y: HALF * size, z, q, size };
+      wake();
+    },
+
+    /**
+     * Перенести кубик дугой: место, размер и разворот меняются, число сверху
+     * остаётся. twirl — сколько раз кубик перевернётся в полёте.
+     */
+    fly(i, { x, z, angle = 0, size = 1 }, { delay = 0, time = 0.45, height = 1.1, twirl = 0 } = {}) {
+      const die = dice[i];
+      const from = die.motion ? at(die, (performance.now() - (die.motion.start ?? performance.now())) / 1000) : die.rest;
+      die.motion?.done();
+      const q = mul(yaw((angle - heading(die.rest.q)) * DEG), die.rest.q);
+      const to = { x, y: HALF * size, z, q, size };
+      return new Promise((done) => {
+        die.motion = { from, to, delay, time, height, twirl, start: null, done };
+        wake();
+      });
+    },
+
+    /**
+     * Бросить кубики which так, чтобы выпали числа values. Остальные лежат, где
+     * лежали: место для броска (room) должно их не задевать.
+     */
+    toss(which, values, room) {
+      const run = toss(which.map((i) => dice[i].rest), values, room);
+      return Promise.all(which.map((i, k) => new Promise((done) => {
+        const { path, rest, length } = run.paths[k];
+        const hits = run.hits.filter((hit) => hit.i === k).slice(0, 1);
+        dice[i].motion = { path, to: { ...rest, size: 1 }, hits, delay: 0, time: PRESS + length / SPEED, start: null, done };
+        wake();
+      })));
+    },
+
+    mark(i, on) {
+      dice[i].markGoal = on ? 1 : 0;
+      wake();
+    },
+
+    dim(i, on) {
+      dice[i].dimGoal = on ? 1 : 0;
+      wake();
+    },
+
+    /** Волна от касания, если точка на столе. */
+    ripple(x, z) {
+      if (calm) return;
+      waves.push({ x, z, from: 0.1, to: 3.4, power: 0.45, life: 0.5, start: performance.now() });
+      wake();
+    },
+
+    /** Плавно перевести камеру из одного положения в другое (см. aim в render.js). */
+    zoom(from, to, time = 0.7) {
+      return new Promise((done) => {
+        zoom = { from, to, time, start: null, done };
+        wake();
+      });
+    },
+
+    /** Где кубик лежит (или куда летит) и что на нём выпало. */
+    look(i) {
+      const { x, z, size, q } = dice[i].motion?.to ?? dice[i].rest;
+      return { x, z, size, value: topValue(q) };
+    },
+
+    /** Как повёрнут лежащий кубик i. */
+    turn: (i) => dice[i].rest.q,
+
+    get moving() {
+      return dice.some((die) => die.motion);
+    },
+
+    redraw: wake,
+  };
+}
+

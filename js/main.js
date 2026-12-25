@@ -1,102 +1,60 @@
-// Экран игры: касания, число и подпись. Сам кубик — в папке dice.
+// Запуск и переключение экранов: главный (#) и мини-игры (#farkle).
 
-import { createDice } from './dice/dice.js';
-
-const table = document.getElementById('table');
-const value = document.getElementById('value');
-const note = document.getElementById('note');
-const spoken = document.getElementById('spoken');
-
-const BLEED = 96; // на столько холст выходит за верх и низ экрана
-const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+import { createRenderer } from './dice/render.js';
+import { createHome } from './home.js';
+import { createFarkle } from './farkle/screen.js';
 
 const root = document.documentElement;
-const color = (name) => getComputedStyle(root).getPropertyValue(`--${name}`).trim();
-
-let dice = null;
-let throws = 0;
-let pop = null; // анимация выпавшего числа
-
-function layout() {
-  const width = table.clientWidth;
-  const height = table.clientHeight;
-  if (!width || !height) return;
-  const unit = Math.min(width * 0.36, height * 0.18, 190);
-  root.style.setProperty('--unit', `${unit}px`);
-  dice.resize({ width, height, unit, bleed: BLEED });
-}
-
-const middle = () => ({ x: table.clientWidth / 2, y: table.clientHeight / 2 });
-
-async function play(point) {
-  const roll = dice.roll(point);
-  if (!roll) return; // кубик ещё летит
-
-  if (point) {
-    throws++;
-    note.textContent = `Бросок ${throws}`;
-  }
-  pop?.cancel();
-  table.classList.add('rolling');
-
-  show(await roll);
-}
-
-function show(number) {
-  value.textContent = number;
-  spoken.textContent = `Выпало ${number}`;
-  table.classList.remove('rolling', 'first');
-  pop = value.animate(
-    [
-      { transform: 'scale(0.5)', opacity: 0, color: color('flash') },
-      { transform: 'scale(1.18)', opacity: 1, color: color('flash'), offset: 0.35 },
-      { transform: 'scale(0.97)', color: color('flash'), offset: 0.6 },
-      { transform: 'scale(1)', color: color('ink') },
-    ],
-    { duration: calm ? 1 : 620, easing: 'ease-out' },
-  );
-}
+const css = getComputedStyle(root);
+const color = (name) => css.getPropertyValue(`--${name}`).trim();
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 function start() {
-  root.style.setProperty('--bleed', `${BLEED}px`);
-  dice = createDice(document.getElementById('dice'), {
-    calm,
-    colors: {
-      table: color('table'),
-      shade: color('shade'),
-      wave: color('wave'),
-      body: color('die'),
-      pip: color('pip'),
-      one: color('one'),
-    },
+  const view = createRenderer(document.getElementById('dice'), {
+    table: color('table'),
+    shade: color('shade'),
+    wave: color('wave'),
+    body: color('die'),
+    pip: color('pip'),
+    one: color('one'),
   });
+  const home = createHome({ view, calm });
+  const farkle = createFarkle({ view, calm });
+  let current = null;
+
+  function layout() {
+    view.resize({ width: root.clientWidth, height: root.clientHeight, bleed: parseFloat(color('bleed')) });
+    current?.layout();
+  }
+
+  // Экраны передают друг другу кубик: большой уезжает к столу и становится одним
+  // из шести, а на обратном пути снова вырастает. Переходы идут строго по очереди.
+  let queue = Promise.resolve();
+  function route() {
+    queue = queue.then(async () => {
+      const next = location.hash === '#farkle' ? farkle : home;
+      if (next === current) return;
+      const from = await current?.leave(home.aim());
+      current = next;
+      next.enter(from);
+    });
+  }
 
   layout();
-  new ResizeObserver(layout).observe(table);
-
-  // pointerdown срабатывает сразу, как палец коснулся экрана.
-  table.addEventListener('pointerdown', (event) => {
-    if (event.isPrimary && event.button === 0) play({ x: event.clientX, y: event.clientY });
-  });
-  // Клавиатура и экранный диктор.
-  table.addEventListener('keydown', (event) => {
-    if (event.key !== ' ' && event.key !== 'Enter') return;
-    event.preventDefault();
-    if (!event.repeat) play(middle());
-  });
-  table.addEventListener('click', (event) => {
-    if (event.detail === 0) play(middle());
-  });
-
-  play(); // первый кубик падает сам
+  view.onRestore(() => current?.layout());
+  new ResizeObserver(layout).observe(root);
+  addEventListener('hashchange', route);
+  route();
 }
 
 try {
   start();
 } catch (error) {
   console.error(error);
-  table.classList.remove('first');
-  note.textContent = 'Кубику нужен браузер поновее: с поддержкой WebGL 2';
+  const home = document.getElementById('home');
+  home.hidden = false;
+  home.classList.remove('first');
+  document.getElementById('note').textContent = 'Кубику нужен браузер поновее: с поддержкой WebGL 2';
 }
 
 // Свежая версия при каждом открытии и игра без сети — см. sw.js.

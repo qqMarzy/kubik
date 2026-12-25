@@ -15,7 +15,7 @@
   unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
 }
 
-/* Все цвета игры. Кубик берёт свои отсюда же. */
+/* Все цвета игры. Кубики берут свои отсюда же. */
 :root {
   --table: #5c4d6d; /* фон */
   --ink: #b0a0c2; /* надписи */
@@ -24,16 +24,20 @@
   --wave: #9684a8; /* волна от касания и удара */
 
   --die: #f4f2f6; /* кубик */
+  --die-side: #a898bd; /* его нижняя грань, для белых кнопок */
   --pip: #43335a; /* точки */
-  --one: #b8b42d; /* единица */
+  --one: #b8b42d; /* единица и отметка на столе */
 
-  /* Плитки для полей мини-игр: лицо и нижняя грань. */
+  /* Плитки: лицо, нижняя грань и надпись. */
   --olive: #697a22;
   --olive-side: #455015;
+  --on-olive: #f8f5cf;
   --citron: #b8b42d;
   --citron-side: #78761d;
+  --on-citron: #2c3407;
 
-  --unit: 140px; /* ширина кубика, её считает main.js */
+  --unit: 140px; /* ширина большого кубика, её считает home.js */
+  --bleed: 96px; /* на столько холст выходит за верх и низ экрана */
 }
 
 * {
@@ -54,28 +58,139 @@ body {
   font-family: Rubik, ui-rounded, system-ui, sans-serif;
   -webkit-text-size-adjust: 100%;
   -webkit-font-smoothing: antialiased;
-}
-
-#table {
-  position: fixed;
-  inset: 0;
-  outline: none;
-  cursor: pointer;
-  touch-action: none;
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
   -webkit-tap-highlight-color: transparent;
 }
 
-/* Холст чуть больше экрана: в Safari стол виден и под прозрачными панелями. */
+button,
+input {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+
+button,
+a {
+  color: inherit;
+  text-decoration: none;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.screen {
+  position: fixed;
+  inset: 0;
+  touch-action: manipulation;
+  transition: opacity 0.25s ease-out;
+}
+
+.screen.away {
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* Холст поверх всего и чуть больше экрана: в Safari стол виден и под
+   прозрачными панелями. Касания он пропускает насквозь. */
 #dice {
-  position: absolute;
+  position: fixed;
   left: 0;
   top: calc(var(--bleed) * -1);
   width: 100%;
   height: calc(100% + var(--bleed) * 2);
   pointer-events: none;
+}
+
+/* ---------- Плитка со скриншота: лицо, нижняя грань, мягкая тень ---------- */
+
+.tile,
+.key {
+  --face: var(--olive);
+  --side: var(--olive-side);
+  --deep: 5px;
+  background: var(--face);
+  color: var(--on-olive);
+  border-radius: 13px;
+  box-shadow:
+    inset 0 0 9px rgb(23 15 48 / 0.16),
+    0 var(--deep) 0 var(--side),
+    0 calc(var(--deep) + 5px) 12px rgb(23 15 48 / 0.32);
+}
+
+.key {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  min-height: 60px;
+  transition: transform 0.08s ease-out, box-shadow 0.08s ease-out, opacity 0.2s;
+}
+
+.key b {
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+.key span {
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.2;
+  opacity: 0.82;
+}
+
+.key.citron {
+  --face: var(--citron);
+  --side: var(--citron-side);
+  color: var(--on-citron);
+}
+
+.key.white {
+  --face: var(--die);
+  --side: var(--die-side);
+  color: var(--pip);
+}
+
+.key:active:not(:disabled),
+.tile.game:active {
+  transform: translateY(4px);
+  --deep: 1px;
+}
+
+.key:disabled {
+  opacity: 0.38;
+  cursor: default;
+}
+
+:focus-visible {
+  outline: 3px solid var(--flash);
+  outline-offset: 3px;
+}
+
+/* ---------- Главный экран ---------- */
+
+.field {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  touch-action: none;
+}
+
+.field:focus-visible {
+  outline: none;
+}
+
+.field:focus-visible + .score .note {
+  text-decoration: underline;
+  text-underline-offset: 0.3em;
 }
 
 /* Цифры лежат на столе под кубиком: его тень падает и на них. */
@@ -88,6 +203,7 @@ body {
   flex-direction: column;
   align-items: center;
   text-align: center;
+  pointer-events: none;
 }
 
 .value {
@@ -111,14 +227,52 @@ body {
   transition: opacity 0.4s ease-out;
 }
 
-/* Подсказка появляется вместе с первым числом. */
-.first .note {
+/* Подсказка и плитка с игрой появляются вместе с первым числом. */
+.first .note,
+.first .games {
   opacity: 0;
 }
 
-#table:focus-visible .note {
-  text-decoration: underline;
-  text-underline-offset: 0.3em;
+.games {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: max(5.5%, calc(env(safe-area-inset-bottom) + 20px));
+  display: flex;
+  justify-content: center;
+  transition: opacity 0.4s ease-out;
+  pointer-events: none;
+}
+
+.tile.game {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 190px;
+  padding: 11px 26px 12px;
+  pointer-events: auto;
+  transition: transform 0.08s ease-out, box-shadow 0.08s ease-out;
+}
+
+.tile.game b {
+  font-size: 23px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.tile.game span {
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.3;
+  opacity: 0.85;
+}
+
+/* На низком экране плитка уходит вбок от кубика. */
+@media (max-height: 480px) {
+  .games {
+    justify-content: flex-end;
+    right: max(24px, env(safe-area-inset-right));
+  }
 }
 
 .spoken {
@@ -128,4 +282,10 @@ body {
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition-duration: 0.01s !important;
+  }
 }

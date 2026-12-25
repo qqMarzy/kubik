@@ -1,12 +1,13 @@
-// Кубик рисуется без моделей и картинок: форма, точки, свет и тень заданы
+// Кубики рисуются без моделей и картинок: форма, точки, свет и тень заданы
 // формулами прямо в шейдере. Поэтому края гладкие при любом увеличении.
 //
-// Здесь три куска: общие формулы, стол (тень и волны) и сам кубик.
+// Здесь четыре куска: общие формулы, тень на столе, светлые линии на столе
+// (волны и отметки) и сам кубик.
 
 import { HALF, ROUND } from './physics.js';
 
 const SAMPLES = 4; // столько раз за кадр рисуется кубик: сглаживание краёв и смаз в полёте
-export const LAMP = [-2.5, 7.6, -2.7]; // большая мягкая лампа: слева, сверху, за кубиком
+export const NEAR = 5; // от стольких соседей кубик принимает тень
 
 const f = (x) => Number(x).toFixed(6);
 
@@ -17,16 +18,25 @@ precision highp int;
 uniform vec4 uView;   // центр стола на экране (x, y), фокус в пикселях, расстояние до камеры
 uniform vec2 uTilt;   // синус и косинус наклона камеры
 uniform vec2 uSize;   // размер холста
-uniform vec2 uSquash; // сжатие кубика по высоте и вширь
+uniform vec3 uLamp;   // большая мягкая лампа: слева, сверху, за кубиком
+uniform vec3 uGrow;   // размер кубика по осям: обычно 1, меньше — уменьшен или сжат
 uniform mat3 uRot;    // поворот кубика
 uniform vec3 uPos;    // центр кубика
 
-const vec3 LAMP = vec3(${LAMP.map(f)});
+const float H = ${f(HALF)};
+const float ROUND = ${f(ROUND)};
+const float CORE = H - ROUND;
+const float LAMP_SIZE = 0.16;
+
+float box(vec3 p) {
+  vec3 q = abs(p) - CORE;
+  return length(max(q, 0.0)) + min(max(q.x, max(q.y, q.z)), 0.0) - ROUND;
+}
 
 float grain(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))) - 0.5; }
 `;
 
-// ---------- Стол ----------
+// ---------- Тень на столе ----------
 
 export const TABLE_VERT = `${COMMON}
 uniform vec4 uPatch; // участок стола, который нужно закрасить: x0 z0 x1 z1
@@ -34,29 +44,19 @@ out vec2 vSpot;
 
 void main() {
   vSpot = mix(uPatch.xy, uPatch.zw, vec2(gl_VertexID & 1, gl_VertexID >> 1));
-  vec3 d = vec3(vSpot.x, -${f(HALF)}, vSpot.y); // от точки, куда смотрит камера
+  vec3 d = vec3(vSpot.x, -H, vSpot.y); // от точки, куда смотрит камера
   float up = d.y * uTilt.y - d.z * uTilt.x;
   float w = uView.w - (d.y * uTilt.x + d.z * uTilt.y);
   gl_Position = vec4((2.0 * uView.xy / uSize - 1.0) * w + 2.0 * vec2(d.x, up) * uView.z / uSize, 0.0, w);
 }`;
 
-export const TABLE_FRAG = `${COMMON}
+export const SHADOW_FRAG = `${COMMON}
 in vec2 vSpot;
 out vec4 color;
 uniform vec4 uPatch;
-uniform vec4 uWave[3]; // волны на столе: x, z, радиус, сила
-uniform vec3 uWaveColor;
-uniform vec3 uShade;   // цвет тени
+uniform vec3 uShade; // цвет тени
 
-const float CORE = ${f(HALF - ROUND)};
-const float LAMP_SIZE = 0.16;
-
-vec3 toLocal(vec3 v) { return (v / uSquash.yxy) * uRot; }
-
-float box(vec3 p) {
-  vec3 q = abs(p) - CORE;
-  return length(max(q, 0.0)) + min(max(q.x, max(q.y, q.z)), 0.0) - ${f(ROUND)};
-}
+vec3 toLocal(vec3 v) { return (v / uGrow) * uRot; }
 
 // Какую часть лампы видно из точки стола. Ищем место, где луч к лампе ближе
 // всего к кубику: чем выше там кубик, тем мягче край тени.
@@ -105,7 +105,7 @@ void main() {
   vec3 g = vec3(vSpot.x, 0.0, vSpot.y);
   vec3 ro = toLocal(g - uPos);
 
-  float key = lampSeen(ro, normalize(toLocal(LAMP - g)));
+  float key = lampSeen(ro, normalize(toLocal(uLamp - g)));
   float sky = 1.0 - skyHidden(ro, normalize(toLocal(vec3(0.0, 1.0, 0.0))));
   float light = 0.46 * key + 0.54 * sky * sky;
   float dark = 1.0 - pow(clamp(light, 0.0, 1.0), 0.4545);
@@ -115,16 +115,28 @@ void main() {
   dark *= smoothstep(0.0, 1.0, min(rim.x, rim.y));
   dark = clamp(dark + grain(gl_FragCoord.xy) * 0.0135 * smoothstep(0.0, 0.004, dark), 0.0, 1.0);
 
-  float wave = 0.0;
-  for (int i = 0; i < 3; i++) {
-    if (uWave[i].w <= 0.0) continue;
-    float d = length(vSpot - uWave[i].xy) - uWave[i].z;
-    float width = 0.05 + 0.10 * uWave[i].z;
-    wave += uWave[i].w * exp(-d * d / (width * width));
-  }
-  wave = clamp(wave, 0.0, 1.0);
+  color = vec4(uShade * dark, dark);
+}`;
 
-  color = vec4(uWaveColor * wave * (1.0 - dark) + uShade * dark, wave * (1.0 - dark) + dark);
+// ---------- Светлые линии на столе ----------
+
+export const GLOW_FRAG = `${COMMON}
+in vec2 vSpot;
+out vec4 color;
+uniform vec4 uLine;  // середина (x, z), радиус и толщина
+uniform vec3 uShape; // косинус и синус поворота, доля квадратности: 0 — круг, 1 — квадрат
+uniform vec4 uTint;  // цвет и сила
+
+void main() {
+  vec2 p = vSpot - uLine.xy;
+  p = vec2(p.x * uShape.x - p.y * uShape.y, p.x * uShape.y + p.y * uShape.x);
+  float corner = uLine.z * mix(1.0, 0.42, uShape.z);
+  vec2 q = abs(p) - (uLine.z - corner);
+  float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - corner;
+  float k = uShape.z > 0.5
+    ? 1.0 - smoothstep(uLine.w * 0.5 - fwidth(d), uLine.w * 0.5 + fwidth(d), abs(d))
+    : exp(-d * d / (uLine.w * uLine.w));
+  color = vec4(uTint.rgb, 1.0) * k * uTint.a;
 }`;
 
 // ---------- Кубик ----------
@@ -145,10 +157,11 @@ uniform vec3 uTable; // цвет стола
 uniform vec3 uBody;  // цвет кубика
 uniform vec3 uPip;   // цвет точек
 uniform vec3 uOne;   // цвет единицы
+uniform float uDim;  // 1 — погашенный кубик
+uniform int uCount;  // соседи: сколько их, где, какого размера и как повёрнуты
+uniform vec4 uNear[${NEAR}];
+uniform mat3 uNearRot[${NEAR}];
 
-const float H = ${f(HALF)};
-const float ROUND = ${f(ROUND)};
-const float CORE = H - ROUND;
 const float SPREAD = 0.232; // от середины грани до точек
 const float RIM = 0.016;    // мягкая кромка точки
 
@@ -178,11 +191,6 @@ vec3 lift(vec2 c, float h, float n) {
   return vec3(c, n == 2.0 ? h : -h);
 }
 
-float box(vec3 p) {
-  vec3 q = abs(p) - CORE;
-  return length(max(q, 0.0)) + min(max(q.x, max(q.y, q.z)), 0.0) - ROUND;
-}
-
 vec3 toLinear(vec3 c) { return pow(c, vec3(2.2)); }
 
 vec3 spin(vec3 v, vec2 a) {
@@ -192,7 +200,7 @@ vec3 spin(vec3 v, vec2 a) {
 // Что отражается в глянце: стол снизу, светлая комната и лампа сверху.
 vec3 room(vec3 r, vec3 table, float blur) {
   vec3 sky = mix(vec3(0.44, 0.38, 0.54), vec3(0.82, 0.79, 0.88), clamp(r.y, 0.0, 1.0));
-  float lamp = smoothstep(0.84 - blur, 0.985, dot(r, normalize(LAMP)));
+  float lamp = smoothstep(0.84 - blur, 0.985, dot(r, normalize(uLamp)));
   return mix(table, sky, smoothstep(-0.25, 0.35, r.y)) + (2.4 - 2.0 * blur) * lamp;
 }
 
@@ -201,12 +209,12 @@ vec3 room(vec3 r, vec3 table, float blur) {
 vec4 look(vec3 eye, vec3 ray, float ago, float pixel) {
   vec3 pos = uPos - uMove * ago;
   vec2 past = vec2(cos(uTurn.w * ago), sin(uTurn.w * ago));
-  vec3 ro = spin((eye - pos) / uSquash.yxy, past) * uRot;
-  vec3 rd = normalize(spin(ray / uSquash.yxy, past) * uRot);
+  vec3 ro = spin((eye - pos) / uGrow, past) * uRot;
+  vec3 rd = normalize(spin(ray / uGrow, past) * uRot);
 
   // Луч входит в куб, чуть увеличенный на сглаживание края.
   vec3 inv = 1.0 / (rd + vec3(1e-7));
-  vec3 mid = -ro * inv, ext = abs(inv) * (H + 2.0 * pixel * uView.w);
+  vec3 mid = -ro * inv, ext = abs(inv) * (H + 2.0 * pixel * uView.w / uGrow.y);
   float t = max(max(mid.x - ext.x, mid.y - ext.y), mid.z - ext.z);
   float end = min(min(mid.x + ext.x, mid.y + ext.y), mid.z + ext.z);
   if (t > end || end < 0.0) return vec4(0.0);
@@ -255,8 +263,8 @@ vec4 look(vec3 eye, vec3 ray, float ago, float pixel) {
   }
 
   past.y = -past.y;
-  n = normalize(spin(uRot * n, past) / uSquash.yxy);
-  vec3 w = spin(uRot * p, past) * uSquash.yxy + pos;
+  n = normalize(spin(uRot * n, past) / uGrow);
+  vec3 w = spin(uRot * p, past) * uGrow + pos;
   float nv = clamp(-dot(n, ray), 0.0, 1.0);
 
   // Краска в точках.
@@ -271,12 +279,26 @@ vec4 look(vec3 eye, vec3 ray, float ago, float pixel) {
   vec3 paint = mix(toLinear(uBody), toLinear(pip.w == 1.0 ? uOne : uPip), inside);
 
   // Свет: лампа, небо и отсвет от стола.
-  vec3 l = normalize(LAMP - w);
+  vec3 l = normalize(uLamp - w);
   float key = clamp((dot(n, l) + 0.2) / 1.2, 0.0, 1.0);
+  key *= key * (3.0 - 2.0 * key);
   float sky = 0.5 + 0.5 * n.y;
-  float open = mix(0.42, 1.0, smoothstep(0.0, 1.0, w.y)); // у самого стола темнее
+  float open = mix(0.42, 1.0, smoothstep(0.0, 1.0, w.y / uGrow.y)); // у самого стола темнее
+  for (int i = 0; i < uCount; i++) {
+    // Сосед закрывает часть неба и, если стоит на пути, лампу.
+    vec3 d = (uNear[i].xyz - w) / uNear[i].w;
+    float far = length(d);
+    float hide = clamp(dot(n, d) / far + 0.15, 0.0, 1.0) * min(0.40 / (far * far), 1.0);
+    sky *= 1.0 - 0.6 * hide;
+    open *= 1.0 - 0.6 * hide;
+    float t = dot(d, l);
+    if (t > 0.0) {
+      float s = clamp(box((l * t - d) * uNearRot[i]) / (LAMP_SIZE * t + 0.02), -1.0, 1.0);
+      key *= 0.25 * (1.0 + s) * (1.0 + s) * (2.0 - s);
+    }
+  }
   float fill = clamp(dot(n, vec3(0.538, 0.244, 0.806)), 0.0, 1.0);
-  vec3 light = vec3(0.60, 0.585, 0.565) * key * key * (3.0 - 2.0 * key)
+  vec3 light = vec3(0.60, 0.585, 0.565) * key
              + vec3(0.455, 0.430, 0.515) * sky
              + (table * 2.6 + 0.02) * (1.0 - sky) * open
              + vec3(0.115, 0.098, 0.150) * fill;
@@ -289,6 +311,7 @@ vec4 look(vec3 eye, vec3 ray, float ago, float pixel) {
   vec3 gloss = room(reflect(ray, n), table * open, inside * 0.9) * fres * mix(0.75, 0.35, inside);
 
   vec3 c = paint * light * cave + gloss;
+  c *= mix(vec3(1.0), vec3(0.40, 0.34, 0.47), uDim);
   c = c / (1.0 + max(c - 0.72, 0.0) * 0.5); // мягкий потолок яркости
   return vec4(pow(c, vec3(1.0 / 2.2)) * cover, cover);
 }

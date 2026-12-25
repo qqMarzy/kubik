@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <title>Кубик</title>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="description" content="Белый 3D-кубик: нажми на экран — и он бросится">
+  <meta name="description" content="Белый 3D-кубик и мини-игры вокруг него. Фаркл на 2–6 игроков за одним телефоном">
   <meta name="theme-color" content="#5c4d6d">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -17,24 +17,80 @@
   <link rel="preload" href="fonts/rubik-latin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="fonts/rubik-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/farkle.css">
 
+  <link rel="modulepreload" href="js/home.js">
   <link rel="modulepreload" href="js/dice/dice.js">
+  <link rel="modulepreload" href="js/dice/handful.js">
   <link rel="modulepreload" href="js/dice/throw.js">
-  <link rel="modulepreload" href="js/dice/physics.js">
   <link rel="modulepreload" href="js/dice/throws.js">
+  <link rel="modulepreload" href="js/dice/toss.js">
+  <link rel="modulepreload" href="js/dice/tumble.js">
+  <link rel="modulepreload" href="js/dice/physics.js">
   <link rel="modulepreload" href="js/dice/render.js">
   <link rel="modulepreload" href="js/dice/shaders.js">
   <link rel="modulepreload" href="js/dice/math.js">
+  <link rel="modulepreload" href="js/farkle/screen.js">
+  <link rel="modulepreload" href="js/farkle/game.js">
+  <link rel="modulepreload" href="js/farkle/rules.js">
+  <link rel="modulepreload" href="js/farkle/rulebook.js">
   <script type="module" src="js/main.js"></script>
 </head>
 <body>
-  <main id="table" class="first" role="button" tabindex="0" aria-label="Бросить кубик">
+  <!-- Главный экран: один кубик и вход в мини-игры -->
+  <main id="home" class="screen first" hidden>
+    <button id="throw" class="field" aria-label="Бросить кубик"></button>
     <div class="score" aria-hidden="true">
       <span class="value" id="value"></span>
       <span class="note" id="note">Нажми, чтобы бросить</span>
     </div>
-    <canvas id="dice" aria-hidden="true"></canvas>
+    <nav class="games" aria-label="Мини-игры">
+      <a class="tile game" href="#farkle">
+        <b>Фаркл</b>
+        <span id="farkle-note">2–6 игроков</span>
+      </a>
+    </nav>
   </main>
+
+  <!-- Фаркл: игроки сидят по кругу вокруг стола -->
+  <main id="farkle" class="screen farkle" hidden>
+    <header class="bar">
+      <a class="icon" href="#" aria-label="На главный экран">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5 7.5 12l7 7"/></svg>
+      </a>
+      <p id="goal"></p>
+      <button class="icon" id="rules-open" aria-label="Правила">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.8 9.2a3.3 3.3 0 1 1 4.9 2.9c-1.1.6-1.7 1.3-1.7 2.4M12 18.2v.1"/></svg>
+      </button>
+    </header>
+
+    <div class="ring" id="ring">
+      <svg class="track" id="track" aria-hidden="true">
+        <path class="line"/>
+        <path class="runner" pathLength="1000"/>
+        <path class="arrows"/>
+      </svg>
+      <ol class="seats" id="seats-top"></ol>
+      <div class="middle" id="middle"></div>
+      <ol class="seats back" id="seats-bottom"></ol>
+      <div id="taps"></div>
+    </div>
+
+    <footer class="panel">
+      <div class="info">
+        <div class="kept" id="kept"></div>
+        <p class="tally" id="tally"></p>
+      </div>
+      <div class="actions">
+        <button class="key white" id="roll"><b></b><span></span></button>
+        <button class="key citron" id="take"><b></b><span></span></button>
+      </div>
+    </footer>
+  </main>
+
+  <canvas id="dice" aria-hidden="true"></canvas>
+  <div class="stamp" id="stamp" hidden><b></b><span></span></div>
+  <dialog class="sheet" id="rules" aria-label="Правила Фаркла"></dialog>
   <p class="spoken" id="spoken" role="status"></p>
 </body>
 </html>

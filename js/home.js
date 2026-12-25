@@ -1,0 +1,103 @@
+// Главный экран: один большой кубик, число и вход в мини-игры.
+
+import { createDice } from './dice/dice.js';
+
+const FAR = 9; // расстояние до камеры в ширинах кубика: близко, поэтому кубик объёмный
+
+export function createHome({ view, calm }) {
+  const $ = (id) => document.getElementById(id);
+  const root = $('home');
+  const field = $('throw');
+  const value = $('value');
+  const note = $('note');
+  const spoken = $('spoken');
+  const css = getComputedStyle(document.documentElement);
+  const color = (name) => css.getPropertyValue(`--${name}`).trim();
+
+  const dice = createDice(view, { calm });
+  let throws = 0;
+  let pop = null; // анимация выпавшего числа
+
+  /** Где на экране стоит большой кубик (см. aim в render.js). */
+  function aim() {
+    const width = document.documentElement.clientWidth;
+    const height = document.documentElement.clientHeight;
+    return { x: width / 2, y: height / 2, unit: Math.min(width * 0.36, height * 0.18, 190), far: FAR };
+  }
+
+  function layout() {
+    const now = aim();
+    document.documentElement.style.setProperty('--unit', `${now.unit}px`);
+    view.aim(now);
+    dice.redraw();
+  }
+
+  async function play(point) {
+    const roll = dice.roll(point);
+    if (!roll) return; // кубик ещё летит
+
+    if (point) {
+      throws++;
+      note.textContent = `Бросок ${throws}`;
+    }
+    pop?.cancel();
+    root.classList.add('rolling');
+
+    show(await roll);
+  }
+
+  function show(number) {
+    value.textContent = number;
+    spoken.textContent = `Выпало ${number}`;
+    root.classList.remove('rolling', 'first');
+    pop = value.animate(
+      [
+        { transform: 'scale(0.5)', opacity: 0, color: color('flash') },
+        { transform: 'scale(1.18)', opacity: 1, color: color('flash'), offset: 0.35 },
+        { transform: 'scale(0.97)', color: color('flash'), offset: 0.6 },
+        { transform: 'scale(1)', color: color('ink') },
+      ],
+      { duration: calm ? 1 : 620, easing: 'ease-out' },
+    );
+  }
+
+  // pointerdown срабатывает сразу, как палец коснулся экрана.
+  field.addEventListener('pointerdown', (event) => {
+    if (event.isPrimary && event.button === 0) play({ x: event.clientX, y: event.clientY });
+  });
+  // Клавиатура и экранный диктор.
+  field.addEventListener('click', (event) => {
+    if (event.detail === 0) play(aim());
+  });
+
+  return {
+    aim,
+    layout,
+
+    /** Показать экран. q — как лежит кубик, если он вернулся из мини-игры. */
+    enter(q) {
+      root.hidden = false;
+      requestAnimationFrame(() => root.classList.remove('away'));
+      $('farkle-note').textContent = localStorage.getItem('farkle') ? 'Продолжить партию' : '2–6 игроков';
+      if (q) {
+        dice.lay(q);
+        value.textContent = dice.value;
+        root.classList.remove('first');
+      }
+      dice.show(true);
+      layout();
+      if (dice.value === null) play(); // первый кубик падает сам
+    },
+
+    /** Спрятать экран и отдать кубик: как он лежит и где стоит камера. */
+    leave() {
+      dice.finish();
+      dice.show(false);
+      root.classList.add('away');
+      setTimeout(() => {
+        if (root.classList.contains('away')) root.hidden = true;
+      }, 250);
+      return { q: dice.turn, aim: aim() };
+    },
+  };
+}

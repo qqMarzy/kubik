@@ -11,8 +11,14 @@ export const mul = (a, b) => [
 
 export const back = (q) => [-q[0], -q[1], -q[2], q[3]];
 
-/** Поворот вокруг вертикали на угол в радианах. */
-export const yaw = (angle) => [0, Math.sin(angle / 2), 0, Math.cos(angle / 2)];
+/** Поворот вокруг оси единичной длины на угол в радианах. */
+export function around(axis, angle) {
+  const s = Math.sin(angle / 2);
+  return [axis[0] * s, axis[1] * s, axis[2] * s, Math.cos(angle / 2)];
+}
+
+/** Поворот вокруг вертикали. */
+export const yaw = (angle) => around([0, 1, 0], angle);
 
 export function normalize(q) {
   const k = 1 / Math.hypot(q[0], q[1], q[2], q[3]);

@@ -1,35 +1,40 @@
-// Кубик целиком. Мини-играм нужен только этот файл:
+// Один кубик на весь экран:
 //
-//   const dice = createDice(canvas, { colors });
+//   const dice = createDice(view);
 //   const value = await dice.roll();     // бросок, а потом число 1–6
 //   dice.on('value', (value) => { … });  // или подписка на каждый бросок
 //
 // Пока кубик в движении, новый roll() ничего не делает и возвращает null.
+// Несколько кубиков сразу — в handful.js.
 
 import { HALF } from './physics.js';
 import { createThrower, fairValue, poseAt, topValue } from './throw.js';
-import { createRenderer } from './render.js';
 import { matrix, smooth, turnBetween } from './math.js';
+
+/** Волна на столе: быстро расходится и гаснет. */
+export function ripple({ x, z, from, to, power, life, start }, now) {
+  const k = Math.min(1, Math.max(0, (now - start) / 1000 / life));
+  const fade = (1 - k) ** 2;
+  const radius = to + (from - to) * fade;
+  return { x, z, radius, width: 0.05 + 0.1 * radius, color: 'wave', power: power * fade };
+}
 
 const SPEED = 1.1; // во сколько раз быстрее показывать рассчитанный бросок
 const PRESS = 0.065; // касание сначала прижимает кубик к столу, секунд
 
-/**
- * colors — цвета в виде #rrggbb: table, shade, wave, body, pip, one;
- * calm — без волн и сжатия, для тех, кто просит меньше движения.
- */
-export function createDice(canvas, { colors, calm = false }) {
-  const view = createRenderer(canvas, colors);
+/** view — рисовальщик из render.js; calm — без волн и сжатия, если просят меньше движения. */
+export function createDice(view, { calm = false } = {}) {
   const thrower = createThrower();
   const listeners = { throw: [], hit: [], value: [] };
   const emit = (name, data) => listeners[name].forEach((fn) => fn(data));
-  const pose = { x: 0, y: 0, z: 0, rot: new Float32Array(9) };
+  const pose = { x: 0, y: 0, z: 0, rot: new Float32Array(9), squash: 1, blur: null };
 
   let rest = null; // как кубик лежит сейчас
   let motion = null; // бросок, который сейчас показываем
   let waves = [];
   let ticking = false;
   let before = 0;
+  let shown = false; // холст общий: пока на нём другая игра, этот кубик не рисуется
 
   /** Пружинит от касания и чуть сминается от ударов. */
   function squashAt(time) {
@@ -48,20 +53,15 @@ export function createDice(canvas, { colors, calm = false }) {
   }
 
   function paint(time, shutter, now) {
-    const squash = squashAt(time);
+    const squash = (pose.squash = squashAt(time));
     const here = motion ? poseAt(motion.path, time) : rest;
     const was = motion ? poseAt(motion.path, time - shutter) : rest;
     pose.x = here.x;
     pose.y = here.y - HALF * (1 - squash); // сжимается к столу, а не к своей середине
     pose.z = here.z;
     matrix(here.q, pose.rot);
-    const blur = { x: here.x - was.x, y: here.y - was.y, z: here.z - was.z, ...turnBetween(was.q, here.q) };
-    const rings = waves.map((wave) => {
-      const k = Math.min(1, Math.max(0, (now - wave.start) / 1000 / wave.life));
-      const fade = (1 - k) ** 2;
-      return { x: wave.x, z: wave.z, radius: wave.to + (wave.from - wave.to) * fade, power: wave.power * fade };
-    });
-    view.draw(pose, blur, squash, rings);
+    pose.blur = { x: here.x - was.x, y: here.y - was.y, z: here.z - was.z, ...turnBetween(was.q, here.q) };
+    view.draw({ dice: [pose], waves: waves.map((wave) => ripple(wave, now)) });
   }
 
   function wave(x, z, from, to, power, life, now) {
@@ -72,6 +72,7 @@ export function createDice(canvas, { colors, calm = false }) {
 
   function frame(now) {
     ticking = false;
+    if (!shown) return;
     const step = Math.min(Math.max(now - before, 4), 34) / 1000;
     before = now;
     waves = waves.filter((w) => now - w.start < w.life * 1000);
@@ -103,7 +104,7 @@ export function createDice(canvas, { colors, calm = false }) {
   }
 
   function tick() {
-    if (ticking) return;
+    if (ticking || !shown) return;
     ticking = true;
     requestAnimationFrame(frame);
   }
@@ -116,8 +117,6 @@ export function createDice(canvas, { colors, calm = false }) {
       tick();
     });
   }
-
-  view.onRestore(() => rest && !motion && paint(0, 0, 0));
 
   return {
     /**
@@ -140,10 +139,31 @@ export function createDice(canvas, { colors, calm = false }) {
       return run(move, PRESS);
     },
 
-    /** Размер экрана, место и ширина кубика — см. resize в render.js. */
-    resize(screen) {
-      view.resize(screen);
-      if (rest && !motion) paint(0, 0, 0);
+    /** Перерисовать лежащий кубик: экран или камера изменились. */
+    redraw() {
+      if (shown && rest && !motion) paint(0, 0, 0);
+    },
+
+    /** Показать кубик на холсте или убрать. */
+    show(on) {
+      shown = on;
+      if (on && motion) tick();
+    },
+
+    /** Положить кубик в середину стола с поворотом q, без броска. */
+    lay(q) {
+      rest = { x: 0, y: HALF, z: 0, q };
+    },
+
+    /** Закончить бросок сразу, не показывая. */
+    finish() {
+      if (!motion) return;
+      const { value, done } = motion;
+      rest = motion.rest;
+      motion = null;
+      waves = [];
+      emit('value', value);
+      done(value);
     },
 
     /** События: throw — бросок начался, hit — удар о стол, value — выпало число. */
@@ -154,6 +174,11 @@ export function createDice(canvas, { colors, calm = false }) {
 
     get busy() {
       return motion !== null;
+    },
+
+    /** Как повёрнут лежащий кубик, или null. */
+    get turn() {
+      return rest && !motion ? rest.q : null;
     },
 
     /** Число сверху или null, пока кубик летит. */
