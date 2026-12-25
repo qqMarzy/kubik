@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <title>Кубик</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="description" content="Белый 3D-кубик: нажми на экран — и он бросится">
+  <meta name="theme-color" content="#5c4d6d">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Кубик">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-64.png" type="image/png">
+  <link rel="apple-touch-icon" href="icons/icon-180.png">
+
+  <link rel="preload" href="fonts/rubik-latin.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/rubik-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="css/style.css">
+
+  <link rel="modulepreload" href="js/dice/dice.js">
+  <link rel="modulepreload" href="js/dice/throw.js">
+  <link rel="modulepreload" href="js/dice/physics.js">
+  <link rel="modulepreload" href="js/dice/throws.js">
+  <link rel="modulepreload" href="js/dice/render.js">
+  <link rel="modulepreload" href="js/dice/shaders.js">
+  <link rel="modulepreload" href="js/dice/math.js">
+  <script type="module" src="js/main.js"></script>
+</head>
+<body>
+  <main id="table" class="first" role="button" tabindex="0" aria-label="Бросить кубик">
+    <div class="score" aria-hidden="true">
+      <span class="value" id="value"></span>
+      <span class="note" id="note">Нажми, чтобы бросить</span>
+    </div>
+    <canvas id="dice" aria-hidden="true"></canvas>
+  </main>
+  <p class="spoken" id="spoken" role="status"></p>
+</body>
+</html>
