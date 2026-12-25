@@ -100,4 +100,10 @@ try {
 }
 
 // Свежая версия при каждом открытии и игра без сети — см. sw.js.
-if (location.protocol === 'https:') navigator.serviceWorker?.register('sw.js').catch(() => {});
+if (location.protocol === 'https:') {
+  try {
+    navigator.serviceWorker?.register('sw.js').catch(() => {});
+  } catch {
+    // Страница открыта во встроенном окне, где это запрещено: играть можно и так.
+  }
+}
