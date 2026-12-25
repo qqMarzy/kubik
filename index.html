@@ -61,6 +61,7 @@
   <script>
     window.onerror = function (text, file, line) {
       if (/ready/.test(document.documentElement.className)) return;
+      if (!file) return; // ошибка в скрипте, который вставил в страницу сам браузер, а не в игре
       var box = document.getElementById('trouble');
       box.hidden = false;
       box.textContent = 'Игра не запустилась: ' + text + ' (' + String(file).split('/').pop() + ':' + line + ')';

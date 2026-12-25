@@ -83,6 +83,7 @@ function start() {
   addEventListener('hashchange', route);
   route();
   root.classList.add('ready');
+  document.getElementById('trouble').hidden = true;
 }
 
 try {
