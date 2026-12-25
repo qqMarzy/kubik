@@ -4,6 +4,7 @@
 //   hand.put(0, { x: 0, z: 0, value: 5 });          // положить на стол
 //   await hand.toss([0, 1, 2], [4, 1, 6], room);    // бросить три кубика
 //   await hand.fly(1, { x: 2, z: 3, size: 0.7 });   // перенести дугой
+//   hand.shake([0, 1], [{ x: 0, z: 0 }, …]);        // трясти в руке, пока не полетят дальше
 //   hand.mark(2, true); hand.dim(0, true);          // отметить, погасить
 //
 // Координаты — на столе, в ширинах кубика: x вправо, z к игроку.
@@ -12,13 +13,18 @@ import { HALF } from './physics.js';
 import { AXES, FACES, heading, poseAt, topValue } from './throw.js';
 import { toss } from './toss.js';
 import { ripple } from './dice.js';
-import { DEG, around, between, blend, matrix, mul, smooth, turnBetween, yaw } from './math.js';
+import { DEG, around, between, blend, matrix, mul, normalize, smooth, turnBetween, yaw } from './math.js';
 import { panAt, sound } from '../sound/sound.js';
 
 const SPEED = 1.45; // маленькие кубики и двигаются быстрее большого
 const PRESS = 0.05; // касание сначала прижимает кубики к столу, секунд
 const POP = 0.26; // за столько кубик вылетает из плитки игрока и вырастает
 const SPECK = 0.06; // мельче этого кубик уже не рисуем: он ушёл игроку в телефон
+
+const LIFT = 0.75; // на столько кубик приподнят над столом, когда его трясут
+const SLIP = 0.2; // а за столько секунд бросок подхватывает его из руки
+
+const random = (a, b) => a + Math.random() * (b - a);
 
 /** Поворот лежащего кубика: какое число сверху и на сколько градусов он развёрнут. */
 const lying = (value, angle = 0) => mul(yaw(angle * DEG), between(AXES[FACES.indexOf(value)], [0, 1, 0]));
@@ -36,12 +42,19 @@ export function createHandful(view, total, { calm = false } = {}) {
   let ticking = false;
   let before = 0;
   let shown = false;
+  const fist = { x: 0, z: 0, force: 1, quiet: 0 }; // рука, в которой трясут кубики: сдвиг, сила и до какого времени не стучать
 
   function at(die, time) {
     const m = die.motion;
     if (!m) return die.rest;
+    if (m.pose) return m.pose;
     if (m.path) {
       const pose = poseAt(m.path, Math.max(0, time - PRESS) * SPEED);
+      if (m.grip && time < SLIP) {
+        // Бросили из руки, в которой трясли: первые мгновения кубик ещё там.
+        const e = smooth(time / SLIP), mix = (a, b) => a + (b - a) * e, { grip } = m;
+        return { x: mix(grip.x, pose.x), y: mix(grip.y, pose.y), z: mix(grip.z, pose.z), q: blend(grip.q, pose.q, e), size: mix(grip.size, 1) };
+      }
       if (!m.out) return Object.assign({ size: die.rest.size }, pose);
       const late = 1 - smooth(time / POP), start = m.path[0];
       return {
@@ -63,6 +76,33 @@ export function createHandful(view, total, { calm = false } = {}) {
       q: mul(around([1, 0, 0], -m.twirl * 2 * Math.PI * e), blend(m.from.q, m.to.q, e)),
       size,
     };
+  }
+
+  /** Кубик в руке: соседи его то и дело толкают, а он тянется обратно к своему месту. */
+  function jostle(m, step, now) {
+    const { force } = fist;
+    m.kick -= step;
+    if (m.kick <= 0) {
+      m.kick = random(0.05, 0.12);
+      m.off = [random(-0.2, 0.2), random(0, 0.4), random(-0.2, 0.2)];
+      m.axis = normalize([random(-1, 1), random(-1, 1), random(-1, 1), 0]);
+      m.speed = random(7, 17);
+      if (m.loud && now > fist.quiet) {
+        sound.rattle(Math.min(1, force) * random(0.3, 1), side(m.pose.x, m.pose.z));
+        fist.quiet = now + random(40, 95) * (m.alone ? 2.5 : 1);
+      }
+    }
+    const was = m.pose, { to } = m;
+    const pull = 1 - Math.exp(-step / m.lag);
+    m.pose = {
+      x: was.x + (to.x + fist.x + m.off[0] * force - was.x) * pull,
+      y: was.y + (to.y + LIFT + m.off[1] * force - was.y) * pull,
+      z: was.z + (to.z + fist.z + m.off[2] * force - was.z) * pull,
+      q: normalize(mul(around(m.axis, m.speed * force * step), was.q)),
+      size: was.size + (to.size - was.size) * pull,
+    };
+    // Где он был полкадра назад — для смаза, как у остальных движений.
+    m.was = { x: (was.x + m.pose.x) / 2, y: (was.y + m.pose.y) / 2, z: (was.z + m.pose.z) / 2, q: blend(was.q, m.pose.q, 0.5) };
   }
 
   /** Плавно подводит значение к цели; возвращает true, пока ещё движется. */
@@ -132,6 +172,7 @@ export function createHandful(view, total, { calm = false } = {}) {
           if (m.noise) m.quiet = racket(m.noise);
         }
         time = (now - m.start) / 1000;
+        if (m.pose) jostle(m, step, now);
         while (m.hits && m.hits.length && m.hits[0].t / SPEED + PRESS <= time) {
           const hit = m.hits.shift();
           if (!calm) waves.push({ x: hit.x, z: hit.z, from: 0.35, to: 1.15, power: 0.3, life: 0.4, start: now });
@@ -144,7 +185,7 @@ export function createHandful(view, total, { calm = false } = {}) {
         } else busy = true;
       }
       const here = at(die, time);
-      const was = at(die, time - step * 0.5);
+      const was = m && m.was ? m.was : at(die, time - step * 0.5);
       const p = die.pose;
       const squash = m && m.path && !m.out && !calm ? squashAt(time) : 1;
       Object.assign(p, { x: here.x, y: here.y - HALF * here.size * (1 - squash), z: here.z, size: here.size, squash, dim: die.dim });
@@ -218,15 +259,15 @@ export function createHandful(view, total, { calm = false } = {}) {
     },
 
     /**
-     * Перенести кубик дугой: место, размер и разворот меняются, число сверху
-     * остаётся. twirl — сколько раз кубик перевернётся в полёте.
+     * Перенести кубик дугой: место, размер и разворот меняются, а число сверху — только
+     * если указать value. twirl — сколько раз кубик перевернётся в полёте.
      */
-    fly(i, { x, z, angle = 0, size = 1 }, { delay = 0, time = 0.45, height = 1.1, twirl = 0 } = {}) {
+    fly(i, { x, z, angle = 0, size = 1, value = 0 }, { delay = 0, time = 0.45, height = 1.1, twirl = 0 } = {}) {
       const die = dice[i];
       const now = performance.now();
       const from = die.motion ? at(die, die.motion.start === null ? 0 : (now - die.motion.start) / 1000) : die.rest;
       stop(die);
-      const q = mul(yaw((angle - heading(die.rest.q)) * DEG), die.rest.q);
+      const q = value ? lying(value, angle) : mul(yaw((angle - heading(die.rest.q)) * DEG), die.rest.q);
       const to = { x, y: HALF * size, z, q, size };
       return new Promise((done) => {
         die.motion = { from, to, delay, time, height, twirl, start: null, done };
@@ -244,10 +285,46 @@ export function createHandful(view, total, { calm = false } = {}) {
       return Promise.all(which.map((i, k) => new Promise((done) => {
         const { path, rest, length } = run.paths[k];
         const hits = run.hits.filter((hit) => hit.i === k).slice(0, 1);
-        dice[i].motion = { path, out: out && out[k], to: Object.assign({ size: 1 }, rest), hits, delay: 0, time: PRESS + length / SPEED, start: null, done };
+        const grip = dice[i].motion && dice[i].motion.pose;
+        stop(dice[i]);
+        dice[i].motion = { path, out: out && out[k], grip, to: Object.assign({ size: 1 }, rest), hits, delay: 0, time: PRESS + length / SPEED, start: null, done };
         if (!k) dice[i].motion.noise = run; // стук у всей горсти общий
         wake();
       })));
+    },
+
+    /**
+     * Взять кубики which в руку: каждый трясётся вокруг своего места spots[k], пока его не
+     * отправят лететь дальше. loud — слышно, как они стучат друг о друга.
+     */
+    shake(which, spots, { loud = false } = {}) {
+      Object.assign(fist, { x: 0, z: 0, force: 1 });
+      if (calm) return;
+      which.forEach((i, k) => {
+        const die = dice[i], { x, z, size = 1 } = spots[k];
+        const pose = Object.assign({}, die.motion ? at(die, die.motion.start === null ? 0 : (performance.now() - die.motion.start) / 1000) : die.rest);
+        stop(die);
+        const to = { x, y: HALF * size, z, q: die.rest.q, size };
+        die.motion = { pose, to, loud, alone: which.length < 2, kick: 0, lag: random(0.035, 0.075), delay: 0, time: Infinity, start: null, done() {} };
+      });
+      wake();
+    },
+
+    /** Кубики which отпустили, не бросив: они ложатся, как лежали. */
+    drop(which) {
+      for (const i of which) {
+        const { motion, rest } = dice[i];
+        if (motion && motion.pose) dice[i].motion = { from: motion.pose, to: rest, delay: 0, time: 0.26, height: 0, twirl: 0, start: null, done() {} };
+      }
+      wake();
+    },
+
+    /** Трясут ли сейчас кубик i. */
+    shaking: (i) => Boolean(dice[i].motion && dice[i].motion.pose),
+
+    /** Рука с кубиками сдвинулась на (x, z) от того места, где их взяли; force — как сильно трясёт. */
+    lead(x, z, force = 1) {
+      Object.assign(fist, { x, z, force });
     },
 
     mark(i, on) {

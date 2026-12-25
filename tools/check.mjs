@@ -16,8 +16,8 @@ import { simulate, FRAME, HALF } from '../js/dice/physics.js';
 import { createThrower, fairValue, topValue } from '../js/dice/throw.js';
 import { toss } from '../js/dice/toss.js';
 import { yaw } from '../js/dice/math.js';
-import { bestPick, score } from '../js/farkle/rules.js';
-import { diceLeft, endTurn, leaders, newGame, pot, roll } from '../js/farkle/game.js';
+import { BUSTS, bestPick, score } from '../js/farkle/rules.js';
+import { diceLeft, endTurn, leaders, newGame, pot, rank, roll } from '../js/farkle/game.js';
 import { qrCells } from '../js/party/qr.js';
 import * as tones from '../js/sound/tones.js';
 import { MOODS, SCALE, createTune } from '../js/sound/tune.js';
@@ -111,9 +111,8 @@ console.log(`Таблица: ${THROWS.length} бросков, отпечаток
   for (const dice of ['2', '22', '234', '2225', '1123']) {
     if ((score([...dice].map(Number)) === null) !== (dice !== '2225')) fail(`${dice}: лишний кубик не замечен`);
   }
-  // Все броски до единого: фарклов ровно столько, сколько известно, а в остальных
+  // Все броски до единого: фарклов ровно столько, сколько записано, а в остальных
   // откладывается всё, что приносит очки, и ничего лишнего.
-  const busts = [0, 4, 16, 60, 204, 600, 1080];
   for (let n = 1; n <= 6; n++) {
     let bust = 0;
     for (let k = 0; k < 6 ** n; k++) {
@@ -126,7 +125,7 @@ console.log(`Таблица: ${THROWS.length} бросков, отпечаток
       if (!score(values.filter((_, i) => picked[i]))) fail(`${values}: отложены лишние кубики`);
       if (bestPick(values.filter((_, i) => !picked[i])).some(Boolean)) fail(`${values}: на столе остались очки`);
     }
-    if (bust !== busts[n]) fail(`фаркл на ${n} кубиках: ${bust} из ${6 ** n}, должно быть ${busts[n]}`);
+    if (bust !== BUSTS[n]) fail(`фаркл на ${n} кубиках: ${bust} из ${6 ** n}, а записано ${BUSTS[n]}`);
   }
   console.log('Очки Фаркла: таблица, вероятности и выбор кубиков сходятся');
 }
@@ -137,7 +136,7 @@ console.log(`Таблица: ${THROWS.length} бросков, отпечаток
   for (let round = 0; round < 1500; round++) {
     const n = 2 + (round % 5), goal = round % 2 ? 5000 : 10000;
     const game = newGame(Array.from({ length: n }, (_, i) => `Игрок ${i + 1}`), goal, round % n);
-    const bank = new Array(n).fill(0), played = new Array(n).fill(0);
+    const bank = new Array(n).fill(0), played = new Array(n).fill(0), burnt = new Array(n).fill(0);
     let trigger = null, expected = game.turn;
     while (game.phase !== 'over') {
       if (game.turn !== expected) fail(`ход у ${game.turn}, а должен быть у ${expected}`);
@@ -146,7 +145,10 @@ console.log(`Таблица: ${THROWS.length} бросков, отпечаток
         const count = diceLeft(game), before = game.phase === 'ready' ? 0 : pot(game);
         roll(game, Array.from({ length: count }, fairValue));
         if (game.kept.length + game.roll.length !== 6) fail('кубиков стало не шесть');
-        if (game.phase === 'bust') break;
+        if (game.phase === 'bust') {
+          burnt[who] += before;
+          break;
+        }
         if (game.bank !== before) fail('отложенные очки потерялись');
         if (pot(game) >= 300 || diceLeft(game) < 3) {
           bank[who] += pot(game);
@@ -157,14 +159,14 @@ console.log(`Таблица: ${THROWS.length} бросков, отпечаток
       played[who]++;
       turns++;
       if (trigger === null && bank[who] >= goal) trigger = who;
-      if (game.players.some((p, i) => p.score !== bank[i])) fail('счёт не сходится');
+      if (game.players.some((p, i) => p.score !== bank[i] || p.burnt !== burnt[i])) fail('счёт не сходится');
       expected = (who + 1) % n;
       if (played[who] > 2000) fail('партия не заканчивается');
     }
     if (expected !== trigger) fail('последний круг оборвался раньше времени');
     if (Math.max(...played) - Math.min(...played) > 1) fail('кто-то ходил чаще других');
     const best = leaders(game);
-    if (best.some((i) => bank[i] !== Math.max(...bank))) fail('победил не тот');
+    if (best.some((i) => bank[i] !== Math.max(...bank) || rank(game, i) !== 1)) fail('победил не тот');
     ties += best.length > 1;
     games++;
   }
@@ -279,7 +281,7 @@ console.log(`Таблица: ${THROWS.length} бросков, отпечаток
   const { CRISP, WARM } = tones;
   const all = {
     knock: () => tones.knock(CRISP, Math.random(), random(1, 2.2)), clack: () => tones.clack(CRISP), tap: () => tones.tap(CRISP),
-    whoosh: () => tones.whoosh(CRISP), drop: () => tones.drop(CRISP, 76), boom: () => tones.boom(WARM), sigh: () => tones.sigh(WARM, 60, 0.6, 2),
+    whoosh: () => tones.whoosh(CRISP), drop: () => tones.drop(CRISP, 76), boom: () => tones.boom(WARM), splat: () => tones.splat(CRISP), firework: () => tones.firework(CRISP), sigh: () => tones.sigh(WARM, 60, 0.6, 2),
     bell: () => tones.bell(WARM, 77), keys: () => tones.keys(WARM, 60), pad: () => tones.pad(WARM, 60), bass: () => tones.bass(WARM, 38),
     kick: () => tones.kick(CRISP), brush: () => tones.brush(CRISP), hat: () => tones.hat(CRISP), shaker: () => tones.shaker(CRISP), snap: () => tones.snap(CRISP),
   };

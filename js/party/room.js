@@ -11,6 +11,8 @@ const BEAT = 4000; // как часто напоминаем телефонам,
 const GONE = 11000; // столько телефон молчит — он не на связи…
 const FORGET = 40000; // …а столько — и до начала игры его место свободно
 const NAME = 12; // букв в имени
+const SOON = 20; // мс: несколько перемен подряд уходят одной запиской…
+const LATER = 250; // …а ради реакций и салюта телефоны не торопим: их видно на телевизоре
 
 const newCode = () => String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000));
 
@@ -31,7 +33,8 @@ export function createRoom({ saved, compose, onPeople, onAct, onLink }) {
   let crew = saved ? saved.crew : []; // …но кто её начинал, может вернуться
   let limit = 6;
   let last = 0; // номер состояния: только растёт, даже после перезагрузки
-  let queued = 0;
+  let queued = 0; // записка, которая вот-вот уйдёт, и во сколько
+  let due = 0;
   let linked = 0;
 
   const link = createLink({
@@ -45,9 +48,11 @@ export function createRoom({ saved, compose, onPeople, onAct, onLink }) {
     },
   });
 
-  /** Рассылаем состояние. Несколько перемен подряд уходят одной запиской. */
-  function send() {
-    if (queued) return;
+  /** Рассылаем состояние через wait миллисекунд. */
+  function send(wait = SOON) {
+    if (queued && Date.now() + wait >= due) return;
+    clearTimeout(queued);
+    due = Date.now() + wait;
     queued = setTimeout(() => {
       queued = 0;
       last = Math.max(last + 1, Date.now());
@@ -63,7 +68,7 @@ export function createRoom({ saved, compose, onPeople, onAct, onLink }) {
         acks,
         out,
       }, compose()));
-    }, 20);
+    }, wait);
   }
 
   /** Ведущий — кто раньше всех вошёл и сейчас на связи: он начинает и меняет правила. */
@@ -135,7 +140,7 @@ export function createRoom({ saved, compose, onPeople, onAct, onLink }) {
       one.done = n;
       if (act && people.includes(one)) onAct(one, act);
     }
-    if (changed || fresh.length || card.got !== last) send();
+    if (changed || fresh.length || card.got !== last) send(!changed && fresh.length && fresh.every(([, act]) => act && act.light) ? LATER : SOON);
   }
 
   // Кто давно молчит — не на связи. Если связи нет у самого телевизора, никого не виним.
@@ -160,7 +165,7 @@ export function createRoom({ saved, compose, onPeople, onAct, onLink }) {
       send();
     }
   }, 2000);
-  const beat = setInterval(send, BEAT);
+  const beat = setInterval(() => send(), BEAT);
 
   return {
     code,

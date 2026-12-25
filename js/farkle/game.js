@@ -12,7 +12,8 @@ export const DICE = 6;
 
 export function newGame(names, goal, first = 0) {
   return {
-    players: names.map((name) => ({ name, score: 0 })),
+    // Кроме счёта — о чём рассказать в конце: лучший ход, сколько фарклов и сгоревших очков.
+    players: names.map((name) => ({ name, score: 0, best: 0, busts: 0, burnt: 0 })),
     goal,
     first,
     turn: first,
@@ -58,15 +59,23 @@ export function roll(game, values) {
 
 /** Забрать очки или, после фаркла, просто передать ход следующему по кругу. */
 export function endTurn(game) {
+  const player = game.players[game.turn];
   if (game.phase === 'choose') {
-    const player = game.players[game.turn];
-    player.score += pot(game);
+    const points = pot(game);
+    player.score += points;
+    player.best = Math.max(player.best || 0, points);
     if (player.score >= game.goal && game.last === null) game.last = game.turn;
+  } else if (game.phase === 'bust') {
+    player.busts = (player.busts || 0) + 1;
+    player.burnt = (player.burnt || 0) + game.bank;
   }
   Object.assign(game, fresh());
   game.turn = (game.turn + 1) % game.players.length;
   if (game.turn === game.last) game.phase = 'over';
 }
+
+/** Какое место занимает игрок i: у равных счётов место общее. */
+export const rank = ({ players }, i) => players.filter(({ score: other }) => other > players[i].score).length + 1;
 
 /** Лидеры по очкам: один или несколько, если ничья. */
 export function leaders(game) {

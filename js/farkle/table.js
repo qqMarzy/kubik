@@ -8,18 +8,21 @@ import { createHandful } from '../dice/handful.js';
 import { fairValue } from '../dice/throw.js';
 import { match } from '../dice/toss.js';
 import { DICE, canRoll, canTake, diceLeft, endTurn, leaders, newGame, pickScore, pot, roll } from './game.js';
-import { format } from './words.js';
+import { bustPhrase, format } from './words.js';
+import { CROWN } from '../art.js';
+import { fx } from '../fx.js';
+import { center, count, soar } from '../motion.js';
 import { panAt, sound } from '../sound/sound.js';
 
 const ALL = Array.from({ length: DICE }, (_, i) => i);
 const FAR = 20; // камера дальше, чем на главном экране: стол большой, а кубики маленькие
 const TINY = 0.04; // такого размера кубик, когда ныряет в плитку игрока
 const TENSE = [500, 1000]; // с какой ставки музыка напрягается, а с какой почти замолкает
+const TIRED = 9000; // мс: дольше кубики в руке не трясут, даже если телефон пропал
 
 const $ = (id) => document.getElementById(id);
 const random = (a, b) => a + Math.random() * (b - a);
 const clamp = (v, a, b) => Math.min(Math.max(v, a), b);
-const center = (rect) => ({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 });
 
 /**
  * root — весь экран, ring — место для круга игроков, kept — для отложенных кубиков,
@@ -57,6 +60,7 @@ export function createTable({ view, calm, root, ring, kept, purse, makeSeat, big
   let table = { left: 0, right: 0, top: 0, bottom: 0 };
   let laps = [];
   let finale = false; // последний круг уже объявлен
+  let shaking = null; // игрок трясёт кубики в своём телефоне: как это прекратить
 
   const nameOf = (i) => game.players[i].name;
   const say = (text) => (spoken.textContent = text);
@@ -68,7 +72,11 @@ export function createTable({ view, calm, root, ring, kept, purse, makeSeat, big
 
   function seatPlayers(count) {
     above.textContent = below.textContent = '';
-    for (let i = 0; i < count; i++) (i < upper(count) ? above : below).append(makeSeat(i));
+    for (let i = 0; i < count; i++) {
+      const seat = makeSeat(i);
+      seat.insertAdjacentHTML('beforeend', CROWN);
+      (i < upper(count) ? above : below).append(seat);
+    }
   }
 
   /** Линия через всех игроков со стрелками: в какую сторону идёт ход. */
@@ -132,7 +140,7 @@ export function createTable({ view, calm, root, ring, kept, purse, makeSeat, big
       seat.setAttribute('aria-current', !over && i === turn ? 'step' : 'false');
       if ('value' in name) name.value = nameOf(i);
       else name.textContent = nameOf(i);
-      if (!points.dataset.counting) points.children[0].textContent = format(game.players[i].score);
+      if (!points.children[0].counting) points.children[0].textContent = format(game.players[i].score);
       points.children[1].textContent = i === turn && staked && !over ? `+${format(staked)}` : '';
     });
     middle.classList.toggle('off', phase === 'choose' || phase === 'bust' || (locked && phase === 'ready'));
@@ -285,7 +293,7 @@ export function createTable({ view, calm, root, ring, kept, purse, makeSeat, big
       if (!locked && game.phase === 'choose') {
         thrown.forEach((die, i) => {
           hand.mark(die, game.picked[i]);
-          hand.dim(die, pads && !game.picked[i]); // издалека так виднее, а в руках эти кубики ещё полетят
+          hand.dim(die, pads && !shaking && !game.picked[i]); // издалека так виднее, а в руках эти кубики ещё полетят
         });
       }
     }
@@ -328,6 +336,7 @@ export function createTable({ view, calm, root, ring, kept, purse, makeSeat, big
   /** point — где коснулись экрана: оттуда по столу разойдётся волна. */
   async function rollDice(point) {
     if (locked || !game || !canRoll(game)) return;
+    letGo(true);
     const me = life;
     const first = game.phase === 'ready';
     const count = diceLeft(game);
@@ -385,9 +394,10 @@ export function createTable({ view, calm, root, ring, kept, purse, makeSeat, big
     const me = life, who = game.turn, lost = game.bank;
     secret = false;
     thrown.forEach((die) => hand.dim(die, true));
-    say(`Фаркл. ${lost ? `Сгорело ${lost}` : 'Нет кубиков с очками'}`);
+    say(`Фаркл. ${bustPhrase(game)}`);
     sound.bust();
-    showStamp('Фаркл!', lost ? `сгорело ${format(lost)}` : 'ни одного кубика с очками');
+    if (lost) fx.ash(purse.getBoundingClientRect());
+    showStamp('Фаркл!', bustPhrase(game));
     onChange();
     await new Promise((done) => {
       skip = done;
@@ -418,6 +428,7 @@ export function createTable({ view, calm, root, ring, kept, purse, makeSeat, big
   /** Ход уходит дальше по кругу, и кубики вместе с ним. */
   async function passTurn(who) {
     const me = life;
+    letGo();
     unmark();
     clear();
     const over = game.phase === 'over';
@@ -435,7 +446,10 @@ export function createTable({ view, calm, root, ring, kept, purse, makeSeat, big
     else sound.next();
     unlock();
     say(over ? middle.textContent : `Ходит ${nameOf(game.turn)}`);
-    if (over && !calm) cheer(spotsAt(next));
+    if (over && !calm) {
+      fx.rain(pads ? 5 : 3.5);
+      cheer(spotsAt(next));
+    }
   }
 
   /** Победа: кубики перед победителем дважды подпрыгивают волной. */
@@ -466,38 +480,49 @@ export function createTable({ view, calm, root, ring, kept, purse, makeSeat, big
 
   /** Очки летят на плитку игрока, и счёт на ней подрастает. */
   function flyPoints(points, who, before) {
-    const from = center(purse.getBoundingClientRect());
-    const line = seats()[who].children[1];
-    const to = center(line.getBoundingClientRect());
-    const lift = aim.unit * 0.6;
-    const gain = document.createElement('div');
-    gain.className = 'gain';
-    gain.textContent = `+${format(points)}`;
-    document.body.append(gain);
-    line.dataset.counting = 1;
-    const path = (x, y, scale) => `translate(${x}px, ${y}px) translate(-50%, -50%) scale(${scale})`;
-    const flight = gain.animate(
-      [
-        { transform: path(from.x, from.y - lift * 0.3, 0.9), opacity: 0 },
-        { transform: path(from.x, from.y - lift, 1.15), opacity: 1, offset: 0.25 },
-        { transform: path(to.x, to.y, 0.8), opacity: 1 },
-      ],
-      { duration: calm ? 1 : 560, easing: 'cubic-bezier(0.5, 0, 0.4, 1)', fill: 'forwards' }
+    const score = seats()[who].children[1].children[0];
+    score.counting = {}; // пока очки летят, счёт не меняется
+    soar(`+${format(points)}`, center(purse.getBoundingClientRect()), center(score.getBoundingClientRect()), aim.unit * 0.6, () => {
+      count(score, before, before + points, format);
+    });
+  }
+
+  /**
+   * Кубики в телефоне трясут: плитка игрока дрожит, и слышно, как они стучат. А те, что
+   * лежат на столе и полетят снова, подпрыгивают.
+   */
+  function hold(on) {
+    if (Boolean(shaking) === on) return;
+    if (!on) {
+      letGo();
+      changed();
+      return;
+    }
+    const loose = game.phase !== 'choose' ? [] : cleared() ? thrown : thrown.filter((_, i) => !game.picked[i]);
+    hand.shake(loose, loose.map((die) => hand.look(die)));
+    const seat = seats()[game.turn];
+    const pan = panAt(center(seat.getBoundingClientRect()).x);
+    const tilt = calm ? null : seat.animate(
+      [-1.6, 1.4, -1, 1.7, -1.6].map((angle, i) => ({ transform: `scale(1.05) translateY(${i % 2 ? -3 : 1}%) rotate(${angle}deg)` })),
+      { duration: 260, iterations: Infinity }
     );
-    flight.onfinish = flight.oncancel = () => {
-      gain.remove();
-      const start = performance.now();
-      (function step(now) {
-        const k = calm ? 1 : clamp((now - start) / 420, 0, 1);
-        line.children[0].textContent = format(Math.round((before + points * k) / 50) * 50);
-        if (k < 1) {
-          requestAnimationFrame(step);
-          return;
-        }
-        line.children[0].textContent = format(before + points);
-        delete line.dataset.counting;
-      })(start);
+    const noise = setInterval(() => sound.rattle(random(0.2, 0.9), pan), 85);
+    const enough = setTimeout(() => hold(false), TIRED);
+    shaking = () => {
+      if (tilt) tilt.cancel();
+      clearInterval(noise);
+      clearTimeout(enough);
+      return loose;
     };
+    changed();
+  }
+
+  /** Больше не трясут. rolled — потому что бросили, а не передумали. */
+  function letGo(rolled = false) {
+    if (!shaking) return;
+    const loose = shaking();
+    shaking = null;
+    if (!rolled) hand.drop(loose);
   }
 
   // ---------- Вход и выход ----------
@@ -548,6 +573,15 @@ export function createTable({ view, calm, root, ring, kept, purse, makeSeat, big
 
     /** Попал ли палец по кубикам, которые лежат после броска. */
     touched: (x, y) => hand.near(x, y, thrown) >= 0,
+
+    /** Трясёт ли игрок кубики у себя в телефоне. */
+    hold,
+    get shaking() {
+      return Boolean(shaking);
+    },
+
+    /** Плитка игрока i. */
+    seat: (i) => seats()[i],
 
     /** Не ждать, пока надпись «Фаркл!» исчезнет сама. */
     hurry: () => skip && skip(),
@@ -616,6 +650,8 @@ export function createTable({ view, calm, root, ring, kept, purse, makeSeat, big
     /** Кубики разлетаются, один возвращается на главный экран. home — его камера. */
     async close(home) {
       const me = ++life;
+      letGo();
+      fx.clear();
       if (skip) skip();
       stamp.hidden = true;
       unmark();

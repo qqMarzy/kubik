@@ -1,7 +1,7 @@
 // Звуки игры и музыка. Остальные файлы сообщают сюда, что случилось: кубики упали, очки
 // забрали, ход перешёл, — а как это звучит, решается здесь.
 
-import { CRISP, WARM, boom, clack, drop, knock, sigh, tap, whoosh } from './tones.js';
+import { CRISP, WARM, boom, clack, drop, firework, knock, sigh, splat, tap, whoosh } from './tones.js';
 import { SCALE, pitch } from './tune.js';
 import { createBand, near, tuneUp } from './band.js';
 import { desk } from './desk.js';
@@ -24,6 +24,13 @@ let rung = []; // какие заготовки звучали последни�
 // ---------- Заготовки ----------
 
 const DROPS = [70, 76, 82];
+const CHEERS = { // реакции: какие ступени SCALE и через сколько секунд друг за другом
+  laugh: [[5, 3, 5, 3, 5], 0.085],
+  wow: [[1, 6], 0.1],
+  sad: [[4, 3, 1], 0.17],
+  cool: [[2, 5], 0.06],
+  luck: [[0, 2, 4, 6, 7], 0.055],
+};
 const SIGHS = [
   [['E4', 0.17, 0.3], ['Eb4', 0.17, 0.3], ['D4', 0.17, 0.3], ['Db4', 0.75, 2]],
   [['G4', 0.26, 0.6], ['C4', 0.8, 3.5]],
@@ -45,6 +52,8 @@ function prepare() {
   tuneUp();
   order('boom', WARM, boom);
   SIGHS.forEach((notes, k) => notes.forEach(([note, time, slide], i) => order(`sigh${k}${i}`, WARM, (rate) => sigh(rate, pitch(note), time, slide))));
+  several('splat', 2, CRISP, splat);
+  several('firework', 2, CRISP, firework);
 }
 
 /** Один из нескольких одинаковых звуков, но не тот, что только что был. */
@@ -59,9 +68,9 @@ function one(name, count) {
 /** Сыграть звук игры через after секунд; остальное — см. play в desk.js. */
 const ring = (sample, { after = 0, ...how } = {}) => (on.effects ? desk.play(sample, { at: desk.now + after, ...how }) : null);
 
-function chime(note, after, gain) {
+function chime(note, after, gain, pan = 0) {
   const base = DROPS.reduce((a, b) => (Math.abs(b - note) < Math.abs(a - note) ? b : a));
-  return ring(take(`drop${base}`), { after, gain, rate: 2 ** ((note - base) / 12) });
+  return ring(take(`drop${base}`), { after, gain, pan, rate: 2 ** ((note - base) / 12) });
 }
 
 /** Нота ансамбля, но как звук игры: слышна и без музыки. */
@@ -236,6 +245,27 @@ export const sound = {
     ring(take('brush0'), { after: 8 * beat, gain: 0.2, wet: 0.4 });
   },
 
+  /** Кубики стучат в руке, пока их трясут: один стук силой от 0 до 1. */
+  rattle(force, pan = 0) {
+    ring(one('clack', 5), { gain: 0.05 + 0.2 * force, pan, rate: random(0.8, 1.1) });
+  },
+
+  /** Реакция с телефона. */
+  cheer(id, pan = 0) {
+    const [notes, step] = CHEERS[id];
+    notes.forEach((note, i) => chime(SCALE[note], i * step, 0.13, pan));
+  },
+
+  /** Помидор попал. */
+  splat(pan = 0) {
+    ring(one('splat', 2), { gain: 0.34, pan, rate: random(0.9, 1.12) });
+  },
+
+  /** Салют хлопнул. */
+  firework(pan = 0) {
+    ring(one('firework', 2), { gain: 0.3, pan, rate: random(0.85, 1.15), wet: 0.35 });
+  },
+
   /** Телефон подключился; count — сколько их стало. */
   join(count) {
     ring(one('tap', 2), { gain: 0.25 });
@@ -273,7 +303,7 @@ if (desk.able) {
 
   // Все кнопки-плитки стучат одинаково, где бы они ни были.
   document.addEventListener('pointerdown', (event) => {
-    const key = event.target.closest && event.target.closest('.key, .tile.game, .icon, .other, .crew button');
+    const key = event.target.closest && event.target.closest('.key, .tile.game, .icon, .other, .cheer, .crew button');
     if (key && !key.disabled && event.isPrimary) sound.key();
   });
 }

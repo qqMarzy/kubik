@@ -5,6 +5,9 @@ import { DICE, canTake, diceLeft, leaders, newGame, pot } from './game.js';
 import { createTable } from './table.js';
 import { cheatSheet } from './rulebook.js';
 import { fillNote, format, goalPhrase, sumUp, winPhrase } from './words.js';
+import { fx } from '../fx.js';
+import { center } from '../motion.js';
+import { panAt, sound } from '../sound/sound.js';
 
 /** root — место на экране; changed() — разослать телефонам новое состояние. */
 export function createFarkleTv({ view, calm, root, changed }) {
@@ -70,7 +73,8 @@ export function createFarkleTv({ view, calm, root, changed }) {
       showPlaces(game.players);
       table.title(best.length > 1 ? 'Ничья!' : 'Победа!', winPhrase(game, best), best[0]);
     } else if (phase === 'ready') {
-      table.title(game.players[turn].name, online(ids[turn]) ? 'Кубики в телефоне — бросай!' : 'не в сети, ждём', turn);
+      const what = !online(ids[turn]) ? 'не в сети, ждём' : table.shaking ? 'Трясёт кубики…' : 'Кубики в телефоне — бросай!';
+      table.title(game.players[turn].name, what, turn);
     }
     ring.querySelectorAll('.seat').forEach((seat, i) => seat.classList.toggle('lost', !online(ids[i])));
 
@@ -93,6 +97,13 @@ export function createFarkleTv({ view, calm, root, changed }) {
     });
   }
 
+  /** Победитель коснулся своего телефона в точке (x, y): туда же на телевизоре летит ракета. */
+  function salute(i, { x, y }) {
+    const spot = (v, a, b) => a + (b - a) * Math.min(1, Math.max(0, Number(v) || 0));
+    const to = { x: innerWidth * spot(x, 0.06, 0.94), y: innerHeight * spot(y, 0.08, 0.62) };
+    fx.rocket(center(table.seat(i).getBoundingClientRect()), to, (at) => sound.firework(panAt(at)));
+  }
+
   return {
     /** Новая партия или, если есть saved, продолжение; from — большой кубик и его камера. */
     start({ players, options, saved, from }) {
@@ -112,22 +123,34 @@ export function createFarkleTv({ view, calm, root, changed }) {
     act({ id }, what, leads) {
       const { game, locked } = table;
       if (!game || (locked && what.do !== 'hurry')) return;
-      const mine = ids[game.turn] === id && what.at === step;
+      const turn = ids[game.turn] === id;
+      const mine = turn && what.at === step;
       if (what.do === 'roll' && mine) table.roll();
       else if (what.do === 'take' && mine && canTake(game)) table.take();
-      else if (what.do === 'hurry' && ids[game.turn] === id) table.hurry();
+      else if (what.do === 'hold' && turn && game.phase !== 'over') table.hold(Boolean(what.on));
+      else if (what.do === 'hurry' && turn) table.hurry();
       else if (what.do === 'pass' && what.at === step && !online(ids[game.turn])) table.pass();
       else if (what.do === 'again' && leads && game.phase === 'over') {
         const names = ids.map((one, i) => (find(one) || game.players[i]).name);
         table.begin(names, game.goal, (game.first + 1) % ids.length);
-      }
+      } else if (what.do === 'fire' && game.phase === 'over' && leaders(game).includes(ids.indexOf(id))) salute(ids.indexOf(id), what);
+    },
+
+    /** Плитка человека, а если её нет — null. */
+    seat: (id) => (ids.includes(id) && table.game ? table.seat(ids.indexOf(id)) : null),
+
+    /** В кого сейчас летят помидоры: кто ходит, а в конце — победитель. */
+    target() {
+      const { game } = table;
+      if (!game) return null;
+      return ids[game.phase === 'over' ? leaders(game)[0] || 0 : game.turn];
     },
 
     /** Что знают телефоны. Пока кубики в воздухе, результат не выдаём. */
     state() {
       const { game, news, locked, secret } = table;
       if (!game) return null;
-      return Object.assign({}, game, secret ? { phase: 'fly', roll: [], picked: [] } : null, { ids, news, step, busy: locked });
+      return Object.assign({}, game, secret ? { phase: 'fly', roll: [], picked: [] } : null, { ids, news, step, busy: locked, hold: table.shaking });
     },
 
     save: () => table.game && { game: table.game, news: table.news, ids },

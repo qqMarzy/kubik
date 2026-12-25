@@ -5,6 +5,7 @@ import { createLink } from './link.js';
 const BEAT = 4000; // как часто напоминаем о себе
 const AGAIN = 700; // нажатие повторяем, пока телевизор его не подтвердит
 const QUIET = 9500; // столько телевизор молчит — связи с ним нет
+const FEW = 3; // больше реакций без ответа не копим: вернётся связь — и они посыплются разом
 
 /**
  * onState(состояние) — новости от телевизора; onQuiet(да/нет) — он пропал или вернулся;
@@ -71,16 +72,17 @@ export function createGuest({ code, id, name, onState, onQuiet, onLink }) {
   return {
     code,
 
-    /** Нажатие уйдёт сейчас и будет повторяться, пока не дойдёт. */
+    /** Нажатие уйдёт сейчас и будет повторяться, пока не дойдёт. light — не важное: реакция, салют. */
     act(what) {
+      if (what.light && acts.length >= FEW) return;
       count = Math.max(count + 1, Date.now());
       acts.push([count, what]);
       send();
     },
 
-    /** Есть ли нажатия, на которые телевизор ещё не ответил. */
+    /** Есть ли важные нажатия, на которые телевизор ещё не ответил. */
     get waiting() {
-      return acts.length > 0;
+      return acts.some(([, what]) => !what.light);
     },
 
     rename(next) {

@@ -182,6 +182,40 @@ export function sigh(rate, pitch, seconds, slide) {
   return finish(out, rate);
 }
 
+/** Помидор попал: шлепок и мокрые брызги. */
+export function splat(rate) {
+  const out = blank(rate, 0.34);
+  let phase = 0;
+  for (let i = 0; i < out.length; i++) {
+    const t = i / rate;
+    phase += (TAU * (75 + 130 * Math.exp(-t / 0.03))) / rate;
+    out[i] = 0.7 * Math.sin(phase) * Math.exp(-t / 0.05) * Math.min(1, t / 0.002);
+  }
+  mix(out, filter(hiss(rate, 0.12, 0.001, 0.02), rate, 'band', random(900, 1300), 0.6), 1.5);
+  for (let i = 0; i < 9; i++) {
+    const at = 0.02 + 0.2 * Math.random() ** 1.5;
+    mix(out, filter(hiss(rate, 0.05, 0.003, random(0.006, 0.014)), rate, 'band', random(700, 2600), 2.5), 1.6 * (1 - at * 3), Math.round(at * rate));
+  }
+  return finish(out, rate);
+}
+
+/** Салют: мягкий хлопок вдалеке и треск искр. */
+export function firework(rate) {
+  const out = blank(rate, 1.1);
+  let phase = 0;
+  for (let i = 0; i < out.length; i++) {
+    const t = i / rate;
+    phase += (TAU * (48 + 90 * Math.exp(-t / 0.04))) / rate;
+    out[i] = 0.9 * Math.tanh(1.6 * Math.sin(phase) * Math.exp(-t / 0.13)) * Math.min(1, t / 0.003);
+  }
+  mix(out, filter(hiss(rate, 0.4, 0.002, 0.07), rate, 'low', 1000), 1.1);
+  for (let i = 0; i < 46; i++) {
+    const at = 0.1 + 0.85 * Math.random() ** 1.6;
+    mix(out, filter(hiss(rate, 0.02, 0.0004, random(0.0015, 0.004)), rate, 'high', random(2600, 5200)), 0.5 * (1.05 - at), Math.round(at * rate));
+  }
+  return finish(out, rate);
+}
+
 // ---------- Ансамбль ----------
 
 /** Вибрафон: чистая нота, звон двумя октавами выше и медленное дрожание. */

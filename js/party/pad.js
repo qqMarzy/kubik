@@ -2,6 +2,7 @@
 // той игрой, которая идёт на телевизоре (его рисует сама игра).
 
 import { createGuest } from './guest.js';
+import { createCheerKeys, smear } from './cheers.js';
 import { createHandful } from '../dice/handful.js';
 import { findGame } from '../games.js';
 import { memory } from '../memory.js';
@@ -43,6 +44,7 @@ export function createPad({ view, calm }) {
   const headline = bar.children[1], help = bar.children[3];
   const sheet = document.getElementById('rules');
   const one = createHandful(view, 1, { calm }); // большой кубик улетает с главного экрана и возвращается
+  const cheers = createCheerKeys((id) => guest && guest.act({ do: 'cheer', id, light: 1 }));
 
   const remembered = memory.read(KEY) || {};
   const me = { id: remembered.id || `p${Math.random().toString(36).slice(2, 10)}`, name: remembered.name || '' };
@@ -53,6 +55,7 @@ export function createPad({ view, calm }) {
   let pad = null;
   let quiet = false;
   let linked = 0;
+  let hits = -1; // какой помидор на телевизоре был последним; −1 — ещё не знаем
 
   const remember = (code) => memory.write(KEY, { id: me.id, name: me.name, code, time: Date.now() });
 
@@ -143,6 +146,10 @@ export function createPad({ view, calm }) {
         state = next;
         render();
         settings.refresh();
+        // В тебя попали помидором: он долетает и до телефона.
+        if (!next.hit) return;
+        if (hits >= 0 && next.hit.n !== hits && next.hit.to === me.id) smear();
+        hits = next.hit.n;
       },
       onQuiet(now) {
         quiet = now;
@@ -161,6 +168,7 @@ export function createPad({ view, calm }) {
     if (guest) guest.close();
     guest = null;
     state = null;
+    hits = -1;
     alarm.hidden = true;
   }
 
@@ -233,6 +241,8 @@ export function createPad({ view, calm }) {
       <div class="settings"></div>
       <p class="message" role="status"></p>
       <button class="key white start"><b>Начать</b></button>`)) {
+      body.insertBefore(cheers, body.lastElementChild);
+      cheers.hidden = false;
       const input = body.querySelector('.name');
       input.addEventListener('change', () => {
         me.name = input.value.trim() || me.name;
@@ -296,7 +306,7 @@ export function createPad({ view, calm }) {
         place.className = `play ${game.id}-pad`;
         root.insertBefore(place, alarm);
         const act = (what) => guest && guest.act(what);
-        pads[game.id] = Object.assign(game.createPad({ view, calm, root: place, act, headline: title }), { place });
+        pads[game.id] = Object.assign(game.createPad({ view, calm, root: place, act, cheers, headline: title }), { place });
       }
       pad = pads[game.id];
       pad.place.hidden = false;

@@ -1,21 +1,7 @@
 // Лист с правилами.
 
 import { ONE, PAIRS, SAME, STRAIGHT, THREE, TRIPLETS } from './rules.js';
-
-const SPOTS = {
-  1: [[12, 12]],
-  2: [[17, 7], [7, 17]],
-  3: [[17, 7], [12, 12], [7, 17]],
-  4: [[7, 7], [17, 7], [7, 17], [17, 17]],
-  5: [[7, 7], [17, 7], [12, 12], [7, 17], [17, 17]],
-  6: [[7, 6.5], [7, 12], [7, 17.5], [17, 6.5], [17, 12], [17, 17.5]],
-};
-
-const face = (n) =>
-  `<svg viewBox="0 0 24 24" aria-hidden="true"><rect y="2" width="24" height="22" rx="5.5" fill="var(--die-side)"/>` +
-  `<rect width="24" height="22.5" rx="5.5" fill="var(--die)"/>${SPOTS[n]
-    .map(([x, y]) => `<circle cx="${x}" cy="${y * 0.94}" r="${n === 1 ? 3.9 : 2.35}" fill="var(--${n === 1 ? 'one' : 'pip'})"/>`)
-    .join('')}</svg>`;
+import { face } from '../art.js';
 
 const row = (values, points, text) =>
   `<tr><td><span class="faces" role="img" aria-label="${text}">${[...String(values)].map((n) => face(Number(n))).join('')}</span></td>` +

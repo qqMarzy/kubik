@@ -3,6 +3,7 @@
 
 import { createDice } from '../dice/dice.js';
 import { createRoom } from './room.js';
+import { createCheerStage, isCheer } from './cheers.js';
 import { qrPicture } from './qr.js';
 import { GAMES, findGame } from '../games.js';
 import { memory } from '../memory.js';
@@ -56,6 +57,8 @@ export function createTv({ view, calm }) {
   let opened = 0; // когда открыли комнату
   let nagging = 0;
   let known = []; // чьи плитки уже показаны
+  const stageFx = createCheerStage();
+  let hit = { n: 0, to: '' }; // последний помидор: какой по счёту и в кого попал
 
   // ---------- Комната ----------
 
@@ -80,6 +83,7 @@ export function createTv({ view, calm }) {
         options,
         play: stage === 'game' ? table().state() : null,
         sound: { on: sound.on, locked: sound.locked },
+        hit,
       }),
     });
     room.seat(stage === 'lobby', current.max);
@@ -131,10 +135,32 @@ export function createTv({ view, calm }) {
       if (option && option.values.includes(what.value)) options = Object.assign({}, options, { [what.key]: what.value });
       showLobby();
       changed();
-    } else if (what.do === 'sound' && host && ['effects', 'music'].includes(what.key)) sound.turn(what.key, Boolean(what.value));
+    } else if (what.do === 'cheer' && isCheer(what.id)) cheer(person, what.id);
+    else if (what.do === 'sound' && host && ['effects', 'music'].includes(what.key)) sound.turn(what.key, Boolean(what.value));
     else if (what.do === 'start' && host && waiting && room.people.length >= current.min) start();
     else if (what.do === 'lobby' && host && !waiting) finish();
     else if (!waiting) table().act(person, what, host);
+  }
+
+  /** Реакция с телефона вылетает из плитки того, кто нажал, а помидор ещё и в кого-нибудь попадает. */
+  function cheer({ id }, kind) {
+    const playing = stage === 'game', { people } = room;
+    const seatOf = (who) => (playing ? table().seat(who) : guests.children[people.findIndex((one) => one.id === who)]);
+    const others = people.filter((one) => one.id !== id);
+    const chosen = playing ? table().target() : '';
+    const to = chosen && chosen !== id ? chosen : others.length ? others[Math.floor(Math.random() * others.length)].id : '';
+    const seat = seatOf(id), aimed = (to && seatOf(to)) || spot;
+    if (!seat) return;
+    const from = seat.getBoundingClientRect();
+    stageFx.play(kind, {
+      from,
+      to: aimed.getBoundingClientRect(),
+      down: !playing || from.top < innerHeight / 2, // к середине стола, а в приглашении — подальше от QR-кода
+      onHit() {
+        hit = { n: hit.n + 1, to };
+        if (room) room.send();
+      },
+    });
   }
 
   // ---------- Приглашение ----------
@@ -318,6 +344,7 @@ export function createTv({ view, calm }) {
       page.classList.remove('idle');
       stayAwake(false);
       clearTimeout(nagging);
+      stageFx.clear();
       room.close(false);
       dice.finish();
       dice.show(false);
