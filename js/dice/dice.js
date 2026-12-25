@@ -27,7 +27,7 @@ export function createDice(view, { calm = false } = {}) {
   const thrower = createThrower();
   const listeners = { throw: [], hit: [], value: [] };
   const emit = (name, data) => listeners[name].forEach((fn) => fn(data));
-  const pose = { x: 0, y: 0, z: 0, rot: new Float32Array(9), squash: 1, blur: null };
+  const pose = { x: 0, y: 0, z: 0, rot: new Float32Array(9), size: 1, squash: 1, dim: 0, blur: null };
 
   let rest = null; // как кубик лежит сейчас
   let motion = null; // бросок, который сейчас показываем
@@ -80,7 +80,7 @@ export function createDice(view, { calm = false } = {}) {
     let finished = null;
     let time = 0;
     if (motion) {
-      motion.start ??= now;
+      if (motion.start === null) motion.start = now;
       time = (now - motion.start) / 1000 - motion.press;
       if (time > 0) time *= SPEED;
       while (motion.next < motion.hits.length && motion.hits[motion.next].t <= time) {
@@ -122,10 +122,11 @@ export function createDice(view, { calm = false } = {}) {
     /**
      * Бросает кубик и возвращает обещание с числом. point — где коснулись
      * экрана { x, y }: кубик отпрыгнет от этого места. Если он ещё летит — null.
+     * wanted — если кубик не решает, а показывает готовое число.
      */
-    roll(point) {
+    roll(point, wanted) {
       if (motion) return null;
-      const value = fairValue();
+      const value = wanted || fairValue();
       if (!rest) return run(thrower.fall(value), 0);
       let away = null;
       if (point) {

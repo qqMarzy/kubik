@@ -1,0 +1,409 @@
+// Телефон как джойстик: код с телевизора, имя, ожидание остальных, а потом управление
+// той игрой, которая идёт на телевизоре (его рисует сама игра).
+
+import { createGuest } from './guest.js';
+import { createHandful } from '../dice/handful.js';
+import { findGame } from '../games.js';
+import { memory } from '../memory.js';
+import { stayAwake } from '../awake.js';
+
+const KEEP = 3 * 60 * 60 * 1000; // столько помним, в какой комнате были
+const NAME = 12;
+
+// Адрес с ?as=2 — это как будто другой телефон: проверить игру можно одному, в соседних вкладках.
+const KEY = `pad${new URLSearchParams(location.search).get('as') || ''}`;
+
+const spaced = (code) => `${code.slice(0, 3)} ${code.slice(3)}`;
+const REFUSED = {
+  busy: ['Партия уже идёт', 'Как только она закончится, ты войдёшь сам собой. Не закрывай страницу'],
+  full: ['Все места заняты', 'Если кто-то выйдет, ты войдёшь сам собой'],
+  removed: ['Тебя убрали из игры', 'Войти снова можно с новым кодом'],
+};
+
+export function createPad({ view, calm }) {
+  const root = document.getElementById('pad');
+  root.innerHTML = `
+    <header class="bar">
+      <button class="icon" data-act="back" aria-label="Выйти">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5 7.5 12l7 7"/></svg>
+      </button>
+      <p></p>
+      <button class="icon" data-act="help" aria-label="Правила">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.8 9.2a3.3 3.3 0 1 1 4.9 2.9c-1.1.6-1.7 1.3-1.7 2.4M12 18.2v.1"/></svg>
+      </button>
+    </header>
+    <div class="body"></div>
+    <p class="alarm" role="status" hidden></p>`;
+  const [bar, body, alarm] = root.children;
+  const headline = bar.children[1], help = bar.children[2];
+  const sheet = document.getElementById('rules');
+  const one = createHandful(view, 1, { calm }); // большой кубик улетает с главного экрана и возвращается
+
+  const remembered = memory.read(KEY) || {};
+  const me = { id: remembered.id || `p${Math.random().toString(36).slice(2, 10)}`, name: remembered.name || '' };
+  let guest = null;
+  let state = null; // последнее, что сказал телевизор
+  let page = ''; // какая страница открыта в body
+  let pads = {}; // джойстики игр, которые уже открывали
+  let pad = null;
+  let quiet = false;
+  let linked = 0;
+
+  const remember = (code) => memory.write(KEY, { id: me.id, name: me.name, code, time: Date.now() });
+
+  function title(text, hot = false) {
+    headline.textContent = text;
+    bar.classList.toggle('hot', hot);
+  }
+
+  /** Сменить страницу; html не трогаем, если она уже открыта. */
+  function turn(name, html = '') {
+    if (page === name) return false;
+    closePad();
+    page = name;
+    root.dataset.page = name;
+    body.hidden = false;
+    body.innerHTML = html;
+    help.classList.toggle('off', name !== 'lobby');
+    return true;
+  }
+
+  // ---------- Вход ----------
+
+  function showCode(message = '') {
+    turn('');
+    title('Телевизор');
+    const recent = remembered.code && Date.now() - remembered.time < KEEP ? remembered.code : '';
+    turn('code', `
+      <h1>Введи код с&nbsp;телевизора</h1>
+      <label class="digits">
+        <input inputmode="numeric" autocomplete="off" maxlength="9" aria-label="Код из шести цифр">
+        ${'<b class="tile"></b>'.repeat(6)}
+      </label>
+      <p class="message"></p>
+      <button class="key back-in"${recent ? '' : ' hidden'}><b>Вернуться в ${spaced(recent || '000000')}</b></button>
+      <p class="advice">Открой на телевизоре <b>${location.host + location.pathname.replace(/\/$/, '')}</b>&nbsp;— там появятся код и&nbsp;картинка для камеры</p>
+      <p class="advice"><a href="#tv">Этот экран и есть большой</a></p>`);
+    body.querySelector('.message').textContent = message;
+    const input = body.querySelector('input');
+    const cells = body.querySelectorAll('.digits b');
+    input.addEventListener('input', () => {
+      const code = input.value.replace(/\D/g, '').slice(0, 6);
+      input.value = code;
+      cells.forEach((cell, i) => {
+        cell.textContent = code[i] || '';
+        cell.classList.toggle('full', Boolean(code[i]));
+      });
+      if (code.length < 6) return;
+      input.blur();
+      location.hash = `#${code}`;
+    });
+    body.querySelector('.back-in').addEventListener('click', () => (location.hash = `#${recent}`));
+  }
+
+  function showName(code) {
+    title(spaced(code));
+    turn('name', `
+      <h1>Как тебя зовут?</h1>
+      <form>
+        <input class="field-name" maxlength="${NAME}" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="go" aria-label="Имя">
+        <button class="key white"><b>Войти</b></button>
+      </form>`);
+    const input = body.querySelector('input');
+    const button = body.querySelector('button');
+    const check = () => (button.disabled = !input.value.trim());
+    input.addEventListener('input', check);
+    check();
+    body.querySelector('form').addEventListener('submit', (event) => {
+      event.preventDefault();
+      if (!input.value.trim()) return;
+      me.name = input.value.trim();
+      input.blur();
+      scrollTo(0, 0);
+      join(code);
+    });
+    input.focus();
+  }
+
+  function join(code) {
+    remember(code);
+    drop();
+    state = null;
+    quiet = false;
+    guest = createGuest({
+      code,
+      id: me.id,
+      name: me.name,
+      onState(next) {
+        state = next;
+        render();
+      },
+      onQuiet(now) {
+        quiet = now;
+        render();
+      },
+      onLink(n) {
+        linked = n;
+      },
+    });
+    render();
+  }
+
+  /** Разорвать связь с телевизором. */
+  function drop() {
+    if (guest) guest.close();
+    guest = null;
+    state = null;
+    alarm.hidden = true;
+  }
+
+  // ---------- Что показать ----------
+
+  function render() {
+    if (!guest) return;
+    alarm.hidden = !quiet || !state;
+    alarm.textContent = linked ? 'Телевизор не отвечает. Жду…' : 'Нет интернета. Жду…';
+    if (!state) {
+      showSearch();
+      return;
+    }
+    if (state.closed) {
+      drop();
+      history.replaceState(null, '', '#pad');
+      showCode('На телевизоре теперь другой код');
+      return;
+    }
+    const mine = state.people.find((person) => person.id === me.id);
+    const why = state.out[me.id];
+    if (!mine) {
+      if (REFUSED[why]) showRefused(why);
+      else showSearch();
+      return;
+    }
+    if (state.stage === 'lobby') showLobby(mine);
+    else showGame(mine);
+  }
+
+  function showSearch() {
+    title(spaced(guest.code));
+    turn('search', `
+      <h1></h1>
+      <p class="advice"></p>
+      <button class="key"><b>Ввести другой код</b></button>`);
+    const [h1, p, button] = body.children;
+    h1.textContent = quiet ? 'Телевизор не отвечает' : 'Ищу телевизор…';
+    p.textContent = !quiet ? '' : linked
+      ? 'Проверь цифры и открыта ли там страница с кодом'
+      : 'Похоже, у телефона нет интернета';
+    button.hidden = !quiet;
+    button.onclick = again;
+  }
+
+  function again() {
+    drop();
+    history.replaceState(null, '', '#pad');
+    showCode();
+  }
+
+  function showRefused(why) {
+    title(spaced(guest.code));
+    turn(`refused-${why}`, `
+      <h1>${REFUSED[why][0]}</h1>
+      <p class="advice">${REFUSED[why][1]}</p>
+      <button class="key"><b>Ввести другой код</b></button>`);
+    body.querySelector('button').onclick = again;
+  }
+
+  /** Все в сборе? Имя, соседи, а у ведущего ещё правила и кнопка «Начать». */
+  function showLobby(mine) {
+    const game = findGame(state.game);
+    const host = state.host === me.id;
+    title(spaced(guest.code));
+    if (turn('lobby', `
+      <div class="seat tile turn me"><input class="name" maxlength="${NAME}" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done" aria-label="Твоё имя"></div>
+      <p class="advice">Имя можно поменять</p>
+      <ul class="crew"></ul>
+      <div class="settings"></div>
+      <p class="message" role="status"></p>
+      <button class="key white start"><b>Начать</b></button>`)) {
+      const input = body.querySelector('.name');
+      input.addEventListener('change', () => {
+        me.name = input.value.trim() || me.name;
+        input.value = me.name;
+        remember(guest.code);
+        guest.rename(me.name);
+      });
+      input.addEventListener('keydown', (event) => event.key === 'Enter' && input.blur());
+      input.addEventListener('blur', () => scrollTo(0, 0));
+      body.querySelector('.start').addEventListener('click', () => guest.act({ do: 'start' }));
+      body.querySelector('.settings').addEventListener('click', (event) => {
+        const button = event.target.closest('[data-key]');
+        if (button) guest.act({ do: 'set', key: button.dataset.key, value: Number(button.dataset.value) });
+      });
+      body.querySelector('.crew').addEventListener('click', (event) => {
+        const button = event.target.closest('[data-kick]');
+        if (button) guest.act({ do: 'kick', id: button.dataset.kick });
+      });
+    }
+
+    const input = body.querySelector('.name');
+    if (document.activeElement !== input) input.value = mine.name;
+
+    const crew = body.querySelector('.crew');
+    crew.textContent = '';
+    state.people.filter((person) => person.id !== me.id).forEach((person) => {
+      const li = document.createElement('li');
+      li.className = `seat tile${person.on ? '' : ' lost'}`;
+      li.innerHTML = `<b class="name"></b>${host ? `<button data-kick="${person.id}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg></button>` : ''}`;
+      li.children[0].textContent = person.name;
+      if (host) li.children[1].setAttribute('aria-label', `Убрать: ${person.name}`);
+      crew.append(li);
+    });
+
+    const settings = body.querySelector('.settings');
+    settings.innerHTML = !host ? '' : game.options.map(({ key, title: ask, values }) => `
+      <p>${ask}</p>
+      <div class="choice" role="group" aria-label="${ask}">
+        ${values.map((value) => `<button class="key" data-key="${key}" data-value="${value}" aria-pressed="${state.options[key] === value}"><b>${value.toLocaleString('ru-RU')}</b></button>`).join('')}
+      </div>`).join('');
+
+    const enough = state.people.length >= game.min;
+    const leader = state.people.find((person) => person.id === state.host);
+    body.querySelector('.message').textContent = !enough
+      ? 'Ждём ещё хотя бы один телефон'
+      : host ? '' : `Начинает ${leader ? leader.name : 'ведущий'}. Смотри на телевизор`;
+    const start = body.querySelector('.start');
+    start.hidden = !host;
+    start.disabled = !enough;
+  }
+
+  function showGame(mine) {
+    const game = findGame(state.game);
+    if (!state.play) return; // стол ещё не накрыт
+    if (page !== 'game') {
+      turn('game');
+      body.hidden = true;
+      help.classList.remove('off');
+      if (!pads[game.id]) {
+        const place = document.createElement('section');
+        place.className = `play ${game.id}-pad`;
+        root.insertBefore(place, alarm);
+        const act = (what) => guest && guest.act(what);
+        pads[game.id] = Object.assign(game.createPad({ view, calm, root: place, act, headline: title }), { place });
+      }
+      pad = pads[game.id];
+      pad.place.hidden = false;
+      pad.layout();
+    }
+    pad.render({ play: state.play, me: mine, host: state.host, people: state.people, waiting: guest.waiting });
+  }
+
+  function closePad() {
+    if (!pad) return;
+    pad.stop();
+    pad.place.hidden = true;
+    pad = null;
+  }
+
+  // ---------- Верхние кнопки ----------
+
+  /** Лист снизу: html и кнопки { надпись: что сделать }. */
+  function ask(html, buttons) {
+    sheet.innerHTML = `${html}<div class="actions"></div>`;
+    const actions = sheet.lastElementChild;
+    buttons.forEach(([text, run, white]) => {
+      const button = document.createElement('button');
+      button.className = `key${white ? ' white' : ''}`;
+      button.innerHTML = `<b>${text}</b>`;
+      button.addEventListener('click', () => {
+        if (!run || run(button) !== false) sheet.close();
+      });
+      actions.append(button);
+    });
+    sheet.onclick = (event) => event.target === sheet && sheet.close();
+    sheet.showModal();
+    sheet.scrollTop = 0;
+  }
+
+  function goHome() {
+    if (guest && state) guest.act({ do: 'leave' });
+    location.hash = '';
+  }
+
+  bar.addEventListener('click', (event) => {
+    const button = event.target.closest('[data-act]');
+    if (!button) return;
+    if (button.dataset.act === 'help') {
+      const game = findGame(state.game);
+      const running = page === 'game' && state.host === me.id && state.play && state.play.phase !== 'over';
+      const quit = (key) => {
+        if (key.dataset.sure) {
+          guest.act({ do: 'lobby' });
+          return true;
+        }
+        // Счёт пропадёт насовсем, поэтому переспрашиваем.
+        key.dataset.sure = 1;
+        key.children[0].textContent = 'Точно закончить?';
+        return false;
+      };
+      ask(game.rules(state.options), (running ? [['Закончить', quit]] : []).concat([['Понятно', null, true]]));
+    } else if (page === 'game') {
+      ask('<h2>Выйти из игры?</h2><p>Остальные доиграют без тебя. Вернуться можно по тому же коду</p>', [['Выйти', () => goHome()], ['Остаться', null, true]]);
+    } else goHome();
+  });
+
+  /** Куда ведёт адрес: сразу в комнату или к вводу кода. */
+  function follow() {
+    const found = location.hash.match(/^#(\d{6})$/);
+    if (!found) {
+      drop();
+      showCode();
+      return;
+    }
+    if (guest && guest.code === found[1]) return;
+    drop();
+    if (me.name) join(found[1]);
+    else showName(found[1]);
+  }
+
+  return {
+    follow,
+
+    layout() {
+      if (pad) pad.layout();
+    },
+
+    async enter(from) {
+      root.hidden = false;
+      requestAnimationFrame(() => root.classList.remove('away'));
+      stayAwake(true);
+      page = '';
+      follow();
+      if (!from || !from.q || pad) return;
+      // Большой кубик улетает вверх, к телевизору.
+      view.aim(from.aim);
+      one.put(0, { x: 0, z: 0, q: from.q });
+      one.show(true);
+      await one.fly(0, { x: 0, z: view.spotAt(from.aim.x, -160).z - 2 }, { time: 0.45, height: 2, twirl: 1 });
+      one.show(false);
+      if (!pad) view.draw({ dice: [] });
+    },
+
+    /** Кубик возвращается сверху на главный экран. */
+    async leave(home) {
+      root.classList.add('away');
+      if (sheet.open) sheet.close();
+      stayAwake(false);
+      closePad();
+      drop();
+      page = '';
+      view.aim(home);
+      one.put(0, { x: 0, z: view.spotAt(home.x, -160).z - 2, value: 1 + Math.floor(Math.random() * 6) });
+      one.show(true);
+      await one.fly(0, { x: 0, z: 0, angle: 12 - Math.random() * 24 }, { time: 0.5, height: 2, twirl: 1 });
+      one.show(false);
+      root.hidden = true;
+      return { q: one.turn(0), aim: home };
+    },
+  };
+}

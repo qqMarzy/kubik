@@ -66,7 +66,7 @@ function launch(dice, room) {
 export function toss(dice, values, room) {
   const n = dice.length;
   let best = null;
-  for (let i = 0; i < TRIES && !best?.good; i++) {
+  for (let i = 0; i < TRIES && !(best && best.good); i++) {
     const run = tumble(launch(dice, room), room);
     if (!run.rested) continue;
     const last = (run.count - 1) * n * FRAME;

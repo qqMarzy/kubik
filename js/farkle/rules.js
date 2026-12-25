@@ -27,7 +27,7 @@ const count = (values) => {
 
 /** Одинаковые кубики одного числа: лучший способ посчитать все n, или null. */
 function group(value, n) {
-  const loose = ONE[value] ?? 0;
+  const loose = ONE[value] || 0;
   let best = loose ? { points: loose * n, parts: [{ name: naming(value, n), points: loose * n }] } : null;
   for (let k = 3; k <= n; k++) {
     const rest = n - k;
@@ -71,14 +71,15 @@ const masks = (n) => Array.from({ length: 2 ** n - 1 }, (_, i) => i + 1);
 const take = (values, mask) => values.filter((_, i) => mask & (1 << i));
 const toMask = (picked) => picked.reduce((m, on, i) => (on ? m | (1 << i) : m), 0);
 const toPicked = (mask, n) => Array.from({ length: n }, (_, i) => Boolean(mask & (1 << i)));
-const size = (mask) => mask.toString(2).replaceAll('0', '').length;
+const size = (mask) => mask.toString(2).replace(/0/g, '').length;
 
 /** Самый дорогой выбор среди масок, подходящих под условие; при равенстве — где меньше кубиков. */
 function richest(values, fits) {
   let best = 0, points = 0;
   for (const mask of masks(values.length)) {
     if (!fits(mask)) continue;
-    const s = score(take(values, mask))?.points ?? 0;
+    const found = score(take(values, mask));
+    const s = found ? found.points : 0;
     if (s > points || (s === points && s > 0 && size(mask) < size(best))) {
       best = mask;
       points = s;

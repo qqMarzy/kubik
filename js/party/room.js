@@ -1,0 +1,210 @@
+// Комната на телевизоре: её код, кто в ней сидит и что нажато на телефонах.
+//
+// Телевизор здесь главный, решает только он. Телефон присылает карточку «кто я и что
+// нажато», телевизор в ответ рассылает всем полное состояние комнаты и игры.
+// Потерялась записка — следующая принесёт то же самое, поэтому ни пропуски, ни
+// порядок не страшны.
+
+import { createLink } from './link.js';
+
+const BEAT = 4000; // как часто напоминаем телефонам, что мы здесь
+const GONE = 11000; // столько телефон молчит — он не на связи…
+const FORGET = 40000; // …а столько — и до начала игры его место свободно
+const NAME = 12; // букв в имени
+
+const newCode = () => String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000));
+
+/**
+ * saved   — комната до перезагрузки страницы, см. save();
+ * compose — что ещё положить в состояние: { stage, game, options, play };
+ * onPeople() — кто-то пришёл, ушёл или пропал; onAct(человек, нажатие);
+ * onLink(n)  — сколько серверов на связи: 0 — телевизор без интернета.
+ */
+export function createRoom({ saved, compose, onPeople, onAct, onLink }) {
+  const code = saved ? saved.code : newCode();
+  const me = Math.random().toString(36).slice(2, 10); // чтобы телефон заметил перезагрузку
+  const removed = saved ? saved.removed : []; // кого убрали: с этим кодом они не вернутся
+  // После перезагрузки считаем, что все на месте: кто ушёл, сам скоро обнаружится.
+  let people = saved ? saved.people.map(({ id, name }) => ({ id, name, on: true, seen: Date.now(), done: 0 })) : [];
+  let refused = {}; // кого не впустили и почему
+  let open = true; // во время игры новых не сажаем…
+  let crew = saved ? saved.crew : []; // …но кто её начинал, может вернуться
+  let limit = 6;
+  let last = 0; // номер состояния: только растёт, даже после перезагрузки
+  let queued = 0;
+  let linked = 0;
+
+  const link = createLink({
+    code,
+    side: 'tv',
+    onNote: receive,
+    onChange(n) {
+      linked = n;
+      onLink(n);
+      if (n) send();
+    },
+  });
+
+  /** Рассылаем состояние. Несколько перемен подряд уходят одной запиской. */
+  function send() {
+    if (queued) return;
+    queued = setTimeout(() => {
+      queued = 0;
+      last = Math.max(last + 1, Date.now());
+      const acks = {};
+      people.forEach((one) => (acks[one.id] = one.done));
+      const out = {};
+      Object.keys(refused).forEach((id) => (out[id] = refused[id].why));
+      link.send(Object.assign({
+        s: last,
+        tv: me,
+        host: host(),
+        people: people.map(({ id, name, on }) => ({ id, name, on })),
+        acks,
+        out,
+      }, compose()));
+    }, 20);
+  }
+
+  /** Ведущий — кто раньше всех вошёл и сейчас на связи: он начинает и меняет правила. */
+  function host() {
+    const first = people.find((one) => one.on) || people[0];
+    return first ? first.id : null;
+  }
+
+  /** Имя без лишних пробелов; двум Аням разные номера. */
+  function naming(raw, id) {
+    const name = String(raw || '').replace(/\s+/g, ' ').trim().slice(0, NAME) || 'Игрок';
+    const taken = people.filter((one) => one.id !== id).map((one) => one.name.toLowerCase());
+    for (let i = 1; ; i++) {
+      const next = i === 1 ? name : `${name.slice(0, NAME - 2)} ${i}`;
+      if (!taken.includes(next.toLowerCase())) return next;
+    }
+  }
+
+  /** Место освободилось или партия кончилась: кого не впустили, пусть пробуют снова. */
+  function invite() {
+    Object.keys(refused).forEach((id) => refused[id].why !== 'removed' && delete refused[id]);
+  }
+
+  function receive(card) {
+    if (!card || !/^\w{4,24}$/.test(card.id)) return; // записку мог прислать кто угодно, кто знает код
+    const { id } = card;
+    const now = Date.now();
+    let one = people.find((other) => other.id === id);
+    let changed = false;
+
+    if (!one) {
+      if (card.bye) return;
+      const why = removed.includes(id) ? 'removed' : !open && !crew.includes(id) ? 'busy' : people.length >= limit ? 'full' : '';
+      if (why) {
+        refused[id] = { why, seen: now };
+        send();
+        return;
+      }
+      one = { id, name: '', raw: null, on: false, seen: now, done: 0 };
+      people.push(one);
+      changed = true;
+    }
+    delete refused[id];
+
+    if (card.bye) {
+      if (!one.on) return;
+      one.on = false;
+      one.seen = now - GONE;
+      onPeople();
+      send();
+      return;
+    }
+    one.seen = now;
+    if (!one.on) {
+      one.on = true;
+      changed = true;
+    }
+    if (one.raw !== card.name) {
+      one.raw = card.name;
+      const name = naming(card.name, id);
+      changed = changed || name !== one.name;
+      // Посреди партии имя на плитке не меняем: по нему все помнят, кто где.
+      if (open || !one.name) one.name = name;
+    }
+    if (changed) onPeople();
+
+    const fresh = (card.acts || []).filter(([n]) => n > one.done);
+    for (const [n, act] of fresh) {
+      one.done = n;
+      if (act && people.includes(one)) onAct(one, act);
+    }
+    if (changed || fresh.length || card.got !== last) send();
+  }
+
+  // Кто давно молчит — не на связи. Если связи нет у самого телевизора, никого не виним.
+  const watch = setInterval(() => {
+    if (!linked) return;
+    const now = Date.now();
+    let changed = false;
+    for (const one of people) {
+      if (one.on && now - one.seen > GONE) {
+        one.on = false;
+        changed = true;
+      }
+    }
+    const stay = open ? people.filter((one) => now - one.seen < FORGET) : people;
+    if (stay.length !== people.length) {
+      people = stay;
+      changed = true;
+    }
+    Object.keys(refused).forEach((id) => now - refused[id].seen > GONE && delete refused[id]);
+    if (changed) {
+      onPeople();
+      send();
+    }
+  }, 2000);
+  const beat = setInterval(send, BEAT);
+
+  return {
+    code,
+    send,
+
+    get people() {
+      return people;
+    },
+    get host() {
+      return host();
+    },
+
+    /** Впускать ли новых (во время партии — нет) и сколько всего мест. */
+    seat(free, places) {
+      open = free;
+      limit = places;
+      if (!free) {
+        if (!crew.length) crew = people.map((one) => one.id);
+        return;
+      }
+      crew = [];
+      invite();
+      people.forEach((one) => (one.name = naming(one.raw || one.name, one.id)));
+    },
+
+    /** Человек ушёл сам или его убрал ведущий: тогда обратно с этим кодом нельзя. */
+    remove(id, forever) {
+      people = people.filter((one) => one.id !== id);
+      if (forever) removed.push(id);
+      invite();
+      refused[id] = { why: forever ? 'removed' : 'left', seen: Date.now() };
+      onPeople();
+      send();
+    },
+
+    save: () => ({ code, removed, crew, people: people.map(({ id, name }) => ({ id, name })) }),
+
+    /** forget — комнаты больше не будет: телефоны вернутся к вводу кода. */
+    close(forget) {
+      clearInterval(watch);
+      clearInterval(beat);
+      clearTimeout(queued);
+      if (forget) link.send({ s: Math.max(last + 1, Date.now()), tv: me, closed: true });
+      setTimeout(() => link.close(), forget ? 400 : 0);
+    },
+  };
+}

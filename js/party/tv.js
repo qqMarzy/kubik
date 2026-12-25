@@ -1,0 +1,302 @@
+// Экран телевизора: сначала приглашение — QR-код, цифры и кто уже вошёл, — потом стол
+// выбранной игры. Пульт не нужен: всё остальное нажимают на телефонах.
+
+import { createDice } from '../dice/dice.js';
+import { createRoom } from './room.js';
+import { qrPicture } from './qr.js';
+import { GAMES, findGame } from '../games.js';
+import { memory } from '../memory.js';
+import { stayAwake } from '../awake.js';
+
+const KEEP = 3 * 60 * 60 * 1000; // столько помним комнату: страницу могли обновить, а телевизор — выключить
+const HOPE = 7000; // столько ждём связи, прежде чем жаловаться
+
+const spaced = (code) => `${code.slice(0, 3)} ${code.slice(3)}`;
+const defaults = (game) => {
+  const out = {};
+  game.options.forEach(({ key, values }) => (out[key] = values[0]));
+  return out;
+};
+
+export function createTv({ view, calm }) {
+  const root = document.getElementById('tv');
+  const address = (location.host + location.pathname).replace(/\/(index\.html)?$/, '');
+  root.innerHTML = `
+    <section class="lobby">
+      <a class="icon back" href="#" aria-label="На главный экран">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5 7.5 12l7 7"/></svg>
+      </a>
+      <button class="key full"><b>На весь экран</b></button>
+      <div class="qr tile"></div>
+      <div class="how">
+        <h1>Подключай телефон</h1>
+        <p>Наведи камеру на код или открой</p>
+        <p><b>${address}</b></p>
+        <p>нажми «Телевизор» и введи цифры:</p>
+        <div class="digits"></div>
+        <button class="other">Другой код</button>
+      </div>
+      <div class="spot"></div>
+      <ol class="guests"></ol>
+      <p class="hint" role="status"></p>
+    </section>
+    <p class="reminder">Код комнаты <b></b></p>`;
+  const $ = (selector) => root.querySelector(selector);
+  const lobby = $('.lobby'), guests = $('.guests'), hint = $('.hint'), digits = $('.digits'), spot = $('.spot');
+  const fullKey = $('.full'), reminder = $('.reminder');
+
+  const dice = createDice(view, { calm });
+  const tables = {}; // столы игр, которые уже открывали
+  let room = null;
+  let current = GAMES[0]; // во что играем
+  let options = defaults(current);
+  let stage = 'lobby'; // 'lobby' — ждём игроков, 'game' — идёт партия
+  let linked = 0; // сколько серверов на связи
+  let opened = 0; // когда открыли комнату
+  let nagging = 0;
+  let known = []; // чьи плитки уже показаны
+
+  // ---------- Комната ----------
+
+  function open(saved) {
+    current = findGame(saved ? saved.game : '');
+    options = saved ? saved.options : defaults(current);
+    stage = saved ? saved.stage : 'lobby';
+    linked = 0;
+    opened = Date.now();
+    known = [];
+    room = createRoom({
+      saved: saved && saved.room,
+      onPeople,
+      onAct,
+      onLink(n) {
+        linked = n;
+        showLobby();
+      },
+      compose: () => ({ stage, game: current.id, options, play: stage === 'game' ? table().state() : null }),
+    });
+    room.seat(stage === 'lobby', current.max);
+    $('.qr').innerHTML = qrPicture(`${location.origin}${location.pathname}#${room.code}`);
+    digits.innerHTML = room.code.split('').map((d) => `<b class="tile">${d}</b>`).join('');
+    reminder.children[0].textContent = spaced(room.code);
+    clearTimeout(nagging);
+    nagging = setTimeout(showLobby, HOPE);
+    showLobby();
+  }
+
+  /** Стол текущей игры: создаём один раз и дальше только показываем. */
+  function table() {
+    if (!tables[current.id]) {
+      const place = document.createElement('section');
+      place.className = `play ${current.id}-tv away`;
+      root.insertBefore(place, reminder);
+      tables[current.id] = Object.assign(current.createTable({ view, calm, root: place, changed }), { place });
+    }
+    return tables[current.id];
+  }
+
+  function changed() {
+    if (!room) return;
+    memory.write('party', {
+      time: Date.now(),
+      room: room.save(),
+      stage,
+      game: current.id,
+      options,
+      play: stage === 'game' ? table().save() : null,
+    });
+    room.send();
+  }
+
+  function onPeople() {
+    if (stage === 'game') table().people(room.people, room.host);
+    else showLobby();
+    changed();
+  }
+
+  function onAct(person, what) {
+    const host = person.id === room.host;
+    const waiting = stage === 'lobby';
+    if (what.do === 'leave') room.remove(person.id, false);
+    else if (what.do === 'kick' && host && waiting) room.remove(what.id, true);
+    else if (what.do === 'set' && host && waiting) {
+      const option = current.options.find(({ key }) => key === what.key);
+      if (option && option.values.includes(what.value)) options = Object.assign({}, options, { [what.key]: what.value });
+      showLobby();
+      changed();
+    } else if (what.do === 'start' && host && waiting && room.people.length >= current.min) start();
+    else if (what.do === 'lobby' && host && !waiting) finish();
+    else if (!waiting) table().act(person, what, host);
+  }
+
+  // ---------- Приглашение ----------
+
+  function showLobby() {
+    if (!room || stage !== 'lobby') return;
+    const { people } = room;
+    guests.textContent = '';
+    for (let i = 0; i < current.max; i++) {
+      const one = people[i];
+      const seat = document.createElement('li');
+      seat.className = one ? `seat tile${one.on ? '' : ' lost'}` : 'seat empty';
+      if (one) {
+        seat.innerHTML = '<b class="name"></b>';
+        seat.children[0].textContent = one.name;
+        if (!known.includes(one.id) && !calm) {
+          seat.animate([{ transform: 'scale(0.5)', opacity: 0 }, { transform: 'scale(1.08)', opacity: 1, offset: 0.6 }, { transform: 'scale(1)', opacity: 1 }], 380);
+        }
+      }
+      guests.append(seat);
+    }
+    known = people.map((one) => one.id);
+    hint.textContent = advice();
+    hint.classList.toggle('bad', !linked && Date.now() - opened >= HOPE);
+    count();
+  }
+
+  function advice() {
+    if (!linked) return Date.now() - opened < HOPE ? 'Подключаюсь…' : 'Нет связи. Проверь интернет на телевизоре';
+    const { people, host } = room;
+    const goal = Object.keys(options).map((key) => options[key].toLocaleString('ru-RU')).join(', ');
+    if (!people.length) return `${current.title}, ${current.min}–${current.max} игроков. Кто войдёт раньше всех, тот и ведёт`;
+    if (people.length < current.min) return `${current.title} до ${goal}. Нужен ещё хотя бы один телефон`;
+    return `${current.title} до ${goal}. Начинает ${people.find((one) => one.id === host).name} — кнопкой на телефоне`;
+  }
+
+  /** Кубик показывает, сколько вас: на каждого нового подпрыгивает. */
+  async function count() {
+    const n = room.people.length;
+    if (stage !== 'lobby' || root.hidden || dice.busy || !dice.value || !n || dice.value === n) return;
+    await dice.roll(null, Math.min(n, 6));
+    count();
+  }
+
+  function aim() {
+    const rect = spot.getBoundingClientRect();
+    return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2, unit: rect.height * 0.62, far: 11 };
+  }
+
+  // ---------- Партия ----------
+
+  /** Показать приглашение или стол. */
+  function reveal() {
+    const playing = stage === 'game';
+    lobby.classList.toggle('away', playing);
+    reminder.classList.toggle('away', !playing);
+    Object.keys(tables).forEach((id) => tables[id].place.classList.toggle('away', !playing || id !== current.id));
+  }
+
+  function start(saved, from) {
+    stage = 'game';
+    room.seat(false, current.max);
+    dice.finish();
+    const guest = from || { q: dice.turn, aim: aim() };
+    dice.show(false);
+    table();
+    reveal();
+    table().people(room.people, room.host);
+    table().start({ players: room.people, options, saved, from: guest });
+    changed();
+  }
+
+  /** Партия закончена: снова ждём игроков, можно войти и новым. */
+  async function finish() {
+    const back = table().stop(aim());
+    stage = 'lobby';
+    room.seat(true, current.max);
+    reveal();
+    changed();
+    const { q } = await back;
+    if (stage !== 'lobby' || root.hidden) return;
+    rest(q);
+    showLobby();
+  }
+
+  /** Большой кубик снова лежит на своём месте. */
+  function rest(q) {
+    if (q) dice.lay(q);
+    dice.show(true);
+    view.aim(aim());
+    dice.redraw();
+  }
+
+  // ---------- Полный экран ----------
+
+  const page = document.documentElement;
+  const isFull = () => Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+  const expand = page.requestFullscreen || page.webkitRequestFullscreen;
+
+  function goFull() {
+    if (!expand || isFull()) return;
+    const asked = expand.call(page);
+    if (asked && asked.catch) asked.catch(() => {});
+  }
+  const showFull = () => (fullKey.hidden = !expand || isFull());
+  document.addEventListener('fullscreenchange', showFull);
+  document.addEventListener('webkitfullscreenchange', showFull);
+  showFull();
+
+  // Кнопка OK на пульте или щелчок мимо кнопок тоже разворачивают игру.
+  root.addEventListener('click', (event) => {
+    if (event.target.closest('.full') || !event.target.closest('a, button')) goFull();
+  });
+  document.addEventListener('keydown', (event) => {
+    if (!root.hidden && event.key === 'Enter' && event.target === document.body) goFull();
+  });
+  $('.other').addEventListener('click', () => {
+    room.close(true);
+    memory.write('party', null);
+    open(null);
+  });
+
+  // Указатель мыши или пульта прячется, если им не двигать.
+  let still = 0;
+  const wake = () => {
+    page.classList.remove('idle');
+    clearTimeout(still);
+    if (!root.hidden) still = setTimeout(() => page.classList.add('idle'), 2500);
+  };
+  root.addEventListener('mousemove', wake);
+
+  return {
+    layout() {
+      if (root.hidden || !room) return;
+      if (stage === 'game') table().layout();
+      else {
+        view.aim(aim());
+        dice.redraw();
+      }
+    },
+
+    enter(from) {
+      root.hidden = false;
+      requestAnimationFrame(() => root.classList.remove('away'));
+      const saved = memory.read('party');
+      open(saved && Date.now() - saved.time < KEEP ? saved : null);
+      stayAwake(true);
+      wake();
+      if (stage === 'game') {
+        start(saved.play, from);
+        return;
+      }
+      reveal();
+      rest(from && from.q);
+      if (dice.value) count();
+      else dice.roll().then(count); // первый раз кубик падает сам
+    },
+
+    async leave(home) {
+      root.classList.add('away');
+      page.classList.remove('idle');
+      stayAwake(false);
+      clearTimeout(nagging);
+      room.close(false);
+      dice.finish();
+      dice.show(false);
+      const back = stage === 'game' ? await table().stop(home) : { q: dice.turn, aim: aim() };
+      room = null;
+      root.hidden = true;
+      return back;
+    },
+  };
+}

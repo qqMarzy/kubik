@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <title>Кубик</title>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="description" content="Белый 3D-кубик и мини-игры вокруг него. Фаркл на 2–6 игроков за одним телефоном">
+  <meta name="description" content="Белый 3D-кубик и мини-игры вокруг него: на одном телефоне или на телевизоре, где телефоны — джойстики">
   <meta name="theme-color" content="#5c4d6d">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
@@ -18,8 +18,12 @@
   <link rel="preload" href="fonts/rubik-cyrillic.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="css/style.css">
   <link rel="stylesheet" href="css/farkle.css">
+  <link rel="stylesheet" href="css/party.css">
 
   <link rel="modulepreload" href="js/home.js">
+  <link rel="modulepreload" href="js/memory.js">
+  <link rel="modulepreload" href="js/awake.js">
+  <link rel="modulepreload" href="js/games.js">
   <link rel="modulepreload" href="js/dice/dice.js">
   <link rel="modulepreload" href="js/dice/handful.js">
   <link rel="modulepreload" href="js/dice/throw.js">
@@ -27,16 +31,42 @@
   <link rel="modulepreload" href="js/dice/toss.js">
   <link rel="modulepreload" href="js/dice/tumble.js">
   <link rel="modulepreload" href="js/dice/physics.js">
-  <link rel="modulepreload" href="js/dice/render.js">
-  <link rel="modulepreload" href="js/dice/shaders.js">
   <link rel="modulepreload" href="js/dice/math.js">
+  <link rel="modulepreload" href="js/dice/camera.js">
+  <link rel="modulepreload" href="js/dice/render.js">
+  <link rel="modulepreload" href="js/dice/brush-gl.js">
+  <link rel="modulepreload" href="js/dice/brush-flat.js">
+  <link rel="modulepreload" href="js/dice/shaders.js">
   <link rel="modulepreload" href="js/farkle/screen.js">
+  <link rel="modulepreload" href="js/farkle/table.js">
+  <link rel="modulepreload" href="js/farkle/tv.js">
+  <link rel="modulepreload" href="js/farkle/pad.js">
+  <link rel="modulepreload" href="js/farkle/taps.js">
   <link rel="modulepreload" href="js/farkle/game.js">
   <link rel="modulepreload" href="js/farkle/rules.js">
+  <link rel="modulepreload" href="js/farkle/words.js">
   <link rel="modulepreload" href="js/farkle/rulebook.js">
+  <link rel="modulepreload" href="js/party/tv.js">
+  <link rel="modulepreload" href="js/party/pad.js">
+  <link rel="modulepreload" href="js/party/room.js">
+  <link rel="modulepreload" href="js/party/guest.js">
+  <link rel="modulepreload" href="js/party/link.js">
+  <link rel="modulepreload" href="js/party/mail.js">
+  <link rel="modulepreload" href="js/party/qr.js">
   <script type="module" src="js/main.js"></script>
 </head>
 <body>
+  <!-- На незнакомом телевизоре игра может не запуститься: пусть будет видно почему -->
+  <p class="trouble" id="trouble" hidden></p>
+  <script>
+    window.onerror = function (text, file, line) {
+      if (/ready/.test(document.documentElement.className)) return;
+      var box = document.getElementById('trouble');
+      box.hidden = false;
+      box.textContent = 'Игра не запустилась: ' + text + ' (' + String(file).split('/').pop() + ':' + line + ')';
+    };
+  </script>
+
   <!-- Главный экран: один кубик и вход в мини-игры -->
   <main id="home" class="screen first" hidden>
     <button id="throw" class="field" aria-label="Бросить кубик"></button>
@@ -48,6 +78,10 @@
       <a class="tile game" href="#farkle">
         <b>Фаркл</b>
         <span id="farkle-note">2–6 игроков</span>
+      </a>
+      <a class="tile game" id="party" href="#pad">
+        <b>Телевизор</b>
+        <span>телефон — джойстик</span>
       </a>
     </nav>
   </main>
@@ -64,17 +98,7 @@
       </button>
     </header>
 
-    <div class="ring" id="ring">
-      <svg class="track" id="track" aria-hidden="true">
-        <path class="line"/>
-        <path class="runner" pathLength="1000"/>
-        <path class="arrows"/>
-      </svg>
-      <ol class="seats" id="seats-top"></ol>
-      <div class="middle" id="middle"></div>
-      <ol class="seats back" id="seats-bottom"></ol>
-      <div id="taps"></div>
-    </div>
+    <div class="ring" id="ring"></div>
 
     <footer class="panel">
       <div class="info">
@@ -83,14 +107,26 @@
       </div>
       <div class="actions">
         <button class="key white" id="roll"><b></b><span></span></button>
-        <button class="key citron" id="take"><b></b><span></span></button>
+        <button class="key citron take" id="take"><b></b><span></span></button>
       </div>
     </footer>
   </main>
+
+  <!-- Приставка: игра на телевизоре, управление с телефонов. Внутри всё рисует js/party -->
+  <main id="tv" class="screen tv away" hidden></main>
+  <main id="pad" class="screen pad away" hidden></main>
 
   <canvas id="dice" aria-hidden="true"></canvas>
   <div class="stamp" id="stamp" hidden><b></b><span></span></div>
   <dialog class="sheet" id="rules" aria-label="Правила Фаркла"></dialog>
   <p class="spoken" id="spoken" role="status"></p>
+
+  <!-- Совсем старый браузер, например в телевизоре до 2019 года: модули он не понимает -->
+  <script nomodule>
+    document.getElementById('home').hidden = false;
+    document.getElementById('home').className = 'screen';
+    document.getElementById('note').innerHTML = 'Этот браузер слишком старый для игры.<br>Подключи к телевизору ноутбук или приставку с Chrome';
+    document.querySelector('.games').hidden = true;
+  </script>
 </body>
 </html>

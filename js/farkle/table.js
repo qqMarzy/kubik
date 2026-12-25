@@ -1,0 +1,610 @@
+// Стол Фаркла: игроки по кругу, кубики и весь ход партии.
+//
+// Кнопок здесь нет: столом управляет тот, кто его открыл. Когда телефон один на всех,
+// это screen.js, а на телевизоре — tv.js, и нажимают там на телефонах игроков.
+
+import { HALF } from '../dice/physics.js';
+import { createHandful } from '../dice/handful.js';
+import { fairValue } from '../dice/throw.js';
+import { match } from '../dice/toss.js';
+import { DICE, canRoll, canTake, diceLeft, endTurn, leaders, newGame, pickScore, pot, roll, toggle, usefulDice } from './game.js';
+import { bestPick } from './rules.js';
+import { format } from './words.js';
+
+const ALL = Array.from({ length: DICE }, (_, i) => i);
+const FAR = 20; // камера дальше, чем на главном экране: стол большой, а кубики маленькие
+const TINY = 0.04; // такого размера кубик, когда ныряет в плитку игрока
+
+const $ = (id) => document.getElementById(id);
+const random = (a, b) => a + Math.random() * (b - a);
+const clamp = (v, a, b) => Math.min(Math.max(v, a), b);
+const center = (rect) => ({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 });
+
+/**
+ * root — весь экран, ring — место для круга игроков, kept — для отложенных кубиков,
+ * purse — откуда вылетают забранные очки; makeSeat(i) — плитка игрока: имя и очки;
+ * biggest — предел ширины кубика в пикселях;
+ * pads — у каждого свой телефон, и до броска кубики не на столе, а там;
+ * onChange() — партия или замок изменились: пора обновить кнопки и сохранить.
+ */
+export function createTable({ view, calm, root, ring, kept, purse, makeSeat, biggest, pads = false, onChange }) {
+  ring.innerHTML = `
+    <svg class="track" aria-hidden="true">
+      <path class="line"/>
+      <path class="runner" pathLength="1000"/>
+      <path class="arrows"/>
+    </svg>
+    <ol class="seats"></ol>
+    <div class="middle"></div>
+    <ol class="seats back"></ol>`;
+  const [track, above, middle, below] = ring.children;
+  const stamp = $('stamp');
+  const spoken = $('spoken');
+  const hand = createHandful(view, DICE, { calm });
+
+  let game = null; // null — партии ещё нет
+  let news = []; // чем закончился прошлый ход
+  let held = []; // какие кубики отложены
+  let thrown = []; // какие кубики лежат после броска, в том же порядке, что game.roll
+  let locked = true; // кубики летят, нажимать нельзя
+  let secret = false; // бросок ещё в воздухе: что выпадет, уже решено, но говорить рано
+  let stale = false; // экран изменился, пока кубики летели: их нужно переставить
+  let life = 0; // меняется при уходе с экрана: старые анимации больше ничего не трогают
+  let skip = null; // касание во время «Фаркл!» пропускает паузу
+  let aim = { x: 0, y: 0, unit: 60, far: FAR };
+  let room = { x0: -3, x1: 3, z0: -3, z1: 3 };
+  let table = { left: 0, right: 0, top: 0, bottom: 0 };
+  let laps = [];
+
+  const nameOf = (i) => game.players[i].name;
+  const say = (text) => (spoken.textContent = text);
+
+  // ---------- Игроки по кругу ----------
+
+  const seats = () => Array.from(above.children).concat(Array.from(below.children));
+  const upper = (count) => Math.ceil(count / 2);
+
+  function seatPlayers(count) {
+    above.textContent = below.textContent = '';
+    for (let i = 0; i < count; i++) (i < upper(count) ? above : below).append(makeSeat(i));
+  }
+
+  /** Линия через всех игроков со стрелками: в какую сторону идёт ход. */
+  function drawTrack() {
+    const box = ring.getBoundingClientRect();
+    const mid = (row) => center(row.getBoundingClientRect()).y - box.top;
+    const edge = Math.max(11, aim.unit * 0.17), r = Math.max(28, aim.unit * 0.42), tip = Math.max(6, aim.unit * 0.09);
+    const x0 = edge, x1 = box.width - edge, y0 = mid(above), y1 = mid(below);
+    const arc = (x, y) => `A${r} ${r} 0 0 1 ${x} ${y}`;
+    const line = `M${x0 + r} ${y0}H${x1 - r}${arc(x1, y0 + r)}V${y1 - r}${arc(x1 - r, y1)}H${x0 + r}${arc(x0, y1 - r)}V${y0 + r}${arc(x0 + r, y0)}Z`;
+    const [path, runner, arrows] = track.children;
+    path.setAttribute('d', line);
+    runner.setAttribute('d', line);
+    const my = (y0 + y1) / 2;
+    arrows.setAttribute('d', `M${x1 - tip} ${my - tip * 0.67}l${tip} ${tip * 1.17} ${tip}-${tip * 1.17}M${x0 - tip} ${my + tip * 0.67}l${tip}-${tip * 1.17} ${tip} ${tip * 1.17}`);
+
+    // Где на этой линии сидит каждый игрок, в тысячных долях круга.
+    const width = x1 - x0 - 2 * r, height = y1 - y0 - 2 * r, bend = (Math.PI * r) / 2;
+    const total = 2 * (width + height) + 4 * bend;
+    const top = upper(seats().length);
+    laps = seats().map((seat, i) => {
+      const x = center(seat.getBoundingClientRect()).x - box.left;
+      const way = i < top ? x - x0 - r : width + 2 * bend + height + (x1 - r - x);
+      return (((way / total) * 1000) + 1000) % 1000;
+    });
+  }
+
+  /** Огонёк бежит по кругу от игрока a к игроку b. */
+  function runLap(a, b) {
+    const from = laps[a], to = laps[b] > laps[a] ? laps[b] : laps[b] + 1000;
+    track.children[1].animate(
+      [
+        { strokeDashoffset: 23 - from, opacity: 0 },
+        { opacity: 1, offset: 0.2 },
+        { opacity: 1, offset: 0.8 },
+        { strokeDashoffset: 23 - to, opacity: 0 },
+      ],
+      { duration: calm ? 1 : 750, easing: 'ease-in-out' }
+    );
+  }
+
+  /** Плитка вздрагивает: кубики прилетели к игроку в телефон. */
+  function gulp(i) {
+    if (calm) return;
+    seats()[i].animate(
+      [{ transform: 'scale(1.05)' }, { transform: 'scale(1.14)', offset: 0.4 }, { transform: 'scale(1.05)' }],
+      { duration: 280, easing: 'ease-out' }
+    );
+  }
+
+  /** Имена, очки и чей ход. */
+  function showSeats() {
+    const { phase, turn } = game;
+    const over = phase === 'over';
+    const best = leaders(game);
+    const staked = phase === 'choose' && !locked ? pot(game) : game.bank;
+    seats().forEach((seat, i) => {
+      const [name, points] = seat.children;
+      seat.classList.toggle('turn', over ? best.includes(i) : i === turn);
+      seat.classList.toggle('won', over && best.includes(i));
+      seat.setAttribute('aria-current', !over && i === turn ? 'step' : 'false');
+      if ('value' in name) name.value = nameOf(i);
+      else name.textContent = nameOf(i);
+      if (!points.dataset.counting) points.children[0].textContent = format(game.players[i].score);
+      points.children[1].textContent = i === turn && staked && !over ? `+${format(staked)}` : '';
+    });
+    middle.classList.toggle('off', phase === 'choose' || phase === 'bust' || (locked && phase === 'ready'));
+  }
+
+  // ---------- Стол ----------
+
+  function layout() {
+    const box = ring.getBoundingClientRect();
+    if (!box.width) return;
+    const left = box.left + 18, right = box.right - 18;
+    const top = above.getBoundingClientRect().bottom + 8;
+    const unit = clamp(Math.min((right - left) / 6.2, (below.getBoundingClientRect().top - 6 - top) / 6.4), 26, biggest);
+    // На телевизоре места много: кубики не подкатываются вплотную к плиткам.
+    const bottom = below.getBoundingClientRect().top - 6 - (pads ? unit * 0.35 : 0);
+    table = { left, right, top, bottom };
+    // На широком экране края далеко от стола: отходим дальше, чтобы кубики там не косило.
+    const { width, height } = root.getBoundingClientRect();
+    const far = Math.max(FAR, (Math.hypot(width, height) / unit) * (pads ? 1.9 : 1.3));
+    aim = { x: (table.left + table.right) / 2, y: (top + bottom) / 2 + unit * 0.2, unit, far };
+    view.aim(aim);
+    root.style.setProperty('--die-width', `${unit}px`);
+
+    // Бортики: стол сужается вдаль, поэтому берём самое узкое место.
+    const corners = [[table.left, top], [table.right, top], [table.left, bottom], [table.right, bottom]].map(([x, y]) => view.spotAt(x, y));
+    room = {
+      x0: Math.max(corners[0].x, corners[2].x),
+      x1: Math.min(corners[1].x, corners[3].x),
+      z0: corners[0].z + 0.5, // дальние кубики не закрывают плитки игроков
+      z1: corners[2].z,
+    };
+    drawTrack();
+  }
+
+  /** Экран изменился: всё на новые места, без анимации. */
+  function relayout() {
+    if (root.hidden) return;
+    layout();
+    stale = hand.moving;
+    if (stale) return;
+    if (!game) place(slots(DICE), ALL);
+    else if (game.phase === 'over') place(spotsAt(leaders(game)[0] || 0), ALL);
+    else if (game.phase === 'ready') place(homes(game.turn), ALL);
+    else {
+      place(slots(held.length), held);
+      for (const die of thrown) {
+        const { x, z } = hand.look(die);
+        hand.put(die, { x: clamp(x, room.x0 + 0.6, room.x1 - 0.6), z: clamp(z, room.z0 + 0.6, room.z1 - 0.6), q: hand.turn(die) });
+      }
+    }
+    hand.redraw();
+    onChange();
+  }
+
+  const place = (spots, which) => which.forEach((die, i) => hand.put(die, Object.assign({ q: hand.turn(die) }, spots[i])));
+
+  /** Шесть мест для кубиков перед игроком i: он бросает со своей стороны. */
+  function spotsAt(i) {
+    const seat = center(seats()[i].getBoundingClientRect());
+    const { unit } = aim;
+    const x = clamp(seat.x, table.left + unit * 1.85, table.right - unit * 1.85);
+    const y = i < upper(seats().length) ? table.top + unit * 1.4 : table.bottom - unit * 1.5;
+    const spot = view.spotAt(x, y, HALF);
+    return ALL.map((k) => ({ x: spot.x + ((k % 3) - 1) * 1.17, z: spot.z + (Math.floor(k / 3) - 0.5) * 1.17 }));
+  }
+
+  /** Вход в телефон игрока i — его плитка: туда кубики ныряют, оттуда вылетают. */
+  function mouth(i) {
+    const seat = center(seats()[i].getBoundingClientRect());
+    const spot = view.spotAt(seat.x, seat.y);
+    return ALL.map((k) => ({ x: spot.x + ((k % 3) - 1) * 0.4, z: spot.z + (Math.floor(k / 3) - 0.5) * 0.3, size: TINY }));
+  }
+
+  /** Где кубики, пока игрок i не бросил. */
+  const homes = (i) => (pads ? mouth(i) : spotsAt(i));
+
+  /** Места в ряду отложенных кубиков; их размер задаёт css. */
+  function slots(count) {
+    if (kept.querySelectorAll('i').length !== count) {
+      kept.innerHTML = '<i></i>'.repeat(count) + (game && count ? '<b></b>' : '');
+    }
+    const sum = kept.querySelector('b');
+    if (sum) sum.textContent = format(game.bank);
+    return Array.from(kept.querySelectorAll('i'), (slot) => {
+      const rect = slot.getBoundingClientRect();
+      const { x, y } = center(rect);
+      const size = rect.width / 1.13 / aim.unit;
+      const spot = view.spotAt(x, y, HALF * size);
+      // Ближе к камере всё крупнее — делаем поправку, чтобы ряд был ровным.
+      return Object.assign({ size: (size * aim.unit) / view.toScreen(spot.x, HALF * size, spot.z).size }, spot);
+    });
+  }
+
+  /** Все кубики перелетают на места spots, пути не пересекаются. */
+  function gather(spots, { time = 0.52, height = 1.6, stagger = 0.04, tilt = 4 } = {}) {
+    const order = match(ALL.map((i) => hand.look(i)), spots);
+    return Promise.all(ALL.map((i) => hand.fly(
+      i,
+      Object.assign({ size: 1, angle: random(-tilt, tilt) }, spots[order[i]]),
+      { delay: i * stagger, time, height }
+    )));
+  }
+
+  function shelve(which) {
+    const spots = slots(held.length);
+    return Promise.all(held.map((die, i) => {
+      const fresh = which.includes(die);
+      return hand.fly(die, Object.assign({ angle: 0 }, spots[i]), { time: fresh ? 0.42 : 0.3, height: fresh ? 1.3 : 0.1 });
+    }));
+  }
+
+  function unmark() {
+    for (const i of ALL) {
+      hand.mark(i, false);
+      hand.dim(i, false);
+    }
+  }
+
+  /** Надпись в середине отодвигается от кубиков, что лежат перед игроком i. */
+  function title(big, small, i) {
+    middle.textContent = '';
+    const h2 = document.createElement('h2'), p = document.createElement('p');
+    h2.textContent = big;
+    p.textContent = small;
+    middle.append(h2, p);
+    const away = pads && game.phase !== 'over' ? 0 : i < upper(seats().length) ? 0.6 : -0.6;
+    root.style.setProperty('--aside', `calc(var(--die-width) * ${away})`);
+  }
+
+  // ---------- Ход партии ----------
+
+  /** Плитки и отметки обновляем сами, остальное — дело хозяина стола. */
+  function changed() {
+    if (game) {
+      showSeats();
+      if (!locked && game.phase === 'choose') {
+        const useful = usefulDice(game);
+        thrown.forEach((die, i) => {
+          hand.mark(die, game.picked[i]);
+          hand.dim(die, !useful[i]);
+        });
+      }
+    }
+    onChange();
+  }
+
+  /** Кубики улеглись: можно нажимать. */
+  function unlock() {
+    locked = false;
+    secret = false;
+    if (stale) relayout();
+    changed();
+  }
+
+  function clear() {
+    held = [];
+    thrown = [];
+    kept.innerHTML = '';
+  }
+
+  async function begin(names, goal, first) {
+    const me = life;
+    game = newGame(names, goal, first);
+    news = [];
+    locked = true;
+    clear();
+    unmark();
+    changed();
+    layout();
+    await gather(homes(game.turn));
+    if (me !== life) return;
+    if (pads) gulp(game.turn);
+    unlock();
+    say(`Ходит ${nameOf(game.turn)}`);
+  }
+
+  /** point — где коснулись экрана: оттуда по столу разойдётся волна. */
+  async function rollDice(point) {
+    if (locked || !game || !canRoll(game)) return;
+    const me = life;
+    const first = game.phase === 'ready';
+    const count = diceLeft(game);
+    const again = first || count === DICE;
+    const picked = first ? [] : thrown.filter((_, i) => game.picked[i]);
+    const flying = again ? ALL : thrown.filter((_, i) => !game.picked[i]);
+    const values = Array.from({ length: count }, fairValue);
+
+    locked = true;
+    secret = true;
+    news = [];
+    if (point) {
+      const spot = view.spotAt(point.x, point.y);
+      hand.ripple(spot.x, spot.z);
+    }
+    // Число уже известно и сохранено: перезагрузка страницы бросок не изменит.
+    roll(game, values);
+    unmark();
+    held = again ? [] : held.concat(picked);
+    thrown = flying;
+    changed();
+    let out = null;
+    if (first && pads) {
+      out = mouth(game.turn);
+      place(spotsAt(game.turn).map((spot) => Object.assign({ size: 1 }, spot)), ALL);
+    } else if (!first && again) {
+      kept.innerHTML = '';
+      await gather(spotsAt(game.turn), { time: 0.4, stagger: 0.02 });
+      if (me !== life) return;
+    } else if (held.length) shelve(picked);
+    await hand.toss(flying, values, room, out);
+    if (me !== life) return;
+    if (game.phase === 'bust') {
+      bust();
+      return;
+    }
+    unlock();
+    say(`Выпало ${values.join(', ')}. ${pickScore(game).parts.map((p) => `${p.name} ${p.points}`).join(', ')}`);
+  }
+
+  async function takePoints() {
+    if (locked || !game || !canTake(game)) return;
+    const who = game.turn, points = pot(game), before = game.players[who].score;
+    locked = true;
+    flyPoints(points, who, before);
+    endTurn(game);
+    news = [`${nameOf(who)}: `, [`+${format(points)}`]];
+    await passTurn(who);
+  }
+
+  async function bust() {
+    const me = life, who = game.turn, lost = game.bank;
+    secret = false;
+    thrown.forEach((die) => hand.dim(die, true));
+    say(`Фаркл. ${lost ? `Сгорело ${lost}` : 'Нет кубиков с очками'}`);
+    showStamp('Фаркл!', lost ? `сгорело ${format(lost)}` : 'ни одного кубика с очками');
+    onChange();
+    await new Promise((done) => {
+      skip = done;
+      setTimeout(done, pads ? 2300 : 1700);
+    });
+    skip = null;
+    if (me !== life) return;
+    stamp.hidden = true;
+    endTurn(game);
+    news = [`${nameOf(who)}: `, ['фаркл']];
+    await passTurn(who);
+  }
+
+  /** Игрок пропал: что было на кону, записываем ему, и ход уходит дальше. */
+  async function pass() {
+    if (locked || !game || (game.phase !== 'ready' && game.phase !== 'choose')) return;
+    if (game.phase === 'choose') {
+      if (!canTake(game)) game.picked = bestPick(game.roll);
+      await takePoints();
+      return;
+    }
+    const who = game.turn;
+    locked = true;
+    endTurn(game);
+    news = [`${nameOf(who)}: `, ['пропуск хода']];
+    await passTurn(who);
+  }
+
+  /** Ход уходит дальше по кругу, и кубики вместе с ним. */
+  async function passTurn(who) {
+    const me = life;
+    unmark();
+    clear();
+    const over = game.phase === 'over';
+    changed();
+    const next = over ? leaders(game)[0] || 0 : game.turn;
+    runLap(who, next);
+    await gather(over ? spotsAt(next) : homes(next), { time: 0.6, height: 2 });
+    if (me !== life) return;
+    if (pads && !over) gulp(next);
+    unlock();
+    say(over ? middle.textContent : `Ходит ${nameOf(game.turn)}`);
+    if (over && !calm) cheer(spotsAt(next));
+  }
+
+  /** Победа: кубики перед победителем дважды подпрыгивают волной. */
+  async function cheer(spots) {
+    const me = life, order = match(ALL.map((i) => hand.look(i)), spots);
+    for (let lap = 0; lap < 2; lap++) {
+      if (me !== life || !game || game.phase !== 'over' || locked) return;
+      await Promise.all(ALL.map((i) => hand.fly(i, spots[order[i]], { delay: order[i] * 0.07, time: 0.5, height: 2.2, twirl: 1 })));
+    }
+  }
+
+  function showStamp(big, small) {
+    const [b, span] = stamp.children;
+    b.textContent = big;
+    span.textContent = small;
+    stamp.style.left = `${(table.left + table.right) / 2}px`;
+    stamp.style.top = `${(table.top + table.bottom) / 2}px`;
+    stamp.hidden = false;
+    b.animate(
+      [
+        { transform: 'scale(1.9) rotate(-5deg)', opacity: 0 },
+        { transform: 'scale(0.94) rotate(-5deg)', opacity: 1, offset: 0.6 },
+        { transform: 'scale(1) rotate(-5deg)', opacity: 1 },
+      ],
+      { duration: calm ? 1 : 300, easing: 'ease-out', fill: 'forwards' }
+    );
+  }
+
+  /** Очки летят на плитку игрока, и счёт на ней подрастает. */
+  function flyPoints(points, who, before) {
+    const from = center(purse.getBoundingClientRect());
+    const line = seats()[who].children[1];
+    const to = center(line.getBoundingClientRect());
+    const lift = aim.unit * 0.6;
+    const gain = document.createElement('div');
+    gain.className = 'gain';
+    gain.textContent = `+${format(points)}`;
+    document.body.append(gain);
+    line.dataset.counting = 1;
+    const path = (x, y, scale) => `translate(${x}px, ${y}px) translate(-50%, -50%) scale(${scale})`;
+    const flight = gain.animate(
+      [
+        { transform: path(from.x, from.y - lift * 0.3, 0.9), opacity: 0 },
+        { transform: path(from.x, from.y - lift, 1.15), opacity: 1, offset: 0.25 },
+        { transform: path(to.x, to.y, 0.8), opacity: 1 },
+      ],
+      { duration: calm ? 1 : 560, easing: 'cubic-bezier(0.5, 0, 0.4, 1)', fill: 'forwards' }
+    );
+    flight.onfinish = flight.oncancel = () => {
+      gain.remove();
+      const start = performance.now();
+      (function step(now) {
+        const k = calm ? 1 : clamp((now - start) / 420, 0, 1);
+        line.children[0].textContent = format(Math.round((before + points * k) / 50) * 50);
+        if (k < 1) {
+          requestAnimationFrame(step);
+          return;
+        }
+        line.children[0].textContent = format(before + points);
+        delete line.dataset.counting;
+      })(start);
+    };
+  }
+
+  // ---------- Вход и выход ----------
+
+  /** Разложить кубики сохранённой партии. */
+  function restore() {
+    const { phase, turn } = game;
+    if (phase === 'over') return spotsAt(leaders(game)[0] || 0);
+    if (phase === 'ready') return homes(turn);
+    held = ALL.slice(0, game.kept.length);
+    thrown = ALL.slice(held.length);
+    const spots = slots(held.length);
+    const span = Math.min(room.x1 - room.x0, 5.4) / 3;
+    const cz = (room.z0 + room.z1) / 2;
+    thrown.forEach((_, i) => spots.push({
+      x: ((i % 3) - 1) * span + random(-0.15, 0.15),
+      z: cz + (Math.floor(i / 3) - (thrown.length > 3 ? 0.5 : 0)) * 1.9 + random(-0.2, 0.2),
+      angle: random(-30, 30),
+    }));
+    return spots;
+  }
+
+  return {
+    get game() {
+      return game;
+    },
+    get news() {
+      return news;
+    },
+    get thrown() {
+      return thrown;
+    },
+    get locked() {
+      return locked;
+    },
+    get secret() {
+      return secret;
+    },
+    middle,
+    hand,
+    relayout,
+    seatPlayers(count) {
+      seatPlayers(count);
+      layout();
+    },
+    title,
+    begin,
+    roll: rollDice,
+    take: takePoints,
+    pass,
+
+    /** Снять или поставить отметку на кубике i из броска. */
+    toggle(i) {
+      if (locked || !game || game.phase !== 'choose') return;
+      toggle(game, i);
+      changed();
+    },
+
+    /** Не ждать, пока надпись «Фаркл!» исчезнет сама. */
+    hurry: () => skip && skip(),
+
+    /** Партия закончилась или её бросили: на столе снова только места игроков. */
+    reset(count) {
+      game = null;
+      news = [];
+      clear();
+      unmark();
+      seatPlayers(count);
+      changed();
+      layout();
+      gather(slots(DICE), { height: 1, tilt: 0 });
+      unlock();
+    },
+
+    /**
+     * Показать стол. saved — { game, news } или null, если партии ещё нет, тогда
+     * count — сколько мест; from — большой кубик с другого экрана и его камера.
+     */
+    async open(saved, count, from) {
+      const me = ++life;
+      game = saved ? saved.game : null;
+      news = saved ? saved.news : [];
+      locked = true;
+      clear();
+      seatPlayers(game ? game.players.length : count);
+      changed();
+      layout();
+
+      const spots = game ? restore() : slots(DICE);
+      changed();
+      unmark();
+      // Большой кубик становится одним из шести, остальные влетают сверху.
+      const far = view.spotAt(aim.x, -90).z - 2;
+      const values = game && game.phase !== 'ready' && game.phase !== 'over' ? game.kept.concat(game.roll) : ALL.map(fairValue);
+      ALL.forEach((i) => hand.put(i, { x: spots[i].x * 1.5, z: far - (i % 3), value: values[i], angle: random(-40, 40) }));
+      const guest = from && from.q && !held.length && !thrown.length;
+      if (guest) hand.put(0, { x: 0, z: 0, q: from.q });
+      hand.show(true);
+      if (from) hand.zoom(from.aim, aim, 0.75);
+      // Прежде чем нырнуть в телефон, кубики собираются посреди стола: пусть все увидят.
+      const parade = pads && game && game.phase === 'ready';
+      const cx = (room.x0 + room.x1) / 2, cz = (room.z0 + room.z1) / 2;
+      const stops = parade ? ALL.map((k) => ({ x: cx + ((k % 3) - 1) * 1.3, z: cz + (Math.floor(k / 3) - 0.5) * 1.3 })) : spots;
+      await Promise.all(ALL.map((i) => hand.fly(
+        i,
+        Object.assign({ size: 1, angle: 0 }, stops[i]),
+        { delay: guest && !i ? 0 : 0.1 + i * 0.06, time: 0.6, height: guest && !i ? 0.6 : 1.4 }
+      )));
+      if (me !== life) return;
+      if (parade) {
+        await gather(spots, { time: 0.6, height: 2 });
+        if (me !== life) return;
+      }
+      if (game && game.phase === 'bust') {
+        bust();
+        return;
+      }
+      if (game && game.phase === 'ready' && pads) gulp(game.turn);
+      unlock();
+    },
+
+    /** Кубики разлетаются, один возвращается на главный экран. home — его камера. */
+    async close(home) {
+      const me = ++life;
+      if (skip) skip();
+      stamp.hidden = true;
+      unmark();
+      const far = view.spotAt(aim.x, -90).z - 3;
+      hand.zoom(aim, home, 0.6);
+      await Promise.all(ALL.map((i) => (i
+        ? hand.fly(i, { x: hand.look(i).x * 2.4, z: far - 3 }, { time: 0.5, height: 1.5 })
+        : hand.fly(0, { x: 0, z: 0, angle: random(-16, 16) }, { time: 0.6, height: 0.7 }))));
+      if (me === life) hand.show(false); // стол могли тут же накрыть снова
+      return hand.turn(0);
+    },
+  };
+}

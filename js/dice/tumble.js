@@ -31,7 +31,7 @@ for (let axis = 0; axis < 3; axis++) {
   }
 }
 const N = POINTS.length;
-const SPOTS = new Float64Array(POINTS.flat().map((v) => v * CORE));
+const SPOTS = new Float64Array([].concat(...POINTS).map((v) => v * CORE));
 
 const ROOM = 160; // столько касаний между кубиками и с бортиками помещается за шаг
 

@@ -5,6 +5,10 @@
 // 3. Горсть: числа верные, кубики лежат ровно, не друг в друге и не за бортиком.
 // 4. Очки Фаркла и вероятность фаркла сходятся с известными.
 // 5. Партии на 2–6 игроков идут по кругу и честно заканчиваются.
+// 6. В коде нет слов, которых не знают браузеры телевизоров 2020 года.
+// 7. QR-код рисуется правильно, а телевизор и телефоны слышат друг друга.
+
+import { readFileSync, readdirSync } from 'node:fs';
 
 import { THROWS } from '../js/dice/throws.js';
 import { simulate, FRAME, HALF } from '../js/dice/physics.js';
@@ -13,6 +17,7 @@ import { toss } from '../js/dice/toss.js';
 import { yaw } from '../js/dice/math.js';
 import { bestPick, score, touch, useful } from '../js/farkle/rules.js';
 import { canTake, diceLeft, endTurn, leaders, newGame, pot, roll, toggle } from '../js/farkle/game.js';
+import { qrCells } from '../js/party/qr.js';
 
 const fail = (text) => {
   if (!process.exitCode) console.error(`✗ ${text}`);
@@ -173,4 +178,108 @@ console.log(`Таблица: ${THROWS.length} бросков, отпечаток
   console.log(`Партии: ${games} на 2–6 игроков, в среднем ${Math.round(turns / games)} ходов, ничьих ${ties}`);
 }
 
+// ---------- 6 ----------
+{
+  const root = new URL('../', import.meta.url);
+  const fresh = /\?\.[a-z_$([]|\?\?|\|\|=|&&=|catch \{|\.(at|flat|flatMap|replaceAll|matchAll|replaceChildren|findLast)\(|\.finished\b|fromEntries|allSettled|structuredClone|hasOwn\(|globalThis|queueMicrotask/;
+  const files = readdirSync(new URL('js/', root), { recursive: true }).map((name) => `js/${name}`).filter((name) => name.endsWith('.js')).concat('sw.js');
+  for (const file of files) {
+    readFileSync(new URL(file, root), 'utf8').split('\n').forEach((line, i) => {
+      const found = line.replace(/^\s*(\/\/|\*).*/, '').match(fresh);
+      if (found) fail(`${file}:${i + 1}: «${found[0]}» не поймут старые телевизоры`);
+    });
+  }
+  const page = readFileSync(new URL('index.html', root), 'utf8');
+  for (const file of files) if (!/main|sw/.test(file) && !page.includes(`"${file}"`)) fail(`${file} нет в modulepreload`);
+  console.log(`Старые телевизоры: ${files.length} файлов без новых слов`);
+}
+
+// ---------- 7 ----------
+{
+  // Отпечаток картинки, которую прочитали две разные программы.
+  const print = qrCells('https://qqmarzy.github.io/kubik/#482913').reduce((h, row) => row.reduce((n, v) => (Math.imul(n, 31) + v) | 0, h), 7);
+  if (print !== 806183860) fail(`QR-код изменился: ${print}. Проверь камерой, что он читается`);
+
+  // Понарошечные серверы MQTT прямо здесь: рассылают записки тем, кто подписан.
+  const sockets = new Set(), broken = new Set();
+  globalThis.window = globalThis;
+  globalThis.addEventListener = globalThis.removeEventListener = () => {};
+  globalThis.document = { visibilityState: 'visible', addEventListener() {}, removeEventListener() {} };
+  globalThis.WebSocket = class {
+    constructor(url) {
+      Object.assign(this, { url, readyState: 0 });
+      setTimeout(() => {
+        if (broken.has(url)) return this.close();
+        this.readyState = 1;
+        sockets.add(this);
+        this.onopen();
+      }, 2);
+    }
+    send(bytes) {
+      let at = 1;
+      while (bytes[at++] & 128);
+      const body = bytes.subarray(at), kind = bytes[0] >> 4;
+      const word = (from) => new TextDecoder().decode(body.subarray(from + 2, from + 2 + (body[from] << 8 | body[from + 1])));
+      const reply = (...data) => setTimeout(() => this.readyState === 1 && this.onmessage({ data: new Uint8Array(data).buffer }), 1);
+      if (kind === 1) reply(0x20, 2, 0, 0);
+      if (kind === 8) (this.topic = word(2)), reply(0x90, 3, 0, 1, 0);
+      if (kind === 12) reply(0xd0, 0);
+      if (kind === 3) sockets.forEach((other) => other.url === this.url && other.topic === word(0) && setTimeout(() => other.onmessage({ data: bytes.slice().buffer }), Math.random() * 8));
+    }
+    close() {
+      if (this.readyState === 3) return;
+      this.readyState = 3;
+      sockets.delete(this);
+      setTimeout(() => this.onclose && this.onclose({}), 1);
+    }
+  };
+
+  const { createRoom } = await import('../js/party/room.js');
+  const { createGuest } = await import('../js/party/guest.js');
+  const until = async (test, what) => {
+    for (let i = 0; i < 300; i++) {
+      if (test()) return;
+      await new Promise((done) => setTimeout(done, 10));
+    }
+    fail(`приставка: не дождались — ${what}`);
+  };
+  const acts = [];
+  const room = createRoom({ saved: null, compose: () => ({ stage: 'lobby' }), onPeople() {}, onLink() {}, onAct: (who, what) => acts.push(`${who.name} ${what.n}`) });
+  room.seat(true, 2);
+  const phone = (id, name) => {
+    const one = { state: null };
+    one.guest = createGuest({ code: room.code, id, name, onState: (state) => (one.state = state), onQuiet() {}, onLink() {} });
+    return one;
+  };
+  const anna = phone('anna', ' Аня '), other = phone('other', 'аня');
+  await until(() => other.state && other.state.people.length === 2, 'двое вошли');
+  if (room.people.map((one) => one.name).sort().join() !== 'Аня,аня 2' && room.people.map((one) => one.name).sort().join() !== 'Аня 2,аня') fail('приставка: одинаковые имена не различаются');
+  const late = phone('late', 'Боря');
+  await until(() => late.state && late.state.out.late === 'full', 'третьему сказали, что мест нет');
+
+  // Нажатия доходят все, по разу и по порядку, даже когда серверы падают и поднимаются.
+  const urls = [...new Set([...sockets].map((one) => one.url))];
+  for (let n = 1; n <= 40; n++) {
+    anna.guest.act({ n });
+    if (n % 8 === 0) {
+      const url = urls[(n / 8 - 1) % urls.length];
+      broken.add(url);
+      sockets.forEach((one) => one.url === url && one.close());
+      if (n === 32) broken.clear();
+    }
+    await new Promise((done) => setTimeout(done, 6));
+  }
+  await until(() => !anna.guest.waiting, 'все нажатия подтверждены');
+  const name = room.people.find((one) => one.id === 'anna').name;
+  if (acts.join() !== Array.from({ length: 40 }, (_, i) => `${name} ${i + 1}`).join()) fail(`приставка: нажатия перепутались: ${acts.join()}`);
+
+  room.remove('other', true);
+  await until(() => other.state.out.other === 'removed' && late.state.people.some((one) => one.id === 'late'), 'лишнего убрали, а ждавший вошёл сам');
+  room.close(true);
+  await until(() => anna.state.closed, 'комната закрылась');
+  [anna, other, late].forEach((one) => one.guest.close());
+  console.log(`Приставка: комната на ${urls.length} серверах, нажатий ${acts.length}, все дошли по порядку`);
+}
+
 if (!process.exitCode) console.log('✓ всё сходится');
+process.exit();

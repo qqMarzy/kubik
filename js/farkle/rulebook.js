@@ -21,6 +21,22 @@ const row = (values, points, text) =>
   `<tr><td><span class="faces" role="img" aria-label="${text}">${[...String(values)].map((n) => face(Number(n))).join('')}</span></td>` +
   `<td>${points.toLocaleString('ru-RU')}</td></tr>`;
 
+/** Шпаргалка для телевизора: только очки, без слов. */
+export const cheatSheet = () => `
+  <table>
+    ${row(1, ONE[1], 'единица')}
+    ${row(5, ONE[5], 'пятёрка')}
+    ${row(111, THREE[1], 'три единицы')}
+    ${row(222, THREE[2], 'три двойки, и так далее до шестёрок')}
+    ${row(666, THREE[6], 'три шестёрки')}
+    ${row(3333, SAME[4], 'четыре одинаковых, любых')}
+    ${row(33333, SAME[5], 'пять одинаковых, любых')}
+    ${row(333333, SAME[6], 'шесть одинаковых, любых')}
+    ${row(123456, STRAIGHT, 'от одного до шести')}
+    ${row(224466, PAIRS, 'три пары')}
+    ${row(222555, TRIPLETS, 'три и три')}
+  </table>`;
+
 export const rulebook = (goal) => `
   <h2>Как играть</h2>
   <ol>

@@ -143,7 +143,7 @@ export function createThrower() {
   /** Первое появление: кубик падает из-за верхнего края экрана. */
   function fall(wanted) {
     let best = null;
-    for (let i = 0; i < 60 && !(best?.score < 0.2); i++) {
+    for (let i = 0; i < 60 && !(best && best.score < 0.2); i++) {
       const sim = simulate({
         p: [0, 5.6, 0],
         q: normalize([0, 0, 0, 0].map(() => random(-1, 1))),

@@ -1,0 +1,982 @@
+/* Приставка: экран телевизора и телефоны-джойстики.
+
+   Телевизор: все размеры в --u — это сотая доля высоты экрана, её считает main.js.
+   Браузеры телевизоров старые, поэтому здесь нет inset, min(), gap у flex и :has(). */
+
+/* Тот же Rubik, но без таблицы HVAR: из-за неё в телевизорах 2020 года буквы лезут
+   друг на друга. Телефоны берут обычный, из style.css. */
+@font-face {
+  font-family: 'Rubik TV';
+  src: url('../fonts/rubik-tv-latin.woff2') format('woff2');
+  font-weight: 300 900;
+  unicode-range: U+0000-00FF, U+2000-206F, U+2212;
+}
+
+@font-face {
+  font-family: 'Rubik TV';
+  src: url('../fonts/rubik-tv-cyrillic.woff2') format('woff2');
+  font-weight: 300 900;
+  unicode-range: U+0301, U+0400-045F, U+2116;
+}
+
+.tv-set body,
+.on-tv body {
+  font-family: 'Rubik TV', Rubik, sans-serif;
+}
+
+/* ---------- Телевизор: приглашение ---------- */
+
+.on-tv {
+  --bleed: 0px;
+}
+
+.on-tv.idle * {
+  cursor: none;
+}
+
+.tv section {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  transition: opacity 0.35s, visibility 0s;
+}
+
+.tv section.away {
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.35s, visibility 0s 0.35s;
+}
+
+/* Всё считается от середины экрана: по бокам остаётся сколько есть. */
+.lobby > * {
+  position: absolute;
+}
+
+.lobby .back {
+  top: calc(var(--u) * 2);
+  left: calc(var(--u) * 2);
+  width: calc(var(--u) * 8);
+  height: calc(var(--u) * 8);
+}
+
+.lobby .back svg {
+  width: calc(var(--u) * 4.4);
+  height: calc(var(--u) * 4.4);
+}
+
+.lobby .full {
+  top: calc(var(--u) * 3);
+  right: calc(var(--u) * 4);
+  min-height: 0;
+  padding: calc(var(--u) * 1.3) calc(var(--u) * 2.6);
+}
+
+.lobby .full b {
+  font-size: calc(var(--u) * 2.9);
+}
+
+.qr {
+  --deep: calc(var(--u) * 1.3);
+  top: calc(50% - var(--u) * 37);
+  left: calc(50% - var(--u) * 80);
+  width: calc(var(--u) * 49);
+  height: calc(var(--u) * 49);
+  padding: calc(var(--u) * 5.3);
+  border-radius: calc(var(--u) * 5);
+  --face: var(--die);
+  --side: var(--die-side);
+}
+
+.qr svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  fill: #2d2040; /* темнее точек на кубике: так камере проще */
+}
+
+.how {
+  top: calc(50% - var(--u) * 37);
+  left: calc(50% - var(--u) * 23);
+  width: calc(var(--u) * 68);
+}
+
+.how h1 {
+  margin-bottom: calc(var(--u) * 2.2);
+  color: var(--flash);
+  white-space: nowrap;
+  font-size: calc(var(--u) * 6.9);
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.how p {
+  font-size: calc(var(--u) * 3.6);
+  font-weight: 500;
+  line-height: 1.42;
+}
+
+.how p b {
+  color: var(--flash);
+  font-weight: 600;
+}
+
+.tv .digits {
+  display: flex;
+  margin-top: calc(var(--u) * 3);
+}
+
+.tv .digits b {
+  --deep: calc(var(--u) * 0.9);
+  width: calc(var(--u) * 9.4);
+  margin-right: calc(var(--u) * 1.3);
+  border-radius: calc(var(--u) * 2);
+  font-size: calc(var(--u) * 7.6);
+  font-weight: 700;
+  line-height: calc(var(--u) * 11.6);
+  text-align: center;
+}
+
+.tv .digits b:nth-child(3) {
+  margin-right: calc(var(--u) * 3.6);
+}
+
+.other {
+  margin-top: calc(var(--u) * 2.6);
+  font-size: calc(var(--u) * 2.6);
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+  opacity: 0.8;
+}
+
+/* Место большого кубика: он показывает, сколько вас. */
+.spot {
+  top: calc(50% - var(--u) * 30);
+  left: calc(50% + var(--u) * 49);
+  width: calc(var(--u) * 34);
+  height: calc(var(--u) * 34);
+}
+
+.guests {
+  top: calc(50% + var(--u) * 20);
+  left: calc(50% - var(--u) * 82);
+  display: flex;
+  justify-content: center;
+  width: calc(var(--u) * 164);
+  padding: 0;
+  list-style: none;
+}
+
+.tv .seat {
+  --deep: calc(var(--u) * 0.9);
+  border-radius: calc(var(--u) * 2.4);
+}
+
+.guests .seat {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  max-width: none;
+  height: calc(var(--u) * 13);
+  margin: 0 calc(var(--u) * 1.2);
+  padding: 0 calc(var(--u) * 1);
+}
+
+.tv .guests .seat .name {
+  font-size: calc(var(--u) * 3.5);
+}
+
+.guests .empty {
+  border-radius: calc(var(--u) * 2.4);
+  background: rgba(23, 15, 48, 0.1);
+  box-shadow: inset 0 0 0 calc(var(--u) * 0.35) rgba(150, 132, 168, 0.32);
+}
+
+.tv .seat .name {
+  height: auto;
+  overflow: hidden;
+  font-size: calc(var(--u) * 4);
+  font-weight: 600;
+  line-height: 1.25;
+  white-space: nowrap;
+  opacity: 1;
+}
+
+.seat.lost {
+  opacity: 0.45;
+}
+
+.hint {
+  top: calc(50% + var(--u) * 38.5);
+  left: 0;
+  right: 0;
+  text-align: center;
+  font-size: calc(var(--u) * 3.7);
+  font-weight: 500;
+}
+
+.hint.bad {
+  color: var(--flash);
+}
+
+.reminder {
+  position: absolute;
+  right: calc(var(--u) * 5);
+  bottom: calc(var(--u) * 4);
+  width: calc(var(--u) * 42);
+  text-align: center;
+  font-size: calc(var(--u) * 2.7);
+  transition: opacity 0.35s;
+}
+
+.reminder b {
+  color: var(--flash);
+  font-weight: 600;
+}
+
+.reminder.away {
+  opacity: 0;
+}
+
+/* ---------- Телевизор: Фаркл ---------- */
+
+.farkle-tv {
+  --die-width: 100px;
+  --aside: 0px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) calc(var(--u) * 46);
+  padding: calc(var(--u) * 3) calc(var(--u) * 3);
+}
+
+.farkle-tv .ring {
+  padding: 0 calc(var(--u) * 4) calc(var(--u) * 1);
+}
+
+.farkle-tv .track .line,
+.farkle-tv .track .arrows {
+  stroke-width: calc(var(--u) * 0.42);
+}
+
+.farkle-tv .track .runner {
+  stroke-width: calc(var(--u) * 0.75);
+}
+
+.farkle-tv .seats {
+  gap: 0;
+}
+
+.farkle-tv .seat {
+  max-width: calc(var(--u) * 35);
+  height: calc(var(--u) * 14);
+  margin: 0 calc(var(--u) * 1.4);
+  padding: calc(var(--u) * 1.5) calc(var(--u) * 1) 0;
+}
+
+.farkle-tv .seat .points {
+  gap: 0;
+  font-size: calc(var(--u) * 4.9);
+  line-height: 1.2;
+}
+
+.farkle-tv .seat .points i {
+  margin-left: calc(var(--u) * 1);
+  font-size: calc(var(--u) * 3.4);
+}
+
+.farkle-tv .middle > * {
+  transform: translateY(var(--aside));
+}
+
+.farkle-tv .middle h2 {
+  font-size: calc(var(--u) * 11);
+}
+
+.farkle-tv .middle p {
+  font-size: calc(var(--u) * 4);
+}
+
+/* Справа: что сейчас на кону и из чего оно сложилось. */
+.stake {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: calc(var(--u) * 3) 0 calc(var(--u) * 6) calc(var(--u) * 2);
+  text-align: center;
+  font-weight: 500;
+}
+
+.stake .goal {
+  min-height: calc(var(--u) * 9);
+  margin-bottom: calc(var(--u) * 1.6);
+  font-size: calc(var(--u) * 3.4);
+  line-height: 1.3;
+}
+
+.stake .goal.hot {
+  color: var(--flash);
+}
+
+.stake .pot {
+  margin-top: calc(var(--u) * 3.4);
+}
+
+.stake .pot span,
+.stake .pot b {
+  display: block;
+}
+
+.stake .pot span {
+  font-size: calc(var(--u) * 3.4);
+}
+
+.stake .pot b {
+  color: var(--flash);
+  font-size: calc(var(--u) * 13);
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.stake .kept,
+.stake .kept:empty {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: center;
+  width: calc(var(--die-width) * 2.7);
+  height: calc(var(--die-width) * 1.8);
+  margin: calc(var(--u) * 1.5) 0 calc(var(--u) * 2);
+}
+
+.stake .kept i {
+  width: calc(var(--die-width) * 0.68 * 1.13);
+  height: calc(var(--die-width) * 0.88);
+  margin: 0 calc(var(--die-width) * 0.05);
+}
+
+/* Пока на кону ничего нет — шпаргалка, потом число и отложенные кубики. */
+.stake.empty .pot,
+.stake.empty .kept,
+.stake:not(.empty) .cheat,
+.stake.over .cheat,
+.stake:not(.over) .places {
+  display: none;
+}
+
+.places {
+  width: 100%;
+  margin-top: calc(var(--u) * 4);
+  border-collapse: collapse;
+  font-size: calc(var(--u) * 4.3);
+}
+
+.places td {
+  padding: calc(var(--u) * 1.5) 0;
+  border-top: calc(var(--u) * 0.2) solid rgba(176, 160, 194, 0.2);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.places td:first-child {
+  width: calc(var(--u) * 6);
+  opacity: 0.7;
+}
+
+.places td:last-child {
+  color: var(--flash);
+  font-weight: 700;
+  text-align: right;
+}
+
+.places .first {
+  color: var(--flash);
+}
+
+.stake.empty .tally {
+  order: 1;
+  margin-top: auto;
+}
+
+.stake.over .tally {
+  margin: calc(var(--u) * 5) 0 0;
+}
+
+.stake .cheat table {
+  border-collapse: collapse;
+  font-size: calc(var(--u) * 3.3);
+}
+
+.stake .cheat td {
+  padding: calc(var(--u) * 0.65) 0;
+}
+
+.stake .cheat td:last-child {
+  padding-left: calc(var(--u) * 3);
+  color: var(--flash);
+  font-weight: 600;
+  text-align: right;
+}
+
+.stake .cheat .faces {
+  display: flex;
+}
+
+.stake .cheat svg {
+  width: calc(var(--u) * 4);
+  height: calc(var(--u) * 4);
+  margin-right: calc(var(--u) * 0.6);
+}
+
+.stake .kept b {
+  display: none;
+}
+
+.stake .tally {
+  font-size: calc(var(--u) * 3.7);
+  line-height: 1.36;
+}
+
+.on-tv .stamp b {
+  font-size: calc(var(--u) * 19);
+}
+
+.on-tv .stamp span {
+  font-size: calc(var(--u) * 5.4);
+}
+
+.on-tv .gain {
+  font-size: calc(var(--u) * 7.5);
+}
+
+/* ---------- Телефон-джойстик: вход и ожидание ---------- */
+
+.pad {
+  display: flex;
+  flex-direction: column;
+  max-width: 560px;
+  margin: 0 auto;
+  padding: env(safe-area-inset-top) 0 max(16px, calc(env(safe-area-inset-bottom) + 4px));
+}
+
+.pad .bar {
+  flex: none;
+  font-size: 17px;
+}
+
+.pad .bar p {
+  color: var(--flash);
+}
+
+.pad .bar .off {
+  visibility: hidden;
+}
+
+.pad .body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  padding: 0 20px;
+  text-align: center;
+}
+
+.pad h1 {
+  color: var(--flash);
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.pad .advice {
+  max-width: 330px;
+  margin-top: 14px;
+  font-size: 16px;
+  line-height: 1.45;
+}
+
+.pad .advice b {
+  color: var(--flash);
+  font-weight: 600;
+}
+
+.pad .advice a {
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+}
+
+.pad .body > .key {
+  margin-top: 26px;
+  padding: 0 28px;
+}
+
+.pad .digits {
+  position: relative;
+  display: flex;
+  margin: 28px 0 0;
+}
+
+.pad .digits b {
+  width: 46px;
+  height: 58px;
+  margin: 0 3px;
+  font-size: 32px;
+  font-weight: 700;
+  line-height: 58px;
+}
+
+.pad .digits b:nth-of-type(4) {
+  margin-left: 15px;
+}
+
+.pad .digits b:not(.full) {
+  background: rgba(23, 15, 48, 0.12);
+  box-shadow: inset 0 0 0 2px rgba(150, 132, 168, 0.4);
+}
+
+/* Настоящее поле ввода лежит невидимым поверх плиток. */
+.pad .digits input {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  font-size: 32px;
+}
+
+.pad .digits input:focus ~ b:not(.full) {
+  box-shadow: inset 0 0 0 2px var(--one);
+}
+
+.pad .message {
+  min-height: 22px;
+  margin-top: 14px;
+  color: var(--one);
+  font-size: 16px;
+  font-weight: 500;
+}
+
+.pad form {
+  width: 100%;
+  max-width: 330px;
+  margin-top: 26px;
+}
+
+.field-name {
+  width: 100%;
+  height: 60px;
+  border-radius: 13px;
+  background: rgba(23, 15, 48, 0.2);
+  color: var(--flash);
+  font-size: 24px;
+  font-weight: 600;
+  text-align: center;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.field-name:focus {
+  outline: 2px solid var(--one);
+}
+
+.pad form .key {
+  width: 100%;
+  margin-top: 16px;
+}
+
+.pad[data-page='lobby'] .body {
+  justify-content: flex-start;
+  padding-top: 8px;
+  overflow-y: auto;
+}
+
+.pad .body > * {
+  flex-shrink: 0;
+}
+
+.pad .seat.me {
+  flex: none;
+  width: 220px;
+  max-width: none;
+}
+
+.pad[data-page='lobby'] .seat.me {
+  display: grid;
+  align-content: center;
+  height: 62px;
+  transform: none;
+}
+
+.pad[data-page='lobby'] .seat.me .name {
+  height: 38px;
+  font-size: 22px;
+  font-weight: 600;
+  opacity: 1;
+  pointer-events: auto;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.pad[data-page='lobby'] .seat.me + .advice {
+  margin-top: 12px;
+  font-size: 14px;
+}
+
+.crew {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-content: flex-start;
+  flex: 1 0 auto;
+  width: 100%;
+  margin-top: 18px;
+  padding: 0;
+  list-style: none;
+}
+
+.crew .seat {
+  display: flex;
+  flex: 0 0 calc(50% - 12px);
+  align-items: center;
+  max-width: none;
+  height: 52px;
+  margin: 7px 6px;
+  padding: 0 4px 0 12px;
+}
+
+.crew .seat .name {
+  flex: 1;
+  height: auto;
+  overflow: hidden;
+  font-size: 18px;
+  white-space: nowrap;
+}
+
+.crew .seat button {
+  width: 38px;
+  height: 44px;
+}
+
+.crew .seat svg {
+  display: block;
+  width: 20px;
+  margin: 0 auto;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  opacity: 0.75;
+}
+
+.pad .settings p {
+  font-size: 16px;
+  font-weight: 500;
+}
+
+.pad .settings .choice {
+  margin: 10px 0 6px;
+}
+
+.pad .start {
+  align-self: stretch;
+}
+
+.pad .body > .start {
+  margin-top: 14px;
+}
+
+.alarm {
+  position: absolute;
+  top: calc(env(safe-area-inset-top) + 48px);
+  left: 14px;
+  right: 14px;
+  padding: 11px 14px;
+  border-radius: 13px;
+  background: #33254a;
+  color: var(--flash);
+  font-size: 16px;
+  font-weight: 500;
+  text-align: center;
+}
+
+/* ---------- Телефон-джойстик: Фаркл ---------- */
+
+.farkle-pad {
+  --die-width: 80px;
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-height: 0;
+  padding-top: 8px;
+}
+
+.farkle-pad .seat.me {
+  height: 60px;
+}
+
+.farkle-pad .seat.me .name {
+  height: 23px;
+  overflow: hidden;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 23px;
+  white-space: nowrap;
+}
+
+.farkle-pad .words {
+  order: 1;
+  flex: none;
+  width: 100%;
+  height: 76px;
+  margin-top: 16px;
+  padding: 0 16px;
+  text-align: center;
+}
+
+.farkle-pad .words h2 {
+  overflow: hidden;
+  color: var(--flash);
+  font-size: 32px;
+  font-weight: 700;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.farkle-pad .words p {
+  margin-top: 4px;
+  font-size: 17px;
+  font-weight: 500;
+}
+
+.farkle-pad .tray {
+  position: relative;
+  order: 2;
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  touch-action: none;
+}
+
+.farkle-pad .queue {
+  order: 3;
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  padding: 0 18px;
+  list-style: none;
+}
+
+.farkle-pad .panel {
+  order: 4;
+  width: 100%;
+}
+
+/* Свой ход — кубики; чужой — список, кто за кем. */
+[data-scene='wait'] .tray,
+[data-scene='over'] .tray,
+[data-scene='wait'] .info,
+.farkle-pad:not([data-scene='wait']):not([data-scene='over']) .queue {
+  display: none;
+}
+
+[data-scene='over'] .info {
+  grid-template-rows: 40px 0;
+}
+
+[data-scene='air'] .words,
+[data-scene='took'] .words {
+  position: relative;
+  top: 15vh;
+}
+
+[data-scene='took'] h2 {
+  color: var(--one) !important;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  height: 50px;
+  margin-bottom: 9px;
+  padding: 0 16px;
+  border-radius: 13px;
+  background: rgba(23, 15, 48, 0.13);
+  font-size: 19px;
+  font-weight: 500;
+}
+
+.row span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.row i {
+  flex: 1;
+  margin: 0 10px;
+  font-size: 16px;
+  font-style: normal;
+  font-weight: 600;
+  text-align: right;
+}
+
+.row b {
+  font-weight: 700;
+}
+
+.row.me {
+  color: var(--flash);
+  box-shadow: inset 0 0 0 2px rgba(176, 160, 194, 0.55);
+}
+
+.row.active {
+  background: var(--citron);
+  color: var(--on-citron);
+  box-shadow: 0 5px 0 var(--citron-side), 0 10px 12px rgba(23, 15, 48, 0.3);
+  margin-bottom: 15px;
+}
+
+.row.lost {
+  opacity: 0.6;
+}
+
+@media (max-height: 660px) {
+  .farkle-pad {
+    padding-top: 2px;
+  }
+
+  .farkle-pad .kept i {
+    width: 37px;
+  }
+
+  .farkle-pad .seat.me {
+    height: 48px;
+  }
+
+  .farkle-pad .words {
+    height: 60px;
+    margin-top: 10px;
+  }
+
+  .farkle-pad .words h2 {
+    font-size: 26px;
+  }
+
+  .farkle-pad .words p {
+    margin-top: 0;
+    font-size: 15px;
+  }
+
+  .row {
+    height: 40px;
+    margin-bottom: 7px;
+    font-size: 17px;
+  }
+
+  .pad .advice {
+    margin-top: 10px;
+    font-size: 15px;
+  }
+}
+
+/* Телефон на боку, как настоящий джойстик: кубики слева, кнопки справа. */
+@media (max-height: 540px) and (min-aspect-ratio: 1/1) {
+  .pad {
+    max-width: 920px;
+    padding: 0 env(safe-area-inset-right) 10px env(safe-area-inset-left);
+  }
+
+  .farkle-pad {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 306px;
+    grid-template-rows: auto auto minmax(0, 1fr);
+    justify-items: center;
+  }
+
+  .farkle-pad .tray,
+  .farkle-pad .queue {
+    grid-column: 1;
+    grid-row: 1 / 4;
+    height: 100%;
+  }
+
+  .farkle-pad .queue {
+    padding: 0 20px;
+    overflow-y: auto;
+  }
+
+  .farkle-pad .seat.me,
+  .farkle-pad .words {
+    grid-column: 2;
+  }
+
+  .farkle-pad .panel {
+    grid-column: 2;
+    grid-row: 3;
+    align-self: end;
+    padding-bottom: 4px;
+  }
+
+  .farkle-pad .info {
+    grid-template-rows: 42px 42px;
+  }
+
+  .farkle-pad .key b {
+    font-size: 17px;
+  }
+
+  .farkle-pad .actions {
+    gap: 10px;
+  }
+
+  .pad[data-page='lobby'] .seat.me {
+    height: 48px;
+  }
+
+  .pad[data-page='lobby'] .seat.me + .advice {
+    display: none;
+  }
+
+  .crew {
+    margin-top: 10px;
+  }
+
+  .crew .seat {
+    flex-basis: calc(25% - 12px);
+    height: 42px;
+  }
+
+  .pad .settings p {
+    display: none;
+  }
+
+  .pad .body > .start {
+    margin-top: 6px;
+  }
+
+  .pad .message {
+    margin-top: 4px;
+  }
+
+  [data-scene='air'] .words,
+  [data-scene='took'] .words {
+    top: 0;
+  }
+
+  .row {
+    margin-bottom: 6px;
+  }
+}
+
+@media (max-width: 370px) {
+  .pad .digits b {
+    width: 40px;
+    height: 52px;
+    font-size: 28px;
+    line-height: 52px;
+  }
+}

@@ -25,7 +25,7 @@ async function answer(request) {
   if (!saved) return fresh;
   const late = new Promise((done) => setTimeout(done, PATIENCE));
   return Promise.race([fresh, late]).then(
-    (response) => response ?? unstored(saved),
+    (response) => response || unstored(saved),
     () => unstored(saved),
   );
 }

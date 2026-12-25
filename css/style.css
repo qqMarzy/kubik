@@ -87,7 +87,10 @@ a {
 
 .screen {
   position: fixed;
-  inset: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
   touch-action: manipulation;
   transition: opacity 0.25s ease-out;
 }
@@ -119,9 +122,9 @@ a {
   color: var(--on-olive);
   border-radius: 13px;
   box-shadow:
-    inset 0 0 9px rgb(23 15 48 / 0.16),
+    inset 0 0 9px rgba(23, 15, 48, 0.16),
     0 var(--deep) 0 var(--side),
-    0 calc(var(--deep) + 5px) 12px rgb(23 15 48 / 0.32);
+    0 calc(var(--deep) + 5px) 12px rgba(23, 15, 48, 0.32);
 }
 
 .key {
@@ -179,8 +182,10 @@ a {
 
 .field {
   position: absolute;
-  inset: 0;
+  top: 0;
+  left: 0;
   width: 100%;
+  height: 100%;
   touch-action: none;
 }
 
@@ -221,6 +226,7 @@ a {
 }
 
 .note {
+  font-size: calc(var(--unit) * 0.125);
   font-size: max(15px, calc(var(--unit) * 0.125));
   font-weight: 500;
   line-height: 1.3;
@@ -237,9 +243,11 @@ a {
   position: absolute;
   left: 0;
   right: 0;
+  bottom: 5.5%;
   bottom: max(5.5%, calc(env(safe-area-inset-bottom) + 20px));
   display: flex;
   justify-content: center;
+  padding: 0 10px;
   transition: opacity 0.4s ease-out;
   pointer-events: none;
 }
@@ -248,8 +256,11 @@ a {
   display: flex;
   flex-direction: column;
   align-items: center;
-  min-width: 190px;
-  padding: 11px 26px 12px;
+  flex: 0 1 190px;
+  margin: 0 6px;
+  padding: 11px 6px 12px;
+  text-align: center;
+  white-space: nowrap;
   pointer-events: auto;
   transition: transform 0.08s ease-out, box-shadow 0.08s ease-out;
 }
@@ -267,12 +278,32 @@ a {
   opacity: 0.85;
 }
 
-/* На низком экране плитка уходит вбок от кубика. */
+@media (max-width: 370px) {
+  .tile.game b {
+    font-size: 20px;
+  }
+
+  .tile.game span {
+    font-size: 13px;
+  }
+}
+
+/* На низком экране плитки уходят по бокам от кубика. */
 @media (max-height: 480px) {
   .games {
-    justify-content: flex-end;
-    right: max(24px, env(safe-area-inset-right));
+    justify-content: space-between;
+    padding: 0 max(24px, env(safe-area-inset-right));
   }
+}
+
+.trouble {
+  position: fixed;
+  left: 5%;
+  right: 5%;
+  bottom: 4%;
+  z-index: 1;
+  text-align: center;
+  font-size: 15px;
 }
 
 .spoken {

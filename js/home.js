@@ -1,6 +1,7 @@
 // Главный экран: один большой кубик, число и вход в мини-игры.
 
 import { createDice } from './dice/dice.js';
+import { memory } from './memory.js';
 
 const FAR = 9; // расстояние до камеры в ширинах кубика: близко, поэтому кубик объёмный
 
@@ -40,7 +41,7 @@ export function createHome({ view, calm }) {
       throws++;
       note.textContent = `Бросок ${throws}`;
     }
-    pop?.cancel();
+    if (pop) pop.cancel();
     root.classList.add('rolling');
 
     show(await roll);
@@ -55,7 +56,7 @@ export function createHome({ view, calm }) {
         { transform: 'scale(0.5)', opacity: 0, color: color('flash') },
         { transform: 'scale(1.18)', opacity: 1, color: color('flash'), offset: 0.35 },
         { transform: 'scale(0.97)', color: color('flash'), offset: 0.6 },
-        { transform: 'scale(1)', color: color('ink') },
+        { transform: 'scale(1)', opacity: 1, color: color('ink') },
       ],
       { duration: calm ? 1 : 620, easing: 'ease-out' },
     );
@@ -74,13 +75,19 @@ export function createHome({ view, calm }) {
     aim,
     layout,
 
-    /** Показать экран. q — как лежит кубик, если он вернулся из мини-игры. */
-    enter(q) {
+    /** Показать экран. from.q — как лежит кубик, если он вернулся с другого экрана. */
+    enter(from) {
       root.hidden = false;
       requestAnimationFrame(() => root.classList.remove('away'));
-      $('farkle-note').textContent = localStorage.getItem('farkle') ? 'Продолжить партию' : '2–6 игроков';
-      if (q) {
-        dice.lay(q);
+      $('farkle-note').textContent = memory.read('farkle') ? 'Продолжить партию' : '2–6 игроков';
+      // Большой экран — это телевизор, маленький — джойстик к нему.
+      const big = matchMedia('(min-width: 900px) and (min-height: 440px)').matches;
+      const party = $('party');
+      party.href = big ? '#tv' : '#pad';
+      party.children[0].textContent = big ? 'Приставка' : 'Телевизор';
+      party.children[1].textContent = big ? 'телефоны — джойстики' : 'телефон — джойстик';
+      if (from && from.q) {
+        dice.lay(from.q);
         value.textContent = dice.value;
         root.classList.remove('first');
       }

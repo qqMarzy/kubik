@@ -26,7 +26,7 @@ const fresh = () => ({ phase: 'ready', roll: [], picked: [], kept: [], bank: 0 }
 const chosen = (game) => game.roll.filter((_, i) => game.picked[i]);
 
 /** Очки за отмеченные кубики и из чего они сложились. */
-export const pickScore = (game) => score(chosen(game)) ?? { points: 0, parts: [] };
+export const pickScore = (game) => score(chosen(game)) || { points: 0, parts: [] };
 
 /** Сколько очков на кону: отложенное за ход плюс отмеченное сейчас. */
 export const pot = (game) => game.bank + pickScore(game).points;

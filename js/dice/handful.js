@@ -16,6 +16,8 @@ import { DEG, around, between, blend, matrix, mul, smooth, turnBetween, yaw } fr
 
 const SPEED = 1.45; // маленькие кубики и двигаются быстрее большого
 const PRESS = 0.05; // касание сначала прижимает кубики к столу, секунд
+const POP = 0.26; // за столько кубик вылетает из плитки игрока и вырастает
+const SPECK = 0.06; // мельче этого кубик уже не рисуем: он ушёл игроку в телефон
 
 /** Поворот лежащего кубика: какое число сверху и на сколько градусов он развёрнут. */
 const lying = (value, angle = 0) => mul(yaw(angle * DEG), between(AXES[FACES.indexOf(value)], [0, 1, 0]));
@@ -37,7 +39,18 @@ export function createHandful(view, total, { calm = false } = {}) {
   function at(die, time) {
     const m = die.motion;
     if (!m) return die.rest;
-    if (m.path) return { ...poseAt(m.path, Math.max(0, time - PRESS) * SPEED), size: die.rest.size };
+    if (m.path) {
+      const pose = poseAt(m.path, Math.max(0, time - PRESS) * SPEED);
+      if (!m.out) return Object.assign({ size: die.rest.size }, pose);
+      const late = 1 - smooth(time / POP), start = m.path[0];
+      return {
+        x: pose.x + (m.out.x - start.x) * late,
+        y: pose.y,
+        z: pose.z + (m.out.z - start.z) * late,
+        q: pose.q,
+        size: 1 + (m.out.size - 1) * late,
+      };
+    }
     const k = Math.min(1, Math.max(0, time / m.time));
     const e = smooth(k);
     const lift = m.height * 4 * k * (1 - k);
@@ -70,7 +83,7 @@ export function createHandful(view, total, { calm = false } = {}) {
     const done = [];
 
     if (zoom) {
-      zoom.start ??= now;
+      if (zoom.start === null) zoom.start = now;
       const k = Math.min(1, (now - zoom.start) / 1000 / zoom.time);
       const e = smooth(k);
       const mix = (a, b) => a + (b - a) * e;
@@ -93,9 +106,9 @@ export function createHandful(view, total, { calm = false } = {}) {
       const m = die.motion;
       let time = 0;
       if (m) {
-        m.start ??= now + m.delay * 1000;
+        if (m.start === null) m.start = now + m.delay * 1000;
         time = (now - m.start) / 1000;
-        while (m.hits?.length && m.hits[0].t / SPEED + PRESS <= time) {
+        while (m.hits && m.hits.length && m.hits[0].t / SPEED + PRESS <= time) {
           const hit = m.hits.shift();
           if (!calm) waves.push({ x: hit.x, z: hit.z, from: 0.35, to: 1.15, power: 0.3, life: 0.4, start: now });
         }
@@ -108,7 +121,7 @@ export function createHandful(view, total, { calm = false } = {}) {
       const here = at(die, time);
       const was = at(die, time - step * 0.5);
       const p = die.pose;
-      const squash = m?.path && !calm ? squashAt(time) : 1;
+      const squash = m && m.path && !m.out && !calm ? squashAt(time) : 1;
       Object.assign(p, { x: here.x, y: here.y - HALF * here.size * (1 - squash), z: here.z, size: here.size, squash, dim: die.dim });
       matrix(here.q, p.rot);
       p.blur = { x: here.x - was.x, y: here.y - was.y, z: here.z - was.z, ...turnBetween(was.q, here.q) };
@@ -128,7 +141,7 @@ export function createHandful(view, total, { calm = false } = {}) {
 
   function paint(now) {
     view.draw({
-      dice: dice.map((die) => die.pose),
+      dice: dice.map((die) => die.pose).filter((pose) => pose.size > SPECK),
       waves: waves.map((wave) => ripple(wave, now)),
       marks: dice.filter((die) => die.mark > 0).map((die) => ({
         x: die.pose.x,
@@ -154,6 +167,9 @@ export function createHandful(view, total, { calm = false } = {}) {
     tick();
   }
 
+  /** Кубик перехватили в полёте: тот, кто ждал конца, дальше не ждёт. */
+  const stop = (die) => die.motion && die.motion.done();
+
   return {
     total,
 
@@ -166,7 +182,7 @@ export function createHandful(view, total, { calm = false } = {}) {
     /** Положить кубик на стол сразу, без движения: числом value вверх или с поворотом q. */
     put(i, { x, z, value = topValue(dice[i].rest.q), angle = 0, size = 1, q = lying(value, angle) }) {
       const die = dice[i];
-      die.motion?.done();
+      stop(die);
       die.motion = null;
       die.rest = { x, y: HALF * size, z, q, size };
       wake();
@@ -178,8 +194,9 @@ export function createHandful(view, total, { calm = false } = {}) {
      */
     fly(i, { x, z, angle = 0, size = 1 }, { delay = 0, time = 0.45, height = 1.1, twirl = 0 } = {}) {
       const die = dice[i];
-      const from = die.motion ? at(die, (performance.now() - (die.motion.start ?? performance.now())) / 1000) : die.rest;
-      die.motion?.done();
+      const now = performance.now();
+      const from = die.motion ? at(die, die.motion.start === null ? 0 : (now - die.motion.start) / 1000) : die.rest;
+      stop(die);
       const q = mul(yaw((angle - heading(die.rest.q)) * DEG), die.rest.q);
       const to = { x, y: HALF * size, z, q, size };
       return new Promise((done) => {
@@ -190,14 +207,15 @@ export function createHandful(view, total, { calm = false } = {}) {
 
     /**
      * Бросить кубики which так, чтобы выпали числа values. Остальные лежат, где
-     * лежали: место для броска (room) должно их не задевать.
+     * лежали: место для броска (room) должно их не задевать. out — откуда вылетает
+     * каждый кубик { x, z, size }, если до броска его на столе не было.
      */
-    toss(which, values, room) {
+    toss(which, values, room, out = null) {
       const run = toss(which.map((i) => dice[i].rest), values, room);
       return Promise.all(which.map((i, k) => new Promise((done) => {
         const { path, rest, length } = run.paths[k];
         const hits = run.hits.filter((hit) => hit.i === k).slice(0, 1);
-        dice[i].motion = { path, to: { ...rest, size: 1 }, hits, delay: 0, time: PRESS + length / SPEED, start: null, done };
+        dice[i].motion = { path, out: out && out[k], to: Object.assign({ size: 1 }, rest), hits, delay: 0, time: PRESS + length / SPEED, start: null, done };
         wake();
       })));
     },
@@ -229,7 +247,7 @@ export function createHandful(view, total, { calm = false } = {}) {
 
     /** Где кубик лежит (или куда летит) и что на нём выпало. */
     look(i) {
-      const { x, z, size, q } = dice[i].motion?.to ?? dice[i].rest;
+      const { x, z, size, q } = dice[i].motion ? dice[i].motion.to : dice[i].rest;
       return { x, z, size, value: topValue(q) };
     },
 
