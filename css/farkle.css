@@ -349,9 +349,24 @@
   text-wrap: balance;
 }
 
-.tally b {
+.tally b,
+.words b {
   color: var(--flash);
   font-weight: 600;
+}
+
+/* Маленькие кубики посреди строки: что именно принесло очки. */
+.tally .faces,
+.words .faces {
+  display: inline-flex;
+  vertical-align: -0.24em;
+}
+
+.tally .faces svg,
+.words .faces svg {
+  width: 1.24em;
+  height: 1.24em;
+  margin: 0 0.08em;
 }
 
 .tally em {
@@ -516,6 +531,43 @@
 
 .sheet .choice {
   margin-bottom: 18px;
+}
+
+/* Язык: подпись слева, список справа. Стрелку рисуем сами, чтобы список был плиткой. */
+.voice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 14px;
+  color: var(--flash);
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.voice select {
+  flex: none;
+  width: 184px;
+  height: 48px;
+  padding: 0 38px 0 16px;
+  border: 0;
+  border-radius: 13px;
+  background-color: var(--olive);
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--on-olive) 50%),
+    linear-gradient(-45deg, transparent 50%, var(--on-olive) 50%);
+  background-position: right 22px center, right 16px center;
+  background-repeat: no-repeat;
+  background-size: 6px 6px;
+  box-shadow: 0 5px 0 var(--olive-side);
+  color: var(--on-olive);
+  font: inherit;
+  font-size: 17px;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.voice option {
+  background: #483a57;
 }
 
 .sheet .choice.wide .key {

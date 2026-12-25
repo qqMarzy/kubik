@@ -2,6 +2,7 @@
 
 import { createDice } from './dice/dice.js';
 import { memory } from './memory.js';
+import { lang, t } from './lang.js';
 import { sound } from './sound/sound.js';
 
 const FAR = 9; // расстояние до камеры в ширинах кубика: близко, поэтому кубик объёмный
@@ -40,7 +41,7 @@ export function createHome({ view, calm }) {
 
     if (point) {
       throws++;
-      note.textContent = `Бросок ${throws}`;
+      label();
     }
     if (pop) pop.cancel();
     root.classList.add('rolling');
@@ -50,7 +51,7 @@ export function createHome({ view, calm }) {
 
   function show(number) {
     value.textContent = number;
-    spoken.textContent = `Выпало ${number}`;
+    spoken.textContent = t('Выпало {n}', { n: number });
     root.classList.remove('rolling', 'first');
     pop = value.animate(
       [
@@ -62,6 +63,19 @@ export function createHome({ view, calm }) {
       { duration: calm ? 1 : 620, easing: 'ease-out' },
     );
   }
+
+  /** Надписи, которые зависят от того, что происходит. */
+  function label() {
+    note.textContent = throws ? t('Бросок {n}', { n: throws }) : t('Нажми, чтобы бросить');
+    $('farkle-note').textContent = memory.read('farkle') ? t('Продолжить партию') : t('2–6 игроков');
+    // Большой экран — это телевизор, маленький — джойстик к нему.
+    const big = matchMedia('(min-width: 900px) and (min-height: 440px)').matches;
+    const party = $('party');
+    party.href = big ? '#tv' : '#pad';
+    party.children[0].textContent = big ? t('Приставка') : t('Телевизор');
+    party.children[1].textContent = big ? t('телефоны — джойстики') : t('телефон — джойстик');
+  }
+  lang.watch(label);
 
   // pointerdown срабатывает сразу, как палец коснулся экрана.
   field.addEventListener('pointerdown', (event) => {
@@ -81,13 +95,7 @@ export function createHome({ view, calm }) {
       root.hidden = false;
       requestAnimationFrame(() => root.classList.remove('away'));
       sound.music(true);
-      $('farkle-note').textContent = memory.read('farkle') ? 'Продолжить партию' : '2–6 игроков';
-      // Большой экран — это телевизор, маленький — джойстик к нему.
-      const big = matchMedia('(min-width: 900px) and (min-height: 440px)').matches;
-      const party = $('party');
-      party.href = big ? '#tv' : '#pad';
-      party.children[0].textContent = big ? 'Приставка' : 'Телевизор';
-      party.children[1].textContent = big ? 'телефоны — джойстики' : 'телефон — джойстик';
+      label();
       if (from && from.q) {
         dice.lay(from.q);
         value.textContent = dice.value;

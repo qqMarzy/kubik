@@ -4,7 +4,8 @@
 import { DICE, diceLeft, leaders, pot } from './game.js';
 import { createTable } from './table.js';
 import { rulebook } from './rulebook.js';
-import { dicePhrase, fillKey, fillNote, format, goalPhrase, sumUp, winPhrase } from './words.js';
+import { dicePhrase, eventPhrase, fillKey, fillNote, goalPhrase, sumUp, winPhrase } from './words.js';
+import { format, lang, t } from '../lang.js';
 import { memory } from '../memory.js';
 import { sound } from '../sound/sound.js';
 
@@ -32,11 +33,13 @@ export function createFarkle({ view, calm }) {
 
   const note = (...parts) => fillNote(tally, parts);
 
+  const playerName = (i) => t('Игрок {n}', { n: i + 1 });
+
   function makeSeat(i) {
     const seat = document.createElement('li');
     seat.className = 'seat tile';
     seat.innerHTML = `<input class="name" maxlength="10" autocomplete="off" autocorrect="off" spellcheck="false"
-      enterkeyhint="done" aria-label="Имя игрока ${i + 1}" placeholder="Игрок ${i + 1}">
+      enterkeyhint="done" aria-label="${t('Имя игрока {n}', { n: i + 1 })}" placeholder="${playerName(i)}">
       <span class="points"><b>0</b><i></i></span>`;
     const input = seat.firstElementChild;
     input.value = setup.names[i] || '';
@@ -54,8 +57,8 @@ export function createFarkle({ view, calm }) {
   // ---------- Надписи и кнопки ----------
 
   function render() {
-    const { game, news, locked } = table;
-    memory.write('farkle', game && game.phase !== 'over' ? { game, news } : null);
+    const { game, event, locked } = table;
+    memory.write('farkle', game && game.phase !== 'over' ? { game, event } : null);
     root.classList.toggle('setup', !game);
     if (!game) {
       renderSetup();
@@ -73,18 +76,18 @@ export function createFarkle({ view, calm }) {
 
     if (over) {
       const best = leaders(game);
-      table.title(best.length > 1 ? 'Ничья!' : 'Победа!', winPhrase(game, best), best[0]);
+      table.title(best.length > 1 ? t('Ничья!') : t('Победа!'), winPhrase(game, best), best[0]);
       note('');
-      fillKey(rollKey, 'Ещё раз', '', !locked);
-      fillKey(takeKey, 'Новый состав', '', !locked);
+      fillKey(rollKey, t('Ещё раз'), '', !locked);
+      fillKey(takeKey, t('Сменить игроков'), '', !locked);
       return;
     }
 
     if (phase === 'ready') {
-      table.title(game.players[turn].name, 'Нажми, чтобы бросить', turn);
+      table.title(game.players[turn].name, t('Нажми, чтобы бросить'), turn);
       middle.append(callToRoll());
-      note(...news);
-      fillKey(rollKey, 'Бросить', '', !locked);
+      note(...eventPhrase(event, game.players));
+      fillKey(rollKey, t('Бросить'), '', !locked);
       fillKey(takeKey, '');
       return;
     }
@@ -92,25 +95,25 @@ export function createFarkle({ view, calm }) {
     // Пока кубики летят, результат уже посчитан, но подсказывать его рано.
     if (locked) {
       note('');
-      fillKey(rollKey, 'Бросить ещё', '', false);
-      fillKey(takeKey, 'Забрать', '', false);
+      fillKey(rollKey, t('Бросить ещё'), '', false);
+      fillKey(takeKey, t('Забрать'), '', false);
       return;
     }
     const left = diceLeft(game);
     const hot = left === DICE;
     const parts = sumUp(game);
-    if (hot) parts.push({ line: 'Сыграли все шесть: можно снова' });
-    else if (hints > 0) parts.push({ line: 'Коснись кубиков, чтобы бросить ещё' });
+    if (hot) parts.push({ line: t('Сыграли все шесть: можно снова') });
+    else if (hints > 0) parts.push({ line: t('Коснись кубиков, чтобы бросить ещё') });
     note(...parts);
-    fillKey(rollKey, hot ? 'Бросить снова' : 'Бросить ещё', dicePhrase(left));
-    fillKey(takeKey, 'Забрать', format(pot(game)));
+    fillKey(rollKey, hot ? t('Бросить снова') : t('Бросить ещё'), dicePhrase(left));
+    fillKey(takeKey, t('Забрать'), format(pot(game)));
   }
 
   /** Невидимая кнопка на весь стол: бросить можно касанием где угодно. */
   function callToRoll() {
     const call = document.createElement('button');
     call.className = 'call';
-    call.setAttribute('aria-label', 'Бросить кубики');
+    call.setAttribute('aria-label', t('Бросить кубики'));
     call.addEventListener('pointerdown', (event) => event.isPrimary && event.button === 0 && rollDice({ x: event.clientX, y: event.clientY }));
     call.addEventListener('click', (event) => event.detail === 0 && rollDice());
     return call;
@@ -126,21 +129,21 @@ export function createFarkle({ view, calm }) {
   });
 
   function renderSetup() {
-    goalLine.textContent = 'Фаркл';
+    goalLine.textContent = t('Фаркл');
     goalLine.parentElement.classList.remove('hot');
     middle.classList.remove('off');
     middle.innerHTML = `
-      <p id="ask-count">Сколько вас?</p>
+      <p id="ask-count">${t('Сколько вас?')}</p>
       <div class="choice" role="group" aria-labelledby="ask-count">
         ${[2, 3, 4, 5, 6].map((n) => `<button class="key" data-count="${n}" aria-pressed="${n === setup.count}"><b>${n}</b></button>`).join('')}
       </div>
-      <p id="ask-goal">Играем до</p>
+      <p id="ask-goal">${t('Играем до')}</p>
       <div class="choice" role="group" aria-labelledby="ask-goal">
         ${GOALS.map((n) => `<button class="key" data-goal="${n}" aria-pressed="${n === setup.goal}"><b>${format(n)}</b></button>`).join('')}
       </div>
-      <p>Имена на плитках можно поменять</p>`;
+      <p>${t('Имена на плитках можно поменять')}</p>`;
     note('');
-    fillKey(rollKey, 'Начать', '', !table.locked);
+    fillKey(rollKey, t('Начать'), '', !table.locked);
     fillKey(takeKey, '');
   }
 
@@ -171,7 +174,7 @@ export function createFarkle({ view, calm }) {
   rollKey.addEventListener('click', () => {
     const { game, locked } = table;
     if (locked) return;
-    if (!game) begin(Array.from({ length: setup.count }, (_, i) => setup.names[i] || `Игрок ${i + 1}`), setup.goal, 0);
+    if (!game) begin(Array.from({ length: setup.count }, (_, i) => setup.names[i] || playerName(i)), setup.goal, 0);
     else if (game.phase === 'over') begin(game.players.map((p) => p.name), game.goal, (game.first + 1) % game.players.length);
     else rollDice();
   });
@@ -191,8 +194,8 @@ export function createFarkle({ view, calm }) {
     const running = game && game.phase !== 'over' && !locked;
     sheet.innerHTML = `${rulebook(game ? game.goal : setup.goal)}
       <div class="actions">
-        ${running ? '<button class="key" data-act="ask"><b>Новая партия</b></button>' : ''}
-        <button class="key white" data-act="close" autofocus><b>Понятно</b></button>
+        ${running ? `<button class="key" data-act="ask"><b>${t('Новая партия')}</b></button>` : ''}
+        <button class="key white" data-act="close" autofocus><b>${t('Понятно')}</b></button>
       </div>`;
     sheet.onclick = (event) => {
       const button = event.target.closest('[data-act]');
@@ -200,7 +203,7 @@ export function createFarkle({ view, calm }) {
       if (act === 'ask') {
         // Счёт пропадёт насовсем, поэтому переспрашиваем.
         button.dataset.act = 'quit';
-        button.children[0].textContent = 'Точно закончить?';
+        button.children[0].textContent = t('Точно закончить?');
         return;
       }
       if (event.target === sheet || act) sheet.close();
@@ -211,6 +214,12 @@ export function createFarkle({ view, calm }) {
   });
 
   // ---------- Вход и выход ----------
+
+  lang.watch(() => {
+    if (root.hidden) return;
+    if (!table.game && !table.locked) table.seatPlayers(setup.count);
+    render();
+  });
 
   return {
     layout: table.relayout,

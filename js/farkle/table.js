@@ -8,7 +8,8 @@ import { createHandful } from '../dice/handful.js';
 import { fairValue } from '../dice/throw.js';
 import { match } from '../dice/toss.js';
 import { DICE, canRoll, canTake, diceLeft, endTurn, leaders, newGame, pickScore, pot, roll } from './game.js';
-import { bustPhrase, format } from './words.js';
+import { bustPhrase } from './words.js';
+import { format, t } from '../lang.js';
 import { CROWN } from '../art.js';
 import { fx } from '../fx.js';
 import { center, count, soar } from '../motion.js';
@@ -47,7 +48,7 @@ export function createTable({ view, calm, root, ring, kept, purse, makeSeat, big
   const hand = createHandful(view, DICE, { calm });
 
   let game = null; // null — партии ещё нет
-  let news = []; // чем закончился прошлый ход
+  let event = null; // чем закончился прошлый ход: { who, what: 'take', 'bust' или 'skip', points }
   let held = []; // какие кубики отложены
   let thrown = []; // какие кубики лежат после броска, в том же порядке, что game.roll
   let locked = true; // кубики летят, нажимать нельзя
@@ -317,7 +318,7 @@ export function createTable({ view, calm, root, ring, kept, purse, makeSeat, big
   async function begin(names, goal, first) {
     const me = life;
     game = newGame(names, goal, first);
-    news = [];
+    event = null;
     finale = false;
     locked = true;
     clear();
@@ -330,7 +331,7 @@ export function createTable({ view, calm, root, ring, kept, purse, makeSeat, big
     if (pads) gulp(game.turn);
     sound.next();
     unlock();
-    say(`Ходит ${nameOf(game.turn)}`);
+    say(t('Ходит {name}', { name: nameOf(game.turn) }));
   }
 
   /** point — где коснулись экрана: оттуда по столу разойдётся волна. */
@@ -347,7 +348,7 @@ export function createTable({ view, calm, root, ring, kept, purse, makeSeat, big
 
     locked = true;
     secret = true;
-    news = [];
+    event = null;
     if (point) {
       const spot = view.spotAt(point.x, point.y);
       hand.ripple(spot.x, spot.z);
@@ -376,7 +377,7 @@ export function createTable({ view, calm, root, ring, kept, purse, makeSeat, big
     }
     unlock();
     if (cleared()) sound.hot();
-    say(`Выпало ${values.join(', ')}. ${pickScore(game).parts.map((p) => `${p.name} ${p.points}`).join(', ')}`);
+    say(`${t('Выпало {n}', { n: values.join(', ') })}. +${format(pickScore(game).points)}`);
   }
 
   async function takePoints() {
@@ -386,7 +387,7 @@ export function createTable({ view, calm, root, ring, kept, purse, makeSeat, big
     sound.gain(points);
     flyPoints(points, who, before);
     endTurn(game);
-    news = [`${nameOf(who)}: `, [`+${format(points)}`]];
+    event = { who, what: 'take', points };
     await passTurn(who);
   }
 
@@ -394,10 +395,10 @@ export function createTable({ view, calm, root, ring, kept, purse, makeSeat, big
     const me = life, who = game.turn, lost = game.bank;
     secret = false;
     thrown.forEach((die) => hand.dim(die, true));
-    say(`Фаркл. ${bustPhrase(game)}`);
+    say(`${t('Фаркл!')} ${bustPhrase(game)}`);
     sound.bust();
     if (lost) fx.ash(purse.getBoundingClientRect());
-    showStamp('Фаркл!', bustPhrase(game));
+    showStamp(t('Фаркл!'), bustPhrase(game));
     onChange();
     await new Promise((done) => {
       skip = done;
@@ -407,7 +408,7 @@ export function createTable({ view, calm, root, ring, kept, purse, makeSeat, big
     if (me !== life) return;
     stamp.hidden = true;
     endTurn(game);
-    news = [`${nameOf(who)}: `, ['фаркл']];
+    event = { who, what: 'bust' };
     await passTurn(who);
   }
 
@@ -421,7 +422,7 @@ export function createTable({ view, calm, root, ring, kept, purse, makeSeat, big
     const who = game.turn;
     locked = true;
     endTurn(game);
-    news = [`${nameOf(who)}: `, ['пропуск хода']];
+    event = { who, what: 'skip' };
     await passTurn(who);
   }
 
@@ -445,7 +446,7 @@ export function createTable({ view, calm, root, ring, kept, purse, makeSeat, big
     else if (opening) sound.last();
     else sound.next();
     unlock();
-    say(over ? middle.textContent : `Ходит ${nameOf(game.turn)}`);
+    say(over ? middle.textContent : t('Ходит {name}', { name: nameOf(game.turn) }));
     if (over && !calm) {
       fx.rain(pads ? 5 : 3.5);
       cheer(spotsAt(next));
@@ -549,8 +550,8 @@ export function createTable({ view, calm, root, ring, kept, purse, makeSeat, big
     get game() {
       return game;
     },
-    get news() {
-      return news;
+    get event() {
+      return event;
     },
     get locked() {
       return locked;
@@ -589,7 +590,7 @@ export function createTable({ view, calm, root, ring, kept, purse, makeSeat, big
     /** Партия закончилась или её бросили: на столе снова только места игроков. */
     reset(count) {
       game = null;
-      news = [];
+      event = null;
       clear();
       unmark();
       seatPlayers(count);
@@ -600,13 +601,13 @@ export function createTable({ view, calm, root, ring, kept, purse, makeSeat, big
     },
 
     /**
-     * Показать стол. saved — { game, news } или null, если партии ещё нет, тогда
+     * Показать стол. saved — { game, event } или null, если партии ещё нет, тогда
      * count — сколько мест; from — большой кубик с другого экрана и его камера.
      */
     async open(saved, count, from) {
       const me = ++life;
       game = saved ? saved.game : null;
-      news = saved ? saved.news : [];
+      event = (saved && saved.event) || null;
       finale = Boolean(game) && game.last !== null;
       locked = true;
       clear();

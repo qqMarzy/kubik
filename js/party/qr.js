@@ -157,5 +157,5 @@ function roughness(cells) {
 export function qrPicture(text) {
   const cells = qrCells(text);
   const path = cells.map((row, r) => row.map((on, c) => (on ? `M${c} ${r}h1v1h-1z` : '')).join('')).join('');
-  return `<svg viewBox="0 0 ${cells.length} ${cells.length}" shape-rendering="crispEdges" role="img" aria-label="QR-код для входа"><path d="${path}"/></svg>`;
+  return `<svg viewBox="0 0 ${cells.length} ${cells.length}" shape-rendering="crispEdges" role="img" data-t-label aria-label="QR-код для входа"><path d="${path}"/></svg>`;
 }

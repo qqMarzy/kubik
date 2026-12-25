@@ -9,6 +9,7 @@ import { memory } from '../memory.js';
 import { stayAwake } from '../awake.js';
 import { sound } from '../sound/sound.js';
 import { settings } from '../settings.js';
+import { format, lang, t, translate } from '../lang.js';
 
 const KEEP = 3 * 60 * 60 * 1000; // столько помним, в какой комнате были
 const NAME = 12;
@@ -18,28 +19,29 @@ const KEY = `pad${new URLSearchParams(location.search).get('as') || ''}`;
 
 const spaced = (code) => `${code.slice(0, 3)} ${code.slice(3)}`;
 const REFUSED = {
-  busy: ['Партия уже идёт', 'Как только она закончится, ты войдёшь сам собой. Не закрывай страницу'],
-  full: ['Все места заняты', 'Если кто-то выйдет, ты войдёшь сам собой'],
-  removed: ['Тебя убрали из игры', 'Войти снова можно с новым кодом'],
+  busy: () => [t('Партия уже идёт'), t('Как только она закончится, ты войдёшь автоматически. Не закрывай страницу')],
+  full: () => [t('Все места заняты'), t('Если кто-то выйдет, ты войдёшь автоматически')],
+  removed: () => [t('Тебя убрали из игры'), t('Войти снова можно с новым кодом')],
 };
 
 export function createPad({ view, calm }) {
   const root = document.getElementById('pad');
   root.innerHTML = `
     <header class="bar">
-      <button class="icon" data-act="back" aria-label="Выйти">
+      <button class="icon" data-act="back" data-t-label aria-label="Выйти">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5 7.5 12l7 7"/></svg>
       </button>
       <p></p>
-      <button class="icon" data-act="settings" aria-label="Настройки">
+      <button class="icon" data-act="settings" data-t-label aria-label="Настройки">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.2h7.6M16.8 8.2H20M4 15.8h3.2M12.4 15.8H20"/><circle cx="14.2" cy="8.2" r="2.6"/><circle cx="9.8" cy="15.8" r="2.6"/></svg>
       </button>
-      <button class="icon" data-act="help" aria-label="Правила">
+      <button class="icon" data-act="help" data-t-label aria-label="Правила">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.8 9.2a3.3 3.3 0 1 1 4.9 2.9c-1.1.6-1.7 1.3-1.7 2.4M12 18.2v.1"/></svg>
       </button>
     </header>
     <div class="body"></div>
     <p class="alarm" role="status" hidden></p>`;
+  translate(root);
   const [bar, body, alarm] = root.children;
   const headline = bar.children[1], help = bar.children[3];
   const sheet = document.getElementById('rules');
@@ -80,18 +82,18 @@ export function createPad({ view, calm }) {
 
   function showCode(message = '') {
     turn('');
-    title('Телевизор');
+    title(t('Телевизор'));
     const recent = remembered.code && Date.now() - remembered.time < KEEP ? remembered.code : '';
     turn('code', `
-      <h1>Введи код с&nbsp;телевизора</h1>
+      <h1>${t('Введи код с телевизора')}</h1>
       <label class="digits">
-        <input inputmode="numeric" autocomplete="off" maxlength="9" aria-label="Код из шести цифр">
+        <input inputmode="numeric" autocomplete="off" maxlength="9" aria-label="${t('Код из шести цифр')}">
         ${'<b class="tile"></b>'.repeat(6)}
       </label>
       <p class="message"></p>
-      <button class="key back-in"${recent ? '' : ' hidden'}><b>Вернуться в ${spaced(recent || '000000')}</b></button>
-      <p class="advice">Открой на телевизоре <b>${location.host + location.pathname.replace(/\/$/, '')}</b>&nbsp;— там появятся код и&nbsp;картинка для камеры</p>
-      <p class="advice"><a href="#tv">Этот экран и есть большой</a></p>`);
+      <button class="key back-in"${recent ? '' : ' hidden'}><b>${t('Вернуться в {code}', { code: spaced(recent || '000000') })}</b></button>
+      <p class="advice">${t('Открой на телевизоре {address} — там появятся код и картинка для камеры', { address: `<b>${location.host + location.pathname.replace(/\/$/, '')}</b>` })}</p>
+      <p class="advice"><a href="#tv">${t('Этот экран и есть большой')}</a></p>`);
     body.querySelector('.message').textContent = message;
     const input = body.querySelector('input');
     const cells = body.querySelectorAll('.digits b');
@@ -112,10 +114,10 @@ export function createPad({ view, calm }) {
   function showName(code) {
     title(spaced(code));
     turn('name', `
-      <h1>Как тебя зовут?</h1>
+      <h1>${t('Как тебя зовут?')}</h1>
       <form>
-        <input class="field-name" maxlength="${NAME}" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="go" aria-label="Имя">
-        <button class="key white"><b>Войти</b></button>
+        <input class="field-name" maxlength="${NAME}" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="go" aria-label="${t('Имя')}">
+        <button class="key white"><b>${t('Войти')}</b></button>
       </form>`);
     const input = body.querySelector('input');
     const button = body.querySelector('button');
@@ -177,7 +179,7 @@ export function createPad({ view, calm }) {
   function render() {
     if (!guest) return;
     alarm.hidden = !quiet || !state;
-    alarm.textContent = linked ? 'Телевизор не отвечает. Жду…' : 'Нет интернета. Жду…';
+    alarm.textContent = linked ? t('Телевизор не отвечает. Жду…') : t('Нет интернета. Жду…');
     if (!state) {
       showSearch();
       return;
@@ -185,7 +187,7 @@ export function createPad({ view, calm }) {
     if (state.closed) {
       drop();
       history.replaceState(null, '', '#pad');
-      showCode('На телевизоре теперь другой код');
+      showCode(t('На телевизоре теперь другой код'));
       return;
     }
     const mine = state.people.find((person) => person.id === me.id);
@@ -204,12 +206,12 @@ export function createPad({ view, calm }) {
     turn('search', `
       <h1></h1>
       <p class="advice"></p>
-      <button class="key"><b>Ввести другой код</b></button>`);
+      <button class="key"><b>${t('Ввести другой код')}</b></button>`);
     const [h1, p, button] = body.children;
-    h1.textContent = quiet ? 'Телевизор не отвечает' : 'Ищу телевизор…';
+    h1.textContent = quiet ? t('Телевизор не отвечает') : t('Ищу телевизор…');
     p.textContent = !quiet ? '' : linked
-      ? 'Проверь цифры и открыта ли там страница с кодом'
-      : 'Похоже, у телефона нет интернета';
+      ? t('Проверь цифры и открыта ли там страница с кодом')
+      : t('Похоже, у телефона нет интернета');
     button.hidden = !quiet;
     button.onclick = again;
   }
@@ -221,11 +223,12 @@ export function createPad({ view, calm }) {
   }
 
   function showRefused(why) {
+    const [what, later] = REFUSED[why]();
     title(spaced(guest.code));
     turn(`refused-${why}`, `
-      <h1>${REFUSED[why][0]}</h1>
-      <p class="advice">${REFUSED[why][1]}</p>
-      <button class="key"><b>Ввести другой код</b></button>`);
+      <h1>${what}</h1>
+      <p class="advice">${later}</p>
+      <button class="key"><b>${t('Ввести другой код')}</b></button>`);
     body.querySelector('button').onclick = again;
   }
 
@@ -235,12 +238,13 @@ export function createPad({ view, calm }) {
     const host = state.host === me.id;
     title(spaced(guest.code));
     if (turn('lobby', `
-      <div class="seat tile turn me"><input class="name" maxlength="${NAME}" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done" aria-label="Твоё имя"></div>
-      <p class="advice">Имя можно поменять</p>
+      <div class="seat tile turn me"><input class="name" maxlength="${NAME}" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done" aria-label="${t('Имя')}"></div>
+      <p class="advice">${t('Имя можно поменять')}</p>
       <ul class="crew"></ul>
+      <div class="paused" hidden><p><b></b><span></span></p><button class="key citron"><b>${t('Продолжить')}</b></button></div>
       <div class="settings"></div>
       <p class="message" role="status"></p>
-      <button class="key white start"><b>Начать</b></button>`)) {
+      <button class="key white start"><b>${t('Начать')}</b></button>`)) {
       body.insertBefore(cheers, body.lastElementChild);
       cheers.hidden = false;
       const input = body.querySelector('.name');
@@ -253,6 +257,7 @@ export function createPad({ view, calm }) {
       input.addEventListener('keydown', (event) => event.key === 'Enter' && input.blur());
       input.addEventListener('blur', () => scrollTo(0, 0));
       body.querySelector('.start').addEventListener('click', () => guest.act({ do: 'start' }));
+      body.querySelector('.paused .key').addEventListener('click', () => guest.act({ do: 'resume' }));
       body.querySelector('.settings').addEventListener('click', (event) => {
         const button = event.target.closest('[data-key]');
         if (button) guest.act({ do: 'set', key: button.dataset.key, value: Number(button.dataset.value) });
@@ -273,22 +278,29 @@ export function createPad({ view, calm }) {
       li.className = `seat tile${person.on ? '' : ' lost'}`;
       li.innerHTML = `<b class="name"></b>${host ? `<button data-kick="${person.id}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg></button>` : ''}`;
       li.children[0].textContent = person.name;
-      if (host) li.children[1].setAttribute('aria-label', `Убрать: ${person.name}`);
+      if (host) li.children[1].setAttribute('aria-label', t('Убрать: {name}', { name: person.name }));
       crew.append(li);
     });
 
+    // Прошлую партию не доиграли: ведущий, который в ней был, может её вернуть.
+    const board = (state.paused && state.paused.board) || [];
+    const paused = body.querySelector('.paused'), [about, scores] = paused.children[0].children;
+    paused.hidden = !host || !board.some(({ id }) => id === me.id);
+    about.textContent = t('Незаконченная партия');
+    scores.textContent = board.map(({ name, score }) => `${name} ${format(score)}`.replace(/ /g, '\u00a0')).join(' · ');
+
     const settings = body.querySelector('.settings');
     settings.innerHTML = !host ? '' : game.options.map(({ key, title: ask, values }) => `
-      <p>${ask}</p>
-      <div class="choice" role="group" aria-label="${ask}">
-        ${values.map((value) => `<button class="key" data-key="${key}" data-value="${value}" aria-pressed="${state.options[key] === value}"><b>${value.toLocaleString('ru-RU')}</b></button>`).join('')}
+      <p>${ask()}</p>
+      <div class="choice" role="group" aria-label="${ask()}">
+        ${values.map((value) => `<button class="key" data-key="${key}" data-value="${value}" aria-pressed="${state.options[key] === value}"><b>${format(value)}</b></button>`).join('')}
       </div>`).join('');
 
     const enough = state.people.length >= game.min;
     const leader = state.people.find((person) => person.id === state.host);
     body.querySelector('.message').textContent = !enough
-      ? 'Ждём ещё хотя бы один телефон'
-      : host ? '' : `Начинает ${leader ? leader.name : 'ведущий'}. Смотри на телевизор`;
+      ? t('Ждём ещё хотя бы один телефон')
+      : host || !leader ? '' : t('Начинает {name}. Смотри на телевизор', { name: leader.name });
     const start = body.querySelector('.start');
     start.hidden = !host;
     start.disabled = !enough;
@@ -310,6 +322,7 @@ export function createPad({ view, calm }) {
       }
       pad = pads[game.id];
       pad.place.hidden = false;
+      if (pad.start) pad.start();
       pad.layout();
     }
     pad.render({ play: state.play, me: mine, host: state.host, people: state.people, waiting: guest.waiting });
@@ -342,16 +355,19 @@ export function createPad({ view, calm }) {
     sheet.scrollTop = 0;
   }
 
-  /** Ведущий отсюда же включает и выключает звук телевизора. */
+  /** Ведущий отсюда же настраивает звук и язык телевизора. */
   function openSettings() {
     const leads = guest && state && state.sound && state.host === me.id;
-    settings.open({
-      pad: true,
-      tv: leads ? () => Object.assign({ turn: (key, value) => {
-        state.sound.on[key] = value; // не ждём ответа, чтобы кнопка переключилась сразу
-        guest.act({ do: 'sound', key, value });
-      } }, state.sound) : null,
-    });
+    // Не ждём ответа телевизора, чтобы кнопка переключилась сразу.
+    const turnSound = (key, value) => {
+      state.sound.on[key] = value;
+      guest.act({ do: 'sound', key, value });
+    };
+    const speak = (id) => {
+      state.lang = id;
+      guest.act({ do: 'lang', id });
+    };
+    settings.open({ pad: true, tv: leads ? () => Object.assign({ turn: turnSound, speak, lang: state.lang }, state.sound) : null });
   }
 
   function goHome() {
@@ -373,12 +389,15 @@ export function createPad({ view, calm }) {
         }
         // Счёт пропадёт насовсем, поэтому переспрашиваем.
         key.dataset.sure = 1;
-        key.children[0].textContent = 'Точно закончить?';
+        key.children[0].textContent = t('Точно закончить?');
         return false;
       };
-      ask(game.rules(state.options), (running ? [['Закончить', quit]] : []).concat([['Понятно', null, true]]));
+      ask(game.rules(state.options), (running ? [[t('Закончить'), quit]] : []).concat([[t('Понятно'), null, true]]));
     } else if (page === 'game') {
-      ask('<h2>Выйти из игры?</h2><p>Остальные доиграют без тебя. Вернуться можно по тому же коду</p>', [['Выйти', () => goHome()], ['Остаться', null, true]]);
+      ask(
+        `<h2>${t('Выйти из игры?')}</h2><p>${t('Остальные доиграют без тебя. Вернуться можно по тому же коду')}</p>`,
+        [[t('Выйти'), () => goHome()], [t('Остаться'), null, true]]
+      );
     } else goHome();
   });
 
@@ -395,6 +414,19 @@ export function createPad({ view, calm }) {
     if (me.name) join(found[1]);
     else showName(found[1]);
   }
+
+  // Сменился язык: всё, что на экране, пишем заново.
+  lang.watch(() => {
+    if (root.hidden) return;
+    if (page !== 'game') page = '';
+    if (!guest) {
+      follow();
+      return;
+    }
+    guest.hello();
+    render();
+    if (pad) pad.relabel();
+  });
 
   return {
     follow,

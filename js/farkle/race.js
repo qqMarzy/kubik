@@ -2,7 +2,7 @@
 // Светлый кусочек впереди — то, что сейчас на кону.
 
 import { count } from '../motion.js';
-import { format } from './words.js';
+import { format } from '../lang.js';
 
 export function createRace(box, { calm }) {
   let rows = []; // строки по номеру игрока: они не исчезают, а меняются местами

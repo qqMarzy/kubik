@@ -4,7 +4,8 @@
 import { DICE, canTake, diceLeft, leaders, newGame, pot } from './game.js';
 import { createTable } from './table.js';
 import { cheatSheet } from './rulebook.js';
-import { fillNote, format, goalPhrase, sumUp, winPhrase } from './words.js';
+import { eventPhrase, fillNote, goalPhrase, sumUp, winPhrase } from './words.js';
+import { format, t, translate } from '../lang.js';
 import { fx } from '../fx.js';
 import { center } from '../motion.js';
 import { panAt, sound } from '../sound/sound.js';
@@ -15,14 +16,14 @@ export function createFarkleTv({ view, calm, root, changed }) {
     <div class="ring"></div>
     <aside class="stake">
       <p class="goal"></p>
-      <p class="pot"><span>на кону</span><b></b></p>
+      <p class="pot"><span data-t>на кону</span><b></b></p>
       <div class="kept"></div>
       <p class="tally"></p>
-      <div class="cheat">${cheatSheet()}</div>
+      <div class="cheat"></div>
       <table class="places"></table>
     </aside>`;
   const [ring, stake] = root.children;
-  const [goalLine, pile, kept, tally, , places] = stake.children;
+  const [goalLine, pile, kept, tally, cheat, places] = stake.children;
 
   const table = createTable({ view, calm, root, ring, kept, purse: pile, makeSeat, biggest: 190, pads: true, onChange: render });
 
@@ -44,7 +45,7 @@ export function createFarkleTv({ view, calm, root, changed }) {
   const online = (id) => Boolean((find(id) || {}).on);
 
   function render() {
-    const { game, news, locked, secret } = table;
+    const { game, event, locked, secret } = table;
     if (!game) return;
     const { phase, turn, last } = game;
     const over = phase === 'over';
@@ -62,18 +63,18 @@ export function createFarkleTv({ view, calm, root, changed }) {
     stake.classList.toggle('empty', !sum);
     if (phase === 'choose' && !secret) {
       const parts = sumUp(game);
-      if (canTake(game) && diceLeft(game) === DICE) parts.push({ line: 'Сыграли все шесть!' });
+      if (canTake(game) && diceLeft(game) === DICE) parts.push({ line: t('Сыграли все шесть!') });
       fillNote(tally, parts);
-    } else if (over) fillNote(tally, [find(host) ? `Дальше решает ${find(host).name}` : '']);
-    else fillNote(tally, news);
+    } else if (over) fillNote(tally, [find(host) ? t('Дальше решает {name}', { name: find(host).name }) : '']);
+    else fillNote(tally, eventPhrase(event, game.players));
 
     stake.classList.toggle('over', over);
     if (over) {
       const best = leaders(game);
       showPlaces(game.players);
-      table.title(best.length > 1 ? 'Ничья!' : 'Победа!', winPhrase(game, best), best[0]);
+      table.title(best.length > 1 ? t('Ничья!') : t('Победа!'), winPhrase(game, best), best[0]);
     } else if (phase === 'ready') {
-      const what = !online(ids[turn]) ? 'не в сети, ждём' : table.shaking ? 'Трясёт кубики…' : 'Кубики в телефоне — бросай!';
+      const what = !online(ids[turn]) ? t('Не в сети, ждём') : table.shaking ? t('Трясёт кубики…') : t('Кубики в телефоне — бросай!');
       table.title(game.players[turn].name, what, turn);
     }
     ring.querySelectorAll('.seat').forEach((seat, i) => seat.classList.toggle('lost', !online(ids[i])));
@@ -104,12 +105,19 @@ export function createFarkleTv({ view, calm, root, changed }) {
     fx.rocket(center(table.seat(i).getBoundingClientRect()), to, (at) => sound.firework(panAt(at)));
   }
 
+  /** Надписи, которые сами не меняются. */
+  function relabel() {
+    translate(root);
+    cheat.innerHTML = cheatSheet();
+  }
+  relabel();
+
   return {
     /** Новая партия или, если есть saved, продолжение; from — большой кубик и его камера. */
     start({ players, options, saved, from }) {
       ids = saved ? saved.ids : players.map((one) => one.id);
       const game = saved ? saved.game : newGame(players.map((one) => one.name), options.goal);
-      table.open({ game, news: saved ? saved.news : [] }, 0, from);
+      table.open({ game, event: saved ? saved.event : null }, 0, from);
     },
 
     /** Кто в комнате: пропавших видно на плитках. */
@@ -148,13 +156,19 @@ export function createFarkleTv({ view, calm, root, changed }) {
 
     /** Что знают телефоны. Пока кубики в воздухе, результат не выдаём. */
     state() {
-      const { game, news, locked, secret } = table;
+      const { game, event, locked, secret } = table;
       if (!game) return null;
-      return Object.assign({}, game, secret ? { phase: 'fly', roll: [], picked: [] } : null, { ids, news, step, busy: locked, hold: table.shaking });
+      return Object.assign({}, game, secret ? { phase: 'fly', roll: [], picked: [] } : null, { ids, event, step, busy: locked, hold: table.shaking, news: [] }); // news ждут страницы, открытые до обновления
     },
 
-    save: () => table.game && { game: table.game, news: table.news, ids },
+    save: () => table.game && { game: table.game, event: table.event, ids },
     layout: table.relayout,
+
+    /** Телевизор заговорил на другом языке. */
+    relabel() {
+      relabel();
+      if (table.game) render();
+    },
 
     /** Убрать стол; возвращает кубик для следующего экрана, home — его камера. */
     async stop(home) {

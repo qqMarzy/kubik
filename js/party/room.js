@@ -6,6 +6,7 @@
 // порядок не страшны.
 
 import { createLink } from './link.js';
+import { t } from '../lang.js';
 
 const BEAT = 4000; // как часто напоминаем телефонам, что мы здесь
 const GONE = 11000; // столько телефон молчит — он не на связи…
@@ -26,8 +27,9 @@ export function createRoom({ saved, compose, onPeople, onAct, onLink }) {
   const code = saved ? saved.code : newCode();
   const me = Math.random().toString(36).slice(2, 10); // чтобы телефон заметил перезагрузку
   const removed = saved ? saved.removed : []; // кого убрали: с этим кодом они не вернутся
-  // После перезагрузки считаем, что все на месте: кто ушёл, сам скоро обнаружится.
-  let people = saved ? saved.people.map(({ id, name }) => ({ id, name, on: true, seen: Date.now(), done: 0 })) : [];
+  // После перезагрузки все заходят заново, это секунда, но порядок остаётся прежним: кто вёл, тот и ведёт.
+  const order = saved ? saved.people.map(({ id }) => id) : [];
+  let people = [];
   let refused = {}; // кого не впустили и почему
   let open = true; // во время игры новых не сажаем…
   let crew = saved ? saved.crew : []; // …но кто её начинал, может вернуться
@@ -77,9 +79,12 @@ export function createRoom({ saved, compose, onPeople, onAct, onLink }) {
     return first ? first.id : null;
   }
 
+  /** stayed — страница у него так и была открыта: он не вошёл, а вернулся. */
+  const newcomer = (id, name = '') => ({ id, name, raw: null, lang: '', on: false, stayed: false, seen: Date.now(), done: 0 });
+
   /** Имя без лишних пробелов; двум Аням разные номера. */
   function naming(raw, id) {
-    const name = String(raw || '').replace(/\s+/g, ' ').trim().slice(0, NAME) || 'Игрок';
+    const name = String(raw || '').replace(/\s+/g, ' ').trim().slice(0, NAME) || t('Игрок');
     const taken = people.filter((one) => one.id !== id).map((one) => one.name.toLowerCase());
     for (let i = 1; ; i++) {
       const next = i === 1 ? name : `${name.slice(0, NAME - 2)} ${i}`;
@@ -107,8 +112,10 @@ export function createRoom({ saved, compose, onPeople, onAct, onLink }) {
         send();
         return;
       }
-      one = { id, name: '', raw: null, on: false, seen: now, done: 0 };
+      one = newcomer(id);
       people.push(one);
+      const place = ({ id: who }) => (order.includes(who) ? order.indexOf(who) : order.length);
+      people = people.map((who, i) => [who, i]).sort((a, b) => place(a[0]) - place(b[0]) || a[1] - b[1]).map(([who]) => who);
       changed = true;
     }
     delete refused[id];
@@ -124,6 +131,7 @@ export function createRoom({ saved, compose, onPeople, onAct, onLink }) {
     one.seen = now;
     if (!one.on) {
       one.on = true;
+      one.stayed = card.got > 0;
       changed = true;
     }
     if (one.raw !== card.name) {
@@ -132,6 +140,10 @@ export function createRoom({ saved, compose, onPeople, onAct, onLink }) {
       changed = changed || name !== one.name;
       // Посреди партии имя на плитке не меняем: по нему все помнят, кто где.
       if (open || !one.name) one.name = name;
+    }
+    if (card.lang !== one.lang) {
+      one.lang = card.lang;
+      changed = true;
     }
     if (changed) onPeople();
 
@@ -189,6 +201,12 @@ export function createRoom({ saved, compose, onPeople, onAct, onLink }) {
       crew = [];
       invite();
       people.forEach((one) => (one.name = naming(one.raw || one.name, one.id)));
+    },
+
+    /** За столом будут ровно эти люди { id, name }: кого сейчас нет, тех ждём, а остальным места нет. */
+    gather(list) {
+      people = list.map(({ id, name }) => people.find((one) => one.id === id) || newcomer(id, name));
+      crew = list.map(({ id }) => id);
     },
 
     /** Человек ушёл сам или его убрал ведущий: тогда обратно с этим кодом нельзя. */

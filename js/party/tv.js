@@ -9,9 +9,13 @@ import { GAMES, findGame } from '../games.js';
 import { memory } from '../memory.js';
 import { stayAwake } from '../awake.js';
 import { sound } from '../sound/sound.js';
+import { format, lang, t, translate } from '../lang.js';
 
-const KEEP = 3 * 60 * 60 * 1000; // столько помним комнату: страницу могли обновить, а телевизор — выключить
+const KEEP = 3 * 60 * 60 * 1000; // столько помним комнату и незаконченную партию: телевизор могли выключить
 const HOPE = 12000; // столько ждём связи, прежде чем жаловаться
+const AWAY = 20000; // столько за столом нет ни одного телефона на связи — возвращаемся к приглашению
+const WARM = 15 * 60 * 1000; // столько партия ждёт телефоны, на которых осталась открыта, и продолжается сама
+const DOZE = 10 * 60 * 1000; // столько на приглашение никто не отвечает — телевизору можно погаснуть
 
 const spaced = (code) => `${code.slice(0, 3)} ${code.slice(3)}`;
 const defaults = (game) => {
@@ -25,27 +29,31 @@ export function createTv({ view, calm }) {
   const address = (location.host + location.pathname).replace(/\/(index\.html)?$/, '');
   root.innerHTML = `
     <section class="lobby">
-      <a class="icon back" href="#" aria-label="На главный экран">
+      <a class="icon back" href="#" data-t-label aria-label="На главный экран">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5 7.5 12l7 7"/></svg>
       </a>
-      <button class="key full"><b>На весь экран</b></button>
+      <button class="key full"><b></b></button>
       <div class="qr tile"></div>
       <div class="how">
-        <h1>Подключай телефон</h1>
-        <p>Наведи камеру на код или открой</p>
+        <h1 data-t>Подключай телефон</h1>
+        <p data-t>Наведи камеру на код или открой</p>
         <p><b>${address}</b></p>
-        <p>нажми «Телевизор» и введи цифры:</p>
+        <p data-t>нажми «Телевизор» и введи цифры:</p>
         <div class="digits"></div>
-        <button class="other">Другой код</button>
+        <button class="other" data-t>Другой код</button>
       </div>
       <div class="spot"></div>
       <ol class="guests"></ol>
       <p class="hint" role="status"></p>
     </section>
-    <p class="reminder"><span>Код комнаты <b></b></span><span hidden>Нажми ОК, чтобы включить звук</span></p>`;
+    <button class="icon exit away" data-t-label aria-label="К QR-коду">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5 7.5 12l7 7"/></svg>
+    </button>
+    <p class="reminder"><span><span data-t>Код комнаты</span> <b></b></span><span data-t hidden>Звук включит кнопка ОК</span></p>`;
+  translate(root);
   const $ = (selector) => root.querySelector(selector);
   const lobby = $('.lobby'), guests = $('.guests'), hint = $('.hint'), digits = $('.digits'), spot = $('.spot');
-  const fullKey = $('.full'), reminder = $('.reminder');
+  const fullKey = $('.full'), reminder = $('.reminder'), exit = $('.exit');
 
   const dice = createDice(view, { calm });
   const tables = {}; // столы игр, которые уже открывали
@@ -53,6 +61,9 @@ export function createTv({ view, calm }) {
   let current = GAMES[0]; // во что играем
   let options = defaults(current);
   let stage = 'lobby'; // 'lobby' — ждём игроков, 'game' — идёт партия
+  let paused = null; // незаконченная партия, пока на экране приглашение, см. pause()
+  let alone = 0; // таймер: за столом никого нет
+  let dozing = 0; // и у приглашения тоже
   let linked = 0; // сколько серверов на связи
   let opened = 0; // когда открыли комнату
   let nagging = 0;
@@ -65,7 +76,10 @@ export function createTv({ view, calm }) {
   function open(saved) {
     current = findGame(saved ? saved.game : '');
     options = saved ? saved.options : defaults(current);
-    stage = saved ? saved.stage : 'lobby';
+    stage = 'lobby';
+    // Страницу открыли посреди партии. Она продолжится, как только отзовётся чей-нибудь
+    // телефон, а если никто не отзовётся, на экране приглашение.
+    paused = !saved ? null : saved.stage === 'game' ? hold(saved.play, saved.room.people, saved.time, true) : saved.paused || null;
     linked = 0;
     opened = Date.now();
     known = [];
@@ -83,11 +97,14 @@ export function createTv({ view, calm }) {
         options,
         play: stage === 'game' ? table().state() : null,
         sound: { on: sound.on, locked: sound.locked },
+        lang: lang.id,
+        paused: offer(),
         hit,
       }),
     });
-    room.seat(stage === 'lobby', current.max);
+    room.seat(true, current.max);
     $('.qr').innerHTML = qrPicture(`${location.origin}${location.pathname}#${room.code}`);
+    translate($('.qr'));
     digits.innerHTML = room.code.split('').map((d) => `<b class="tile">${d}</b>`).join('');
     reminder.querySelector('b').textContent = spaced(room.code);
     clearTimeout(nagging);
@@ -100,7 +117,7 @@ export function createTv({ view, calm }) {
     if (!tables[current.id]) {
       const place = document.createElement('section');
       place.className = `play ${current.id}-tv away`;
-      root.insertBefore(place, reminder);
+      root.insertBefore(place, exit); // стрелка остаётся поверх стола
       tables[current.id] = Object.assign(current.createTable({ view, calm, root: place, changed }), { place });
     }
     return tables[current.id];
@@ -114,14 +131,23 @@ export function createTv({ view, calm }) {
       stage,
       game: current.id,
       options,
+      lang: lang.id,
       play: stage === 'game' ? table().save() : null,
+      paused,
     });
     room.send();
   }
 
   function onPeople() {
+    if (stage === 'lobby' && isBack()) resume();
+    lookAround();
     if (stage === 'game') table().people(room.people, room.host);
-    else showLobby();
+    else {
+      showLobby();
+      // Пока язык телевизора не выбрали нарочно, он говорит на языке ведущего.
+      const leader = room.people.find((one) => one.id === room.host);
+      if (leader && leader.lang && !lang.chosen) lang.use(leader.lang);
+    }
     changed();
   }
 
@@ -137,7 +163,11 @@ export function createTv({ view, calm }) {
       changed();
     } else if (what.do === 'cheer' && isCheer(what.id)) cheer(person, what.id);
     else if (what.do === 'sound' && host && ['effects', 'music'].includes(what.key)) sound.turn(what.key, Boolean(what.value));
-    else if (what.do === 'start' && host && waiting && room.people.length >= current.min) start();
+    else if (what.do === 'lang' && host) lang.choose(what.id);
+    else if (what.do === 'start' && host && waiting && room.people.length >= current.min) {
+      paused = null;
+      start();
+    } else if (what.do === 'resume' && host && waiting && played(person)) resume();
     else if (what.do === 'lobby' && host && !waiting) finish();
     else if (!waiting) table().act(person, what, host);
   }
@@ -192,12 +222,14 @@ export function createTv({ view, calm }) {
   }
 
   function advice() {
-    if (!linked) return Date.now() - opened < HOPE ? 'Подключаюсь…' : 'Нет связи. Проверь интернет на телевизоре';
+    if (!linked) return Date.now() - opened < HOPE ? t('Подключаюсь…') : t('Нет связи. Проверь интернет на телевизоре');
     const { people, host } = room;
-    const goal = Object.keys(options).map((key) => options[key].toLocaleString('ru-RU')).join(', ');
-    if (!people.length) return `${current.title}, ${current.min}–${current.max} игроков. Кто войдёт раньше всех, тот и ведёт`;
-    if (people.length < current.min) return `${current.title} до ${goal}. Нужен ещё хотя бы один телефон`;
-    return `${current.title} до ${goal}. Начинает ${people.find((one) => one.id === host).name} — кнопкой на телефоне`;
+    const { min, max } = current, game = current.title();
+    const goal = Object.keys(options).map((key) => format(options[key])).join(', ');
+    if (!people.length && offer()) return t('Прошлая партия не закончена. Её можно продолжить с телефона');
+    if (!people.length) return t('{game}, {min}–{max} игроков. Кто войдёт раньше всех, тот и ведёт', { game, min, max });
+    if (people.length < min) return t('{game} до {goal}. Нужен ещё хотя бы один телефон', { game, goal });
+    return t('{game} до {goal}. Начинает {name} — кнопкой на телефоне', { game, goal, name: people.find((one) => one.id === host).name });
   }
 
   /** Кубик показывает, сколько вас: на каждого нового подпрыгивает. */
@@ -219,7 +251,7 @@ export function createTv({ view, calm }) {
   function reveal() {
     const playing = stage === 'game';
     lobby.classList.toggle('away', playing);
-    reminder.classList.toggle('away', !playing);
+    [reminder, exit].forEach((el) => el.classList.toggle('away', !playing));
     Object.keys(tables).forEach((id) => tables[id].place.classList.toggle('away', !playing || id !== current.id));
   }
 
@@ -234,10 +266,17 @@ export function createTv({ view, calm }) {
     table().people(room.people, room.host);
     table().start({ players: room.people, options, saved, from: guest });
     changed();
+    lookAround();
   }
 
-  /** Партия закончена: снова ждём игроков, можно войти и новым. */
-  async function finish() {
+  /** Партия закончена. */
+  function finish() {
+    paused = null;
+    invite();
+  }
+
+  /** Снова приглашение: можно войти и новым. */
+  async function invite() {
     const back = table().stop(aim());
     stage = 'lobby';
     sound.mood = 0;
@@ -248,6 +287,56 @@ export function createTv({ view, calm }) {
     if (stage !== 'lobby' || root.hidden) return;
     rest(q);
     showLobby();
+  }
+
+  // ---------- Незаконченная партия ----------
+  //
+  // Все телефоны отключились или на телевизоре нажали стрелку — на экране снова
+  // приглашение, а партия ждёт. Вернётся телефон, на котором она так и осталась открыта, —
+  // продолжится сама; потом её может продолжить ведущий, кнопкой у себя на телефоне.
+
+  /** Отложить партию play, в которой играли people. self — продолжить её саму, если кто-то вернётся. */
+  function hold(play, people, time, self) {
+    const board = current.board(play);
+    return board && JSON.parse(JSON.stringify({ time, self, game: current.id, options, play, board, people }));
+  }
+
+  function pause(self) {
+    if (stage !== 'game') return;
+    paused = hold(table().save(), room.people.map(({ id, name }) => ({ id, name })), Date.now(), self);
+    invite();
+  }
+
+  function resume() {
+    const { game, options: rules, play, people } = paused;
+    paused = null;
+    current = findGame(game);
+    options = rules;
+    room.gather(people);
+    start(play);
+  }
+
+  const played = ({ id }) => Boolean(paused) && paused.people.some((one) => one.id === id);
+
+  /** Вернулись те, у кого партия так и осталась открыта, и никого нового ещё нет. */
+  function isBack() {
+    const here = room.people.filter(({ on }) => on);
+    return Boolean(paused) && paused.self && Date.now() - paused.time < WARM && here.length > 0 && here.every((one) => one.stayed && played(one));
+  }
+
+  /** Счёт партии, которую ещё можно продолжить, — для ведущего. Если очков нет, то и жалеть не о чем. */
+  function offer() {
+    return paused && Date.now() - paused.time < KEEP && paused.board.some(({ score }) => score) ? { board: paused.board } : null;
+  }
+
+  /** Есть ли кто на связи: за пустым столом не сидим и пустым экраном не светим. */
+  function lookAround() {
+    clearTimeout(alone);
+    clearTimeout(dozing);
+    stayAwake(true, { tv: true });
+    if (room.people.some(({ on }) => on)) return;
+    if (stage === 'game') alone = setTimeout(() => pause(true), room.people.length ? AWAY : 1200);
+    dozing = setTimeout(() => stayAwake(false), DOZE);
   }
 
   /** Большой кубик снова лежит на своём месте. */
@@ -273,7 +362,7 @@ export function createTv({ view, calm }) {
   function showFull() {
     const small = Boolean(expand) && !isFull(), { locked } = sound;
     fullKey.hidden = !small && !locked;
-    fullKey.children[0].textContent = !locked ? 'На весь экран' : small ? 'Полный экран и звук' : 'Включить звук';
+    fullKey.children[0].textContent = !locked ? t('На весь экран') : small ? t('Полный экран и звук') : t('Включить звук');
     const [code, wait] = reminder.children;
     code.hidden = locked;
     wait.hidden = !locked;
@@ -282,6 +371,13 @@ export function createTv({ view, calm }) {
     if (root.hidden) return;
     showFull();
     if (room) room.send();
+  });
+  lang.watch(() => {
+    showFull();
+    Object.keys(tables).forEach((id) => tables[id].relabel());
+    if (root.hidden || !room) return;
+    showLobby();
+    changed();
   });
   document.addEventListener('fullscreenchange', showFull);
   document.addEventListener('webkitfullscreenchange', showFull);
@@ -299,6 +395,7 @@ export function createTv({ view, calm }) {
     memory.write('party', null);
     open(null);
   });
+  exit.addEventListener('click', () => pause(false));
 
   // Указатель мыши или пульта прячется, если им не двигать.
   let still = 0;
@@ -326,13 +423,10 @@ export function createTv({ view, calm }) {
       sound.music(true);
       showFull();
       const saved = memory.read('party');
+      if (saved && saved.lang && !lang.chosen) lang.use(saved.lang);
       open(saved && Date.now() - saved.time < KEEP ? saved : null);
-      stayAwake(true, { tv: true });
+      lookAround();
       wake();
-      if (stage === 'game') {
-        start(saved.play, from);
-        return;
-      }
       reveal();
       rest(from && from.q);
       if (dice.value) count();
@@ -343,7 +437,7 @@ export function createTv({ view, calm }) {
       root.classList.add('away');
       page.classList.remove('idle');
       stayAwake(false);
-      clearTimeout(nagging);
+      [nagging, alone, dozing].forEach(clearTimeout);
       stageFx.clear();
       room.close(false);
       dice.finish();

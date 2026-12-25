@@ -10,6 +10,7 @@ import { createFarkle } from './farkle/screen.js';
 import { createTv } from './party/tv.js';
 import { createPad } from './party/pad.js';
 import { settings } from './settings.js';
+import { lang, t } from './lang.js';
 
 const root = document.documentElement;
 const css = getComputedStyle(root);
@@ -89,17 +90,15 @@ function start() {
   document.getElementById('trouble').hidden = true;
 }
 
-try {
-  start();
-} catch (error) {
+lang.start().then(start).catch((error) => {
   console.error(error);
   const home = document.getElementById('home');
   home.hidden = false;
   home.classList.remove('first');
   home.querySelector('nav').hidden = true; // играть всё равно не получится
-  document.getElementById('note').textContent = 'Не получилось запустить игру в этом браузере';
+  document.getElementById('note').textContent = t('Не получилось запустить игру в этом браузере');
   window.onerror(error.message, 'main.js', 0);
-}
+});
 
 // Свежая версия при каждом открытии и игра без сети — см. sw.js.
 if (location.protocol === 'https:' && navigator.serviceWorker) {

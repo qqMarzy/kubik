@@ -13,18 +13,6 @@ export const BUSTS = [0, 4, 16, 60, 204, 600, 1080];
 /** Вероятность фаркла, если бросить n кубиков: от 0 до 1. */
 export const risk = (n) => BUSTS[n] / 6 ** n;
 
-const NAMES = {
-  1: ['единица', 'единицы', 'единиц'],
-  2: ['двойка', 'двойки', 'двоек'],
-  3: ['тройка', 'тройки', 'троек'],
-  4: ['четвёрка', 'четвёрки', 'четвёрок'],
-  5: ['пятёрка', 'пятёрки', 'пятёрок'],
-  6: ['шестёрка', 'шестёрки', 'шестёрок'],
-};
-const COUNT = { 2: 'две', 3: 'три', 4: 'четыре', 5: 'пять', 6: 'шесть' };
-
-const naming = (value, n) => (n === 1 ? NAMES[value][0] : `${COUNT[n]} ${NAMES[value][n < 5 ? 1 : 2]}`);
-
 const count = (values) => {
   const c = [0, 0, 0, 0, 0, 0, 0];
   for (const v of values) c[v]++;
@@ -33,23 +21,25 @@ const count = (values) => {
 
 /** Одинаковые кубики одного числа: лучший способ посчитать все n, или null. */
 function group(value, n) {
+  const same = (k) => new Array(k).fill(value);
   const loose = ONE[value] || 0;
-  let best = loose ? { points: loose * n, parts: [{ name: naming(value, n), points: loose * n }] } : null;
+  let best = loose ? { points: loose * n, parts: [{ dice: same(n), points: loose * n }] } : null;
   for (let k = 3; k <= n; k++) {
     const rest = n - k;
     if (rest && !loose) continue;
     const set = k === 3 ? THREE[value] : SAME[k];
     const points = set + loose * rest;
     if (best && points <= best.points) continue;
-    best = { points, parts: [{ name: naming(value, k), points: set }] };
-    if (rest) best.parts.push({ name: naming(value, rest), points: loose * rest });
+    best = { points, parts: [{ dice: same(k), points: set }] };
+    if (rest) best.parts.push({ dice: same(rest), points: loose * rest });
   }
   return best;
 }
 
 /**
  * Очки за кубики, если каждый из них входит в какую-нибудь комбинацию:
- * { points, parts: [{ name, points }] }. Если хоть один лишний — null.
+ * { points, parts: [{ dice, points }] }, а у комбинации из всех шести вместо кубиков её
+ * название: { combo, points }. Если хоть один кубик лишний — null.
  */
 export function score(values) {
   if (!values.length) return null;
@@ -61,13 +51,13 @@ export function score(values) {
     best = part && { points: best.points + part.points, parts: [...best.parts, ...part.parts] };
   }
   if (values.length === 6) {
-    const special = (points, name) => {
-      if (!best || points > best.points) best = { points, parts: [{ name, points }] };
+    const special = (points, combo) => {
+      if (!best || points > best.points) best = { points, parts: [{ combo, points }] };
     };
     const have = c.filter((n) => n > 0);
-    if (have.length === 6) special(STRAIGHT, 'стрит');
-    if (have.every((n) => n % 2 === 0)) special(PAIRS, 'три пары');
-    if (have.length === 2 && have.every((n) => n === 3)) special(TRIPLETS, 'три и три');
+    if (have.length === 6) special(STRAIGHT, 'straight');
+    if (have.every((n) => n % 2 === 0)) special(PAIRS, 'pairs');
+    if (have.length === 2 && have.every((n) => n === 3)) special(TRIPLETS, 'triplets');
   }
   return best;
 }

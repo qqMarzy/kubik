@@ -3,15 +3,16 @@
 // телевизоре, но и в его телефон.
 
 import { FACES, splat } from '../art.js';
+import { lang, t } from '../lang.js';
 import { panAt, sound } from '../sound/sound.js';
 
 export const CHEERS = [
-  { id: 'laugh', name: 'Смешно' },
-  { id: 'wow', name: 'Ого' },
-  { id: 'sad', name: 'Грустно' },
-  { id: 'cool', name: 'Круто' },
-  { id: 'luck', name: 'Удачи' },
-  { id: 'tomato', name: 'Помидор' },
+  { id: 'laugh', name: () => t('Смешно') },
+  { id: 'wow', name: () => t('Ого') },
+  { id: 'sad', name: () => t('Грустно') },
+  { id: 'cool', name: () => t('Круто') },
+  { id: 'luck', name: () => t('Удачи') },
+  { id: 'tomato', name: () => t('Помидор') },
 ];
 const OFTEN = 280; // мс между реакциями с одного телефона
 const CROWD = 14; // больше реакций на экране разом не держим
@@ -26,13 +27,11 @@ export function createCheerKeys(send) {
   const row = document.createElement('div');
   row.className = 'cheers';
   row.setAttribute('role', 'group');
-  row.setAttribute('aria-label', 'Реакции на телевизоре');
   let last = 0;
-  for (const { id, name } of CHEERS) {
+  for (const { id } of CHEERS) {
     const button = document.createElement('button');
     button.className = 'cheer';
     button.innerHTML = FACES[id];
-    button.setAttribute('aria-label', name);
     button.addEventListener('click', () => {
       const now = Date.now();
       if (now - last < OFTEN) return;
@@ -42,6 +41,12 @@ export function createCheerKeys(send) {
     });
     row.append(button);
   }
+  const label = () => {
+    row.setAttribute('aria-label', t('Реакции на телевизоре'));
+    CHEERS.forEach(({ name }, i) => row.children[i].setAttribute('aria-label', name()));
+  };
+  label();
+  lang.watch(label);
   return row;
 }
 

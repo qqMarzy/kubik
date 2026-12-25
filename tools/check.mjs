@@ -5,11 +5,14 @@
 // 3. Горсть: числа верные, кубики лежат ровно, не друг в друге и не за бортиком.
 // 4. Очки Фаркла и вероятность фаркла сходятся с известными.
 // 5. Партии на 2–6 игроков идут по кругу и честно заканчиваются.
-// 6. В коде нет слов, которых не знают браузеры телевизоров 2020 года.
+// 6. В коде нет опечаток, из-за которых страница не откроется, и слов, которых не знают
+//    браузеры телевизоров 2020 года.
 // 7. QR-код рисуется правильно, а телевизор и телефоны слышат друг друга.
 // 8. Звуки без перегруза и щелчков по краям, музыка играет без пропусков и не вылезает из нот.
+// 9. Все надписи переведены на все языки, а лишних переводов и непереводимых надписей нет.
 
 import { readFileSync, readdirSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 
 import { THROWS } from '../js/dice/throws.js';
 import { simulate, FRAME, HALF } from '../js/dice/physics.js';
@@ -184,8 +187,14 @@ console.log(`Таблица: ${THROWS.length} бросков, отпечаток
       if (found) fail(`${file}:${i + 1}: «${found[0]}» не поймут старые телевизоры`);
     });
   }
+  if (!process.versions.bun) {
+    for (const file of files) {
+      const { status, stderr } = spawnSync(process.execPath, ['--input-type=module', '--check'], { input: readFileSync(new URL(file, root)) });
+      if (status) fail(`${file}: ${String(stderr).split('\n').slice(1, 5).join('\n')}`);
+    }
+  }
   const page = readFileSync(new URL('index.html', root), 'utf8');
-  for (const file of files) if (!/main|sw/.test(file) && !page.includes(`"${file}"`)) fail(`${file} нет в modulepreload`);
+  for (const file of files) if (!/main|sw|lang\//.test(file) && !page.includes(`"${file}"`)) fail(`${file} нет в modulepreload`);
   console.log(`Старые телевизоры: ${files.length} файлов без новых слов`);
 }
 
@@ -333,6 +342,41 @@ console.log(`Таблица: ${THROWS.length} бросков, отпечаток
   }
   if (SCALE.some((note) => ![9, 0, 2, 4, 7].includes(note % 12))) fail('звоны событий не из ля-минорной пентатоники');
   console.log(`Звук: ${Object.keys(all).length} заготовок, 10 минут музыки — ${notes.length} нот, самая долгая пауза ${holes.toFixed(1)} с, разных тактов мелодии ${songs.size}`);
+}
+
+// ---------- 9 ----------
+{
+  const root = new URL('../', import.meta.url);
+  const read = (file) => readFileSync(new URL(file, root), 'utf8');
+  const files = readdirSync(new URL('js/', root), { recursive: true }).map((name) => `js/${name}`).filter((name) => name.endsWith('.js') && !name.startsWith('js/lang/'));
+  const { LANGS } = await import('../js/lang.js');
+
+  // Русские надписи в коде: t('…'), plural('…|…') и разметка с пометками data-t и data-t-label.
+  const keys = new Set();
+  const plain = (text) => text.replace(/\\'/g, "'");
+  for (const file of files.concat('index.html')) {
+    const text = read(file).replace(/^\s*(\/\/|\*|\/\*).*$/gm, '').replace(/<!--[^]*?-->/g, '');
+    for (const [, key] of text.matchAll(/\b(?:t|plural)\('((?:[^'\\]|\\.)*)'/g)) keys.add(plain(key));
+    for (const [, key] of text.matchAll(/\bdata-t(?: [^>]*)?>([^<]+)</g)) keys.add(key);
+    for (const [tag] of text.matchAll(/<[^<>]*\bdata-t-label\b[^<>]*>/g)) keys.add(tag.match(/aria-label="([^"]+)"/)[1]);
+    // Что осталось по-русски мимо перевода. Ошибки для разработчика можно не переводить.
+    if (/dice\/|party\/(mail|qr)|lang\.js|index\.html/.test(file)) continue;
+    const rest = text.replace(/\b(?:t|plural)\('(?:[^'\\]|\\.)*'/g, '').replace(/\bdata-t(?: [^>]*)?>[^<]+</g, '').replace(/<[^<>]*\bdata-t-label\b[^<>]*>/g, '').replace(/\/\/.*$/gm, '');
+    for (const line of rest.split('\n')) if (/[а-яё]/i.test(line)) fail(`${file}: надпись мимо перевода: ${line.trim().slice(0, 90)}`);
+  }
+  const marks = (text) => (text.match(/\{\w+\}/g) || []).sort().join();
+  for (const { id } of LANGS) {
+    if (id === 'ru') continue;
+    const { default: words } = await import(`../js/lang/${id}.js`);
+    for (const key of keys) {
+      if (!words[key]) fail(`${id}: нет перевода «${key}»`);
+      else if (marks(key.split('|')[0]) !== marks(words[key].split('|')[0])) fail(`${id}: в переводе «${words[key]}» не те вставки`);
+      else if (id !== 'uk' && /[а-яё]/i.test(words[key])) fail(`${id}: русские буквы в «${words[key]}»`);
+    }
+    for (const key of Object.keys(words)) if (!keys.has(key)) fail(`${id}: лишний перевод «${key}»`);
+  }
+  console.log(`Языки: ${LANGS.length}, надписей ${keys.size}`);
+  if (process.argv.includes('--keys')) console.log([...keys].join('\n'));
 }
 
 if (!process.exitCode) console.log('✓ всё сходится');

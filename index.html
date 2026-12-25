@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
   <meta charset="utf-8">
-  <title>Кубик</title>
+  <title data-t>Кубик</title>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="description" content="Белый 3D-кубик и мини-игры вокруг него: на одном телефоне или на телевизоре, где телефоны — джойстики">
   <meta name="theme-color" content="#5c4d6d">
@@ -22,6 +22,7 @@
 
   <link rel="modulepreload" href="js/home.js">
   <link rel="modulepreload" href="js/memory.js">
+  <link rel="modulepreload" href="js/lang.js">
   <link rel="modulepreload" href="js/awake.js">
   <link rel="modulepreload" href="js/games.js">
   <link rel="modulepreload" href="js/settings.js">
@@ -60,6 +61,7 @@
   <link rel="modulepreload" href="js/party/tv.js">
   <link rel="modulepreload" href="js/party/pad.js">
   <link rel="modulepreload" href="js/party/cheers.js">
+  <link rel="modulepreload" href="js/party/shake.js">
   <link rel="modulepreload" href="js/party/room.js">
   <link rel="modulepreload" href="js/party/guest.js">
   <link rel="modulepreload" href="js/party/link.js">
@@ -82,17 +84,17 @@
 
   <!-- Главный экран: один кубик и вход в мини-игры -->
   <main id="home" class="screen first" hidden>
-    <button id="throw" class="field" aria-label="Бросить кубик"></button>
+    <button id="throw" class="field" data-t-label aria-label="Бросить кубик"></button>
     <div class="score" aria-hidden="true">
       <span class="value" id="value"></span>
       <span class="note" id="note">Нажми, чтобы бросить</span>
     </div>
-    <button class="icon corner" data-settings aria-label="Настройки">
+    <button class="icon corner" data-settings data-t-label aria-label="Настройки">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.2h7.6M16.8 8.2H20M4 15.8h3.2M12.4 15.8H20"/><circle cx="14.2" cy="8.2" r="2.6"/><circle cx="9.8" cy="15.8" r="2.6"/></svg>
     </button>
-    <nav class="games" aria-label="Мини-игры">
+    <nav class="games" data-t-label aria-label="Мини-игры">
       <a class="tile game" href="#farkle">
-        <b>Фаркл</b>
+        <b data-t>Фаркл</b>
         <span id="farkle-note">2–6 игроков</span>
       </a>
       <a class="tile game" id="party" href="#pad">
@@ -105,14 +107,14 @@
   <!-- Фаркл: игроки сидят по кругу вокруг стола -->
   <main id="farkle" class="screen farkle" hidden>
     <header class="bar">
-      <a class="icon" href="#" aria-label="На главный экран">
+      <a class="icon" href="#" data-t-label aria-label="На главный экран">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5 7.5 12l7 7"/></svg>
       </a>
       <p id="goal"></p>
-      <button class="icon" data-settings aria-label="Настройки">
+      <button class="icon" data-settings data-t-label aria-label="Настройки">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8.2h7.6M16.8 8.2H20M4 15.8h3.2M12.4 15.8H20"/><circle cx="14.2" cy="8.2" r="2.6"/><circle cx="9.8" cy="15.8" r="2.6"/></svg>
       </button>
-      <button class="icon" id="rules-open" aria-label="Правила">
+      <button class="icon" id="rules-open" data-t-label aria-label="Правила">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.8 9.2a3.3 3.3 0 1 1 4.9 2.9c-1.1.6-1.7 1.3-1.7 2.4M12 18.2v.1"/></svg>
       </button>
     </header>
@@ -137,8 +139,8 @@
 
   <canvas id="dice" aria-hidden="true"></canvas>
   <div class="stamp" id="stamp" hidden><b></b><span></span></div>
-  <dialog class="sheet" id="rules" aria-label="Правила Фаркла"></dialog>
-  <dialog class="sheet" id="settings" aria-label="Настройки"></dialog>
+  <dialog class="sheet" id="rules" data-t-label aria-label="Правила"></dialog>
+  <dialog class="sheet" id="settings" data-t-label aria-label="Настройки"></dialog>
   <p class="spoken" id="spoken" role="status"></p>
 
   <!-- Совсем старый браузер, например в телевизоре до 2019 года: модули он не понимает -->
