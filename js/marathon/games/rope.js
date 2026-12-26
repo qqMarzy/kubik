@@ -18,6 +18,7 @@ const PULL = 2.2, PUSH = 5.4, SLOW = 4.2; // как падает, как слу�
 const WIND = [1.7, 0.25, 4]; // сила первого порыва, прибавка с каждым и предел
 const BIRD = 2.3, SWAY = 0.6; // сколько тянет птица и сколько просто качает
 const KIND = [0.18, 0.3]; // после каждого падения помехи слабее на столько, но не меньше…
+const TRIED = 0.4; // …если перед падением палец работал хотя бы столько секунд: брошенный телефон сам не пройдёт
 
 const FEATHERS = `<svg viewBox="0 0 60 44"><path d="M8 26q-9-3-7-9 8 4 14 2z" fill="var(--die-side)"/><path d="M12 24q3-13 18-13 6-8 15-6 7 2 7 9l7 4-8 2q-3 14-19 14-15 0-20-10z" fill="var(--die)"/><path d="M17 23q8-7 18 0-7 8-18 0z" fill="var(--die-side)"/><circle cx="45" cy="13" r="2.6" fill="var(--pip)"/><path d="M52 15l8 3-8 2z" fill="var(--orange)"/><path d="M27 33v8M35 33v8" stroke="var(--orange)" stroke-width="3" stroke-linecap="round"/></svg>`;
 
@@ -44,7 +45,7 @@ export const rope = {
       over.className = 'pole';
       over.append(man.el.querySelector('.tag')); // имя поднимается вместе с фишкой
       man.el.classList.add('named');
-      return { i, man, pole, lean: 0, spin: 0, k: 0, key: 0, hang: 0, side: 1, falls: 0, birds: 0, bird: null, done: 0, phase: 0, noise: 0 };
+      return { i, man, pole, lean: 0, spin: 0, k: 0, key: 0, hang: 0, side: 1, eased: 0, tried: 0, birds: 0, bird: null, done: 0, phase: 0, noise: 0 };
     });
 
     const point = (x, up) => {
@@ -115,7 +116,8 @@ export const rope = {
 
     function drop(one) {
       one.hang = 0.001;
-      one.falls++;
+      if (one.tried > TRIED) one.eased++;
+      one.tried = 0;
       one.side = one.lean < 0 ? -1 : 1;
       one.k = Math.max(0, one.k - BACK);
       if (one.bird) shoo(one);
@@ -172,7 +174,8 @@ export const rope = {
               continue;
             }
             one.noise += (scene.random(-1, 1) * 2.6 - one.noise) * Math.min(1, passed * 3);
-            const mercy = Math.max(KIND[1], 1 - KIND[0] * one.falls);
+            if (Math.abs(one.key) > 0.15) one.tried += passed;
+            const mercy = Math.max(KIND[1], 1 - KIND[0] * one.eased);
             const push = PULL * Math.sin(one.lean) + (wind ? wind.side * wind.force : 0) + (one.bird && one.bird.sits ? one.bird.side * BIRD : 0) + one.noise * SWAY;
             one.spin += (one.key * PUSH + push * mercy - one.spin * SLOW) * passed;
             one.lean += one.spin * passed;
