@@ -268,6 +268,53 @@ export const sound = {
     solo('bell', pitch('C6'), 0.09, 0.09, 0.7);
   },
 
+  // ---------- Марафон ----------
+
+  /** Отсчёт перед игрой: n-й щелчок. */
+  tick(gain = 1, n = 0) {
+    tuned('peg', PEGS, SCALE[3 + n], { gain: 0.34 * gain });
+  },
+
+  /** Поехали! */
+  go() {
+    ['A5', 'E6'].forEach((note, i) => solo('bell', pitch(note), i * 0.05, 0.1, 0.5));
+    ring(one('whoosh', 2), { gain: 0.1 });
+  },
+
+  /** Подобрали монету или подарок. */
+  coin(pan = 0, n = 0) {
+    chime(SCALE[clamp(5 + n, 0, 8)], 0, 0.15, pan);
+    chime(SCALE[clamp(7 + n, 0, 8)], 0.07, 0.17, pan);
+  },
+
+  /** Столкнулись камни, шашки или головы: force от 0 до 1. */
+  thud(force = 1, pan = 0) {
+    ring(one(force > 0.5 ? 'hard' : 'soft', 6), { gain: 0.12 + 0.5 * force, pan, rate: random(0.8, 1) });
+    ring(one('clack', 5), { gain: 0.1 + 0.25 * force, pan, rate: random(0.7, 0.9) });
+  },
+
+  /** Кто-то свалился: свист вниз. */
+  fall(pan = 0) {
+    ring(one('whoosh', 2), { gain: 0.16, pan, rate: 0.75 });
+    [6, 4, 3, 1, 0].forEach((note, i) => chime(SCALE[note], 0.03 + i * 0.07, 0.09, pan));
+  },
+
+  /** Мимо или нельзя. */
+  wrong(pan = 0) {
+    ring(take('sigh00'), { gain: 0.1, pan });
+  },
+
+  /** Звонок: пора! */
+  alarm() {
+    [0, 0.11, 0.22].forEach((after) => solo('bell', pitch('B5'), after, 0.15, 0.3));
+    solo('bell', pitch('E6'), 0.33, 0.12);
+  },
+
+  /** Чем выше k (от 0 до 1), тем выше нота: растёт ставка или напряжение. */
+  rise(k, gain = 0.12) {
+    chime(62 + Math.round(26 * k), 0, gain);
+  },
+
   /** Кубики стучат в руке, пока их трясут: один стук силой от 0 до 1. */
   rattle(force, pan = 0) {
     ring(one('clack', 5), { gain: 0.05 + 0.2 * force, pan, rate: random(0.8, 1.1) });

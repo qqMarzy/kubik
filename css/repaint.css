@@ -324,7 +324,127 @@
   filter: url(#paint-board-side) drop-shadow(0 6px 9px rgba(23, 15, 48, 0.36));
 }
 
-/* ---------- Картинки из js/art.js и доска Лудо ---------- */
+/* ---------- Марафон: рычаги на телефоне ---------- */
+
+.repaint .hue-red { --hue: url(#paint-red); }
+.repaint .hue-blue { --hue: url(#paint-blue); }
+.repaint .hue-yellow { --hue: url(#paint-yellow); }
+.repaint .hue-green { --hue: url(#paint-green); }
+.repaint .hue-pink { --hue: url(#paint-pink); }
+.repaint .hue-teal { --hue: url(#paint-teal); }
+.repaint .hue-orange { --hue: url(#paint-orange); }
+.repaint .hue-snow { --hue: url(#paint-snow); }
+.repaint .light-pad { --hue: url(#paint-plum); }
+
+.repaint .touch {
+  isolation: isolate;
+  background: none;
+  box-shadow: none;
+  overflow: visible;
+}
+
+.repaint .touch::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  right: 0;
+  bottom: 9px;
+  left: 0;
+  border-radius: inherit;
+  background: var(--face);
+  filter: var(--hue) drop-shadow(0 9px 0 var(--side)) drop-shadow(0 6px 7px rgba(23, 15, 48, 0.3));
+}
+
+.repaint .touch.held::before {
+  opacity: 0.9;
+}
+
+.repaint .touch.map::before {
+  display: none;
+}
+
+.repaint .touch .sign,
+.repaint .halves svg,
+.repaint .flick .arrow svg {
+  filter: url(#paint-flash);
+}
+
+.repaint .stick .knob,
+.repaint .drag .knob::before {
+  filter: url(#paint-flash) drop-shadow(0 6px 6px rgba(23, 15, 48, 0.4));
+}
+
+/* Тёмные надписи на жёлтой, оранжевой и белой плитке. */
+.repaint .hue-yellow .zone:not(.light-pad) .touch > :not(.well):not(.rail):not(.toy):not(svg) { filter: url(#paint-on-yellow); }
+.repaint .hue-orange .zone:not(.light-pad) .touch > :not(.well):not(.rail):not(.toy):not(svg) { filter: url(#paint-on-orange); }
+.repaint .hue-snow .zone:not(.light-pad) .touch > :not(.well):not(.rail):not(.toy):not(svg) { filter: url(#paint-pip); }
+
+.repaint .picks .key[aria-pressed='true'] {
+  --paint: url(#paint-citron);
+}
+
+.repaint .grid .key,
+.repaint .six .key {
+  --paint: url(#paint-plum);
+}
+
+.repaint .grid .key[aria-pressed='true'],
+.repaint .six .key[aria-pressed='true'] {
+  --paint: url(#paint-citron);
+}
+
+.repaint .key.tomato {
+  --paint: url(#paint-tomato);
+}
+
+.repaint .picks .key[aria-pressed='true'] > b,
+.repaint .grid.three .key[aria-pressed='true'] > b {
+  filter: url(#paint-on-citron);
+}
+
+.repaint .marathon-pad.won .words h2 {
+  filter: url(#paint-one);
+}
+
+.repaint .paper,
+.repaint .waters {
+  position: relative;
+  isolation: isolate;
+  background: none;
+  box-shadow: none;
+  overflow: visible;
+}
+
+.repaint .paper::before,
+.repaint .waters::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  border-radius: inherit;
+  background: var(--die);
+  filter: url(#paint-die) drop-shadow(0 8px 0 var(--die-side));
+}
+
+.repaint .waters::before {
+  background: var(--board);
+  filter: url(#paint-board);
+}
+
+.repaint .waters button::before {
+  filter: var(--paint);
+}
+
+.repaint .waters .miss i { filter: url(#paint-die-side); }
+.repaint .waters .hit i,
+.repaint .waters .hurt i { filter: url(#paint-board-side); }
+.repaint .waters .pick i { filter: url(#paint-citron); }
+
+/* ---------- Картинки из js/art.js, доска Лудо и цвета марафона ---------- */
 
 .repaint svg [fill='var(--die)'] { filter: url(#paint-die); }
 .repaint svg [fill='var(--die-side)'] { filter: url(#paint-die-side); }
@@ -348,6 +468,15 @@
 .repaint svg [fill='var(--blue-side)'] { filter: url(#paint-blue-side); }
 .repaint svg [fill='var(--yellow)'] { filter: url(#paint-yellow); }
 .repaint svg [fill='var(--yellow-side)'] { filter: url(#paint-yellow-side); }
+.repaint svg [fill='var(--pink)'] { filter: url(#paint-pink); }
+.repaint svg [fill='var(--pink-side)'] { filter: url(#paint-pink-side); }
+.repaint svg [fill='var(--teal)'] { filter: url(#paint-teal); }
+.repaint svg [fill='var(--teal-side)'] { filter: url(#paint-teal-side); }
+.repaint svg [fill='var(--orange)'] { filter: url(#paint-orange); }
+.repaint svg [fill='var(--orange-side)'] { filter: url(#paint-orange-side); }
+.repaint svg [fill='var(--snow)'] { filter: url(#paint-snow); }
+.repaint svg [fill='var(--snow-side)'] { filter: url(#paint-snow-side); }
+.repaint svg [stroke='var(--yellow-side)'] { filter: url(#line-yellow-side); }
 .repaint svg [stroke='var(--die)'] { filter: url(#line-die); }
 .repaint svg [stroke='var(--pip)'] { filter: url(#line-pip); }
 .repaint svg [stroke='var(--olive)'] { filter: url(#line-olive); }

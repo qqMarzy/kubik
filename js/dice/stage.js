@@ -57,7 +57,7 @@ export function createStage(canvas, camera, colors, { onLost, onBack }, sources,
 
   const stage = {
     gl,
-    plain: null, // обычный набор вершин; у фишек свой, см. pawns.js
+    plain: null, // обычный набор вершин; у точёных фигур свои, см. pawns.js
 
     /** Рисовать программой name; возвращает, где у неё какие настройки. */
     use(name) {
@@ -95,6 +95,7 @@ export function createStage(canvas, camera, colors, { onLost, onBack }, sources,
       gl.uniform3fv(at.uPip, bright.pip);
       gl.uniform3fv(at.uOne, bright.one);
       gl.uniform1f(at.uDim, die.dim);
+      if (at.uWhite) gl.uniform3fv(at.uWhite, bright.body);
       if (!at.uNear) return;
       others.forEach((other, k) => {
         near.set([other.x, other.y, other.z, other.size], k * 4);

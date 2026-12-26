@@ -2,12 +2,14 @@
 //
 // Кубик — это силуэт со скруглёнными углами, поверх него до трёх видимых граней и
 // точки. Свет считается теми же числами, что в shaders.js, только один раз на грань. Фишка —
-// подошва, бока и круглая голова, закрашенные плавным переходом.
+// подошва, бока и круглая голова, закрашенные плавным переходом, а остальные точёные фигуры —
+// пояски, положенные один на другой.
 
 import { HALF, ROUND } from './physics.js';
-import { BALLS, HEAD, outline } from './pawn.js';
+import { SHAPES, outline } from './shapes.js';
 import { AXES, FACES } from './throw.js';
 
+const [NAPE, SKULL] = SHAPES.pawn.head; // высота головы фишки и её радиус
 const CORE = HALF - ROUND;
 const SPREAD = 0.232; // от середины грани до точек, как в shaders.js
 const LAYERS = 10; // из стольких слоёв складывается мягкий край тени
@@ -49,6 +51,7 @@ function hull(points) {
 export function createFlatBrush(canvas, camera, colors) {
   const pen = canvas.getContext('2d');
   let sides = null; // бока фишки: [радиус, высота], снизу вверх
+  const belts = {}; // пояски остальных фигур, тоже снизу вверх
   const paint = { body: linear(colors.body), pip: linear(colors.pip), one: linear(colors.one), table: linear(colors.table) };
   const eye = () => [0, HALF + camera.far * camera.sin, camera.far * camera.cos];
 
@@ -206,11 +209,11 @@ export function createFlatBrush(canvas, camera, colors) {
 
   function drawPawn(pawn) {
     if (!sides) {
-      const { lines, crease } = outline();
-      sides = lines.slice(crease + 1).map(([r, y]) => [r, y]).reverse();
+      const { lines, folds } = outline('pawn');
+      sides = lines.slice(folds[0] + 1).map(([r, y]) => [r, y]).reverse();
     }
     const { rot } = pawn, axis = [rot[3], rot[4], rot[5]];
-    const top = spot(world(pawn, [0, HEAD.y, 0])), foot = spot(world(pawn, [0, 0, 0]));
+    const top = spot(world(pawn, [0, NAPE, 0])), foot = spot(world(pawn, [0, 0, 0]));
     const color = paint[pawn.color] || (paint[pawn.color] = linear(colors[pawn.color]));
     // Бока — слева и справа от оси, если смотреть от камеры.
     const from = eye(), ray = [pawn.x - from[0], pawn.y - from[1], pawn.z - from[2]];
@@ -233,7 +236,7 @@ export function createFlatBrush(canvas, camera, colors) {
     pen.fill();
     trace(flank(-1).concat(flank(1).reverse()));
     pen.fill();
-    const r = HEAD.r * pawn.size * top.scale;
+    const r = SKULL * pawn.size * top.scale;
     const head = pen.createRadialGradient(top.x - r * 0.25, top.y - r * 0.4, r * 0.1, top.x, top.y, r);
     head.addColorStop(0, css(lit(color, [-0.3, 0.95, 0], pawn).map((v) => v * 0.8 + 0.2)));
     head.addColorStop(0.35, css(lit(color, [-0.2, 0.9, 0.4], pawn)));
@@ -244,17 +247,46 @@ export function createFlatBrush(canvas, camera, colors) {
     pen.fill();
   }
 
+  /** Любая другая точёная фигура: пояс за поясом, снизу вверх. */
+  function drawTurned(pawn) {
+    if (!belts[pawn.shape]) {
+      const { lines, folds } = outline(pawn.shape);
+      belts[pawn.shape] = lines.slice(0, -1).map((line, i) => (folds.includes(i) ? null : [line, lines[i + 1]])).filter(Boolean).reverse();
+    }
+    const own = paint[pawn.color] || (paint[pawn.color] = linear(colors[pawn.color]));
+    for (const [[r0, y0, nr0, ny0, sky], [r1, y1, nr1, ny1]] of belts[pawn.shape]) {
+      const color = sky < 0 ? paint.body : own, open = Math.abs(sky);
+      const nr = (nr0 + nr1) / 2, ny = (ny0 + ny1) / 2;
+      const points = ring(r0, y0).concat(ring(r1, y1)).map((p) => spot(world(pawn, p)));
+      const xs = points.map(({ x }) => x), left = Math.min(...xs), right = Math.max(...xs);
+      const tint = pen.createLinearGradient(left, 0, right, 0);
+      [[0, -0.95, 0.3], [0.3, -0.5, 0.86], [0.7, 0.45, 0.88], [1, 0.95, 0.3]].forEach(([at, x, z]) => {
+        tint.addColorStop(at, css(lit(color, [nr * x, ny, nr * z], pawn).map((v) => v * (0.55 + 0.45 * open) * (x > 0.6 ? 0.86 : 1))));
+      });
+      pen.fillStyle = tint;
+      trace(hull(points));
+      pen.fill();
+    }
+  }
+
+  const drawFigure = (pawn) => (pawn.shape && pawn.shape !== 'pawn' ? drawTurned(pawn) : drawPawn(pawn));
+  const shapeOf = ({ shape = 'pawn' }) => SHAPES[shape];
+
   return {
-    draw({ dice, pawns, waves, marks }) {
+    /** part — нужны только тени ('shade') или только сами вещи ('body'), см. portrait.js. */
+    draw({ dice, pawns, waves, marks, part = '' }) {
       pen.setTransform(1, 0, 0, 1, 0, 0);
       pen.clearRect(0, 0, camera.width, camera.height);
       waves.forEach(drawLine);
-      dice.forEach((die) => drawShadow(CORNERS.map((c) => world(die, c)), die.size, raised(die.y - HALF * die.size)));
-      pawns.forEach((pawn) => drawShadow([].concat(...BALLS.map(([y, r]) => ring(r * 0.8, y).map((p) => world(pawn, p)))), pawn.size, raised(pawn.y), 0.036));
+      if (part !== 'body') {
+        dice.forEach((die) => drawShadow(CORNERS.map((c) => world(die, c)), die.size, raised(die.y - HALF * die.size)));
+        pawns.forEach((pawn) => drawShadow([].concat(...shapeOf(pawn).balls.map(([y, r]) => ring(r * 0.8, y).map((p) => world(pawn, p)))), pawn.size, raised(pawn.y), 0.036));
+      }
       marks.forEach(drawLine);
+      if (part === 'shade') return;
       dice
         .map((die) => ({ depth: camera.project(die.x, die.y, die.z).depth, size: die.size, show: () => drawDie(die) }))
-        .concat(pawns.map((pawn) => ({ depth: camera.project(pawn.x, pawn.y + 0.6 * pawn.size, pawn.z).depth, size: pawn.size, show: () => drawPawn(pawn) })))
+        .concat(pawns.map((pawn) => ({ depth: camera.project(pawn.x, pawn.y + shapeOf(pawn).middle * pawn.size, pawn.z).depth, size: pawn.size, show: () => drawFigure(pawn) })))
         .filter(({ size, depth }) => depth > size + 0.4)
         .sort((a, b) => b.depth - a.depth)
         .forEach(({ show }) => show());

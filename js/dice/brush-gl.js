@@ -9,15 +9,14 @@ import { TABLE_VERT, SHADOW_FRAG, DIE_VERT, DIE_FRAG, STAMP_FRAG } from './shade
 export const REACH = Math.sqrt(3) * (HALF - ROUND) + ROUND; // радиус шара вокруг кубика
 export const STILL = { x: 0, y: 0, z: 0, axis: [0, 1, 0], angle: 0 };
 
-/** Не вышло — бросает ошибку; events — см. stage.js. */
-export function createGlBrush(canvas, camera, colors, events) {
+/** Не вышло — бросает ошибку; events — см. stage.js; lazy — собирать программы, только когда понадобятся. */
+export function createGlBrush(canvas, camera, colors, events, lazy = false) {
   let sheet = null; // у фишек картинки готовые, как в быстрой кисти: их много, а стоят они подолгу
   let crew = null;
 
-  const stage = createStage(canvas, camera, colors, events, {
-    shadow: [TABLE_VERT, SHADOW_FRAG],
-    die: [DIE_VERT, DIE_FRAG],
-  }, Object.assign({ stamp: [DIE_VERT, STAMP_FRAG] }, PAWN_SOURCES), () => {
+  const often = { shadow: [TABLE_VERT, SHADOW_FRAG], die: [DIE_VERT, DIE_FRAG] };
+  const rare = Object.assign({ stamp: [DIE_VERT, STAMP_FRAG] }, PAWN_SOURCES, lazy ? often : {});
+  const stage = createStage(canvas, camera, colors, events, lazy ? {} : often, rare, () => {
     if (sheet) sheet.forget();
     if (crew) crew.forget();
   });
@@ -50,8 +49,11 @@ export function createGlBrush(canvas, camera, colors, events) {
   }
 
   return {
-    /** Возвращает true, если фишкам ещё наводить гладкие края: тогда стоит нарисовать снова. */
-    draw({ dice, pawns, waves, marks }) {
+    /**
+     * Возвращает true, если фишкам ещё наводить гладкие края: тогда стоит нарисовать снова.
+     * part — нужны только тени ('shade') или только сами вещи ('body'), см. portrait.js.
+     */
+    draw({ dice, pawns, waves, marks, part = '' }) {
       const { gl } = stage;
       if (gl.isContextLost()) return false;
       if (pawns.length && !sheet) {
@@ -64,9 +66,12 @@ export function createGlBrush(canvas, camera, colors, events) {
       gl.viewport(0, 0, camera.width, camera.height);
       gl.clear(gl.COLOR_BUFFER_BIT);
       stage.glows(waves);
-      if (pawns.length) crew.shade(pawns, false, colors.shade);
-      drawShadows(dice);
+      if (part !== 'body') {
+        if (pawns.length) crew.shade(pawns, false, colors.shade);
+        drawShadows(dice);
+      }
       stage.glows(marks);
+      if (part === 'shade') return false;
       dice
         .map((die, i) => ({ depth: camera.project(die.x, die.y, die.z).depth, show: () => drawDie(dice, i) }))
         .concat(figures.map((one) => ({ depth: one.depth, show: () => sheet.stamp([one]) })))

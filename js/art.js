@@ -86,3 +86,20 @@ export const CROWN = `<svg class="crown" viewBox="0 0 60 46" aria-hidden="true">
   <path d="M8.5 38.5 4.5 12 18 21.5 30 3.5l12 18L55.5 12l-4 26.5z" fill="var(--citron)" stroke="var(--citron)" stroke-width="5" stroke-linejoin="round"/>
   <g fill="var(--die)"><circle cx="18" cy="32" r="3.2"/><circle cx="30" cy="32" r="3.2"/><circle cx="42" cy="32" r="3.2"/></g>
 </svg>`;
+
+// ---------- Значки: в шрифте игры таких букв нет, а чужой шрифт телевизора мог бы показать квадратик ----------
+
+const SIGNS = {
+  '✓': '<svg class="sign" viewBox="0 0 24 24"><path d="M4.5 13.5l5.5 5L20 6.5" fill="none" stroke="currentColor" stroke-width="4.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  '●': '<svg class="sign" viewBox="0 0 20 24"><circle cx="10" cy="12.5" r="7.6" fill="currentColor"/></svg>',
+  '★': '<svg class="sign" viewBox="0 0 24 24"><path d="M12 2.4l2.9 6.2 6.8.8-5 4.6 1.3 6.7-6-3.3-6 3.3 1.3-6.7-5-4.6 6.8-.8z" fill="currentColor" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>',
+};
+
+/** Написать в элемент текст; значки ✓ ● ★ — картинками. */
+export function write(el, text) {
+  text = String(text);
+  if (el.dataset.wrote === text) return;
+  el.dataset.wrote = text;
+  if (text && Array.from(text).every((sign) => SIGNS[sign])) el.innerHTML = Array.from(text).map((sign) => SIGNS[sign]).join('');
+  else el.textContent = text;
+}

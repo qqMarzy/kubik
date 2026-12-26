@@ -5,7 +5,7 @@ import { createGuest } from './guest.js';
 import { createCheerKeys, smear } from './cheers.js';
 import { createHandful } from '../dice/handful.js';
 import { catchUp } from './link.js';
-import { GAMES, findGame } from '../games.js';
+import { GAMES, fetchAll, fetchGame, findGame, renew } from '../games.js';
 import { memory } from '../memory.js';
 import { stayAwake } from '../awake.js';
 import { sound } from '../sound/sound.js';
@@ -60,6 +60,13 @@ export function createPad({ view, calm }) {
   let quiet = false;
   let linked = 0;
   let hits = -1; // какой помидор на телевизоре был последним; −1 — ещё не знаем
+
+  /** Быстрая связь с телевизором для игр на ловкость, см. guest.js. */
+  const wire = {
+    keys: (keys) => guest && guest.keys(keys),
+    now: () => (guest ? guest.now() : Date.now()),
+    direct: () => guest && guest.direct(),
+  };
 
   const remember = (code) => memory.write(KEY, { id: me.id, name: me.name, code, time: Date.now() });
 
@@ -143,8 +150,10 @@ export function createPad({ view, calm }) {
     drop();
     state = null;
     quiet = false;
+    fetchAll();
     guest = createGuest({
       code,
+      onTell: (note) => pad && pad.tell && pad.tell(note),
       id: me.id,
       name: me.name,
       onState(next) {
@@ -333,6 +342,10 @@ export function createPad({ view, calm }) {
   function showGame(mine) {
     const game = findGame(state.game);
     if (!state.play) return; // стол ещё не накрыт
+    if (!game.createPad) {
+      fetchGame(game).then(() => guest && state && render(), () => renew() || setTimeout(() => guest && render(), 3000));
+      return;
+    }
     if (page !== 'game') {
       turn('game');
       body.hidden = true;
@@ -342,7 +355,7 @@ export function createPad({ view, calm }) {
         place.className = `play ${game.id}-pad`;
         root.insertBefore(place, alarm);
         const act = (what) => guest && guest.act(what);
-        pads[game.id] = Object.assign(game.createPad({ view, calm, root: place, act, cheers, headline: title }), { place });
+        pads[game.id] = Object.assign(game.createPad({ view, calm, root: place, act, wire, cheers, headline: title }), { place });
       }
       pad = pads[game.id];
       pad.place.hidden = false;

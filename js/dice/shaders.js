@@ -5,10 +5,10 @@
 // кубик — в двух видах. Главная кисть (brush-gl.js) для каждой точки экрана ищет, где луч
 // встретит кубик. Быстрая (brush-quick.js) рисует готовую сетку скруглённого куба, а
 // освещает его теми же формулами, поэтому выглядят они одинаково. Фишки настольных игр обе
-// кисти рисуют сеткой, см. pawn.js.
+// кисти рисуют сеткой, см. shapes.js.
 
 import { HALF, ROUND } from './physics.js';
-import { BALLS, HEAD } from './pawn.js';
+import { MOST_BALLS, SHAPES } from './shapes.js';
 
 const SAMPLES = 4; // столько раз за кадр рисуется кубик: сглаживание краёв и смаз в полёте
 export const NEAR = 5; // от стольких соседей кубик принимает тень
@@ -126,20 +126,22 @@ ${soft ? '  color = vec4(dark);' : `  dark = clamp(dark + grain(gl_FragCoord.xy)
 export const SHADOW_FRAG = shadow(13, false);
 export const SOFT_FRAG = shadow(9, true);
 
-/** Тень фишки: для неё фишка — это несколько шаров, один над другим. */
+/** Тень точёной фигуры: для неё это несколько шаров, один над другим, а у плоских — сплюснутых. */
 const pawnShadow = (soft) => `${COMMON}
 in vec2 vSpot;
 out vec4 color;
 uniform vec4 uPatch;
 uniform vec3 uShade;
-const vec2 BALLS[${BALLS.length}] = vec2[${BALLS.length}](${BALLS.map(([y, r]) => `vec2(${f(y)}, ${f(r)})`).join(', ')});
+uniform vec2 uBalls[${MOST_BALLS}]; // высота и радиус; радиус 0 — такого шара нет
+uniform float uFlat;
 
 void main() {
-  vec3 g = vec3(vSpot.x, 0.0, vSpot.y), l = normalize(uLamp - g);
+  vec3 g = vec3(vSpot.x, 0.0, vSpot.y), press = vec3(1.0, uFlat, 1.0), l = normalize((uLamp - g) * press);
   float key = 1.0, sky = 1.0;
-  for (int i = 0; i < ${BALLS.length}; i++) {
-    vec3 d = uPos + (uRot * vec3(0.0, BALLS[i].x, 0.0)) * uGrow - g;
-    float r = BALLS[i].y * uGrow.x, far = length(d), t = dot(d, l);
+  for (int i = 0; i < ${MOST_BALLS}; i++) {
+    if (uBalls[i].y <= 0.0) continue;
+    vec3 d = (uPos + (uRot * vec3(0.0, uBalls[i].x, 0.0)) * uGrow - g) * press;
+    float r = uBalls[i].y * uGrow.x, far = length(d), t = dot(d, l);
     if (t > 0.0) {
       float s = clamp((length(d - l * t) - r) / (LAMP_SIZE * t + 0.02), -1.0, 1.0);
       key = min(key, 0.25 * (1.0 + s) * (1.0 + s) * (2.0 - s));
@@ -261,10 +263,9 @@ vec3 room(vec3 r, vec3 table, float blur) {
 }
 
 // Цвет точки кубика: w — где она, n — куда смотрит поверхность, flatN — куда смотрит вся
-// грань, ray — откуда глядим, seen — сколько видно неба и лампы, one — единица ли это,
+// грань, ray — откуда глядим, seen — сколько видно неба и лампы, paint — какого она цвета,
 // inside — насколько точка внутри ямки.
-vec3 shine(vec3 w, vec3 n, vec3 flatN, vec3 ray, vec2 seen, bool one, float inside) {
-  vec3 paint = mix(uBody, one ? uOne : uPip, inside);
+vec3 shine(vec3 w, vec3 n, vec3 flatN, vec3 ray, vec2 seen, vec3 paint, float inside) {
 
   // Свет: лампа, небо и отсвет от стола.
   vec3 l = normalize(uLamp - w);
@@ -381,7 +382,7 @@ vec4 look(vec3 eye, vec3 ray, float ago, float pixel) {
   float inside = 1.0 - smoothstep(-soft, soft, off - radius * 1.01);
 
   vec2 seen = crowd(w, n, normalize(uLamp - w));
-  return vec4(shine(w, n, flatN, ray, seen, pip.w == 1.0, inside) * cover, cover);
+  return vec4(shine(w, n, flatN, ray, seen, mix(uBody, pip.w == 1.0 ? uOne : uPip, inside), inside) * cover, cover);
 }
 
 void main() {
@@ -429,7 +430,7 @@ void main() {
   vWorld = (vRot * aSpot) * uGrow + uPos - uMove * ago;
   vec3 n = normalize(vRot * (aSpot - clamp(aSpot, -CORE, CORE)) / uGrow);
   vSeen = crowd(vWorld, n, normalize(uLamp - vWorld));
-${flying ? '  vTint = shine(vWorld, n, n, normalize(vWorld - vec3(0.0, H + uTilt.x * uView.w, uTilt.y * uView.w)), vSeen, false, 0.0);' : ''}
+${flying ? '  vTint = shine(vWorld, n, n, normalize(vWorld - vec3(0.0, H + uTilt.x * uView.w, uTilt.y * uView.w)), vSeen, uBody, 0.0);' : ''}
 
   vec3 d = vWorld - vec3(0.0, H, 0.0); // от точки, куда смотрит камера
   float up = d.y * uTilt.y - d.z * uTilt.x;
@@ -486,7 +487,7 @@ ${flying ? '  if (dot(vSpot - mid, vSpot - mid) > radius * radius * 1.7) { add(v
   float soft = clamp(0.8 * uPixel / max(-dot(flatN, ray), 0.12), 0.0, 0.05);
   float inside = 1.0 - smoothstep(-soft, soft, off - radius * 1.01);
 
-  add(shine(vWorld, normalize(vRot * n / uGrow), flatN, ray, vSeen, pip.w == 1.0, inside));
+  add(shine(vWorld, normalize(vRot * n / uGrow), flatN, ray, vSeen, mix(uBody, pip.w == 1.0 ? uOne : uPip, inside), inside));
 }`;
 
 export const REST_VERT = quickVert(false);
@@ -531,7 +532,7 @@ void main() {
   float up = d.y * uTilt.y - d.z * uTilt.x;
   float w = uView.w - (d.y * uTilt.x + d.z * uTilt.y);
   vec2 shift = fract(vCopy * vec2(0.7548777, 0.5698403) + 0.5 / uCopies) - 0.5;
-  float middle = uView.w - ((uPos.y + ${f(HEAD.y / 2)} * uGrow.y - H) * uTilt.x + uPos.z * uTilt.y);
+  float middle = uView.w - ((uPos.y + ${f(SHAPES.pawn.middle)} * uGrow.y - H) * uTilt.x + uPos.z * uTilt.y);
   float deep = clamp((w - middle) / (3.2 * uGrow.y) + 0.5, 0.0, 1.0);
   gl_Position = vec4((2.0 * (uView.xy + shift - uCell.xy) / uCell.z - 1.0) * w + 2.0 * vec2(d.x, up) * uView.z / uCell.z,
     (1.0 - 2.0 * (vCopy + 1.0 - deep) / uCopies) * w, w);
@@ -545,17 +546,19 @@ in float vSky;
 flat in float vCopy;
 out vec4 color;
 uniform float uCopies;
+uniform vec2 uHead;  // голова: высота и радиус; радиус 0 — её нет
+uniform vec3 uWhite; // белые части
 
 void main() {
   vec3 n = normalize(vSide), l = normalize(uLamp - vWorld);
-  vec2 seen = vec2(vSky, 1.0);
+  vec2 seen = vec2(abs(vSky), 1.0);
   // Тень от головы на теле.
-  if (vSpot.y < ${f(HEAD.y - HEAD.r * 0.7)}) {
-    vec3 d = uPos + (uRot * vec3(0.0, ${f(HEAD.y)}, 0.0)) * uGrow - vWorld;
-    float t = dot(d, l), s = clamp((length(d - l * t) - ${f(HEAD.r)} * uGrow.x) / (LAMP_SIZE * max(t, 0.0) + 0.04), -1.0, 1.0);
+  if (uHead.y > 0.0 && vSpot.y < uHead.x - uHead.y * 0.7) {
+    vec3 d = uPos + (uRot * vec3(0.0, uHead.x, 0.0)) * uGrow - vWorld;
+    float t = dot(d, l), s = clamp((length(d - l * t) - uHead.y * uGrow.x) / (LAMP_SIZE * max(t, 0.0) + 0.04), -1.0, 1.0);
     seen.y = 0.25 * (1.0 + s) * (1.0 + s) * (2.0 - s);
   }
   vec3 ray = normalize(vWorld - vec3(0.0, H + uTilt.x * uView.w, uTilt.y * uView.w));
-  vec3 c = shine(vWorld, n, n, ray, seen, false, 0.0);
+  vec3 c = shine(vWorld, n, n, ray, seen, vSky < 0.0 ? uWhite : uBody, 0.0);
   color = vec4(clamp(c / uCopies + grain(gl_FragCoord.xy + vCopy * vec2(5.3, 9.7)) / 255.0, 0.0, 1.0), 1.0 / uCopies);
 }`;

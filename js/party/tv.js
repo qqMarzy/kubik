@@ -5,7 +5,7 @@ import { createDice } from '../dice/dice.js';
 import { createRoom } from './room.js';
 import { createCheerStage, isCheer } from './cheers.js';
 import { qrPicture } from './qr.js';
-import { GAMES, MOST, findGame } from '../games.js';
+import { GAMES, MOST, fetchAll, fetchGame, findGame, renew } from '../games.js';
 import { memory } from '../memory.js';
 import { stayAwake } from '../awake.js';
 import { sound } from '../sound/sound.js';
@@ -89,6 +89,7 @@ export function createTv({ view, calm }) {
       saved: saved && saved.room,
       onPeople,
       onAct,
+      onKeys: (person, keys) => stage === 'game' && table().keys && table().keys(person, keys),
       onNewer: (version) => stage === 'lobby' && catchUp(version), // на телефоне игра новее
       onLink(n) {
         linked = n;
@@ -121,7 +122,7 @@ export function createTv({ view, calm }) {
       const place = document.createElement('section');
       place.className = `play ${current.id}-tv away`;
       root.insertBefore(place, exit); // стрелка остаётся поверх стола
-      tables[current.id] = Object.assign(current.createTable({ view, calm, root: place, changed }), { place });
+      tables[current.id] = Object.assign(current.createTable({ view, calm, root: place, changed, tell: (id, note) => room && room.tell(id, note) }), { place });
     }
     return tables[current.id];
   }
@@ -164,7 +165,8 @@ export function createTv({ view, calm }) {
       if (option && option.values.includes(what.value)) options = Object.assign({}, options, { [what.key]: what.value });
       showLobby();
       changed();
-    } else if (what.do === 'game' && host && waiting) pickGame(findGame(what.id)); else if (what.do === 'cheer' && isCheer(what.id)) cheer(person, what.id);
+    } else if (what.do === 'game' && host && waiting) pickGame(findGame(what.id));
+    else if (what.do === 'cheer' && isCheer(what.id)) cheer(person, what.id);
     else if (what.do === 'sound' && host && ['effects', 'music'].includes(what.key)) sound.turn(what.key, Boolean(what.value));
     else if (what.do === 'lang' && host) lang.choose(what.id);
     else if (what.do === 'start' && host && waiting && room.people.length >= current.min && room.people.length <= current.max) {
@@ -268,6 +270,13 @@ export function createTv({ view, calm }) {
   }
 
   function start(saved, from) {
+    if (!current.createTable) {
+      // Игру выбрали раньше, чем она загрузилась.
+      const next = current;
+      hint.textContent = t('Загружаю игру…');
+      fetchGame(next).then(() => room && stage === 'lobby' && current === next && start(saved, from), () => renew() || (hint.textContent = t('Не получилось загрузить игру. Проверь интернет')));
+      return;
+    }
     stage = 'game';
     room.seat(false, MOST);
     dice.finish();
@@ -434,6 +443,7 @@ export function createTv({ view, calm }) {
       sound.open();
       sound.music(true);
       showFull();
+      fetchAll();
       const saved = memory.read('party');
       if (saved && saved.lang && !lang.chosen) lang.use(saved.lang);
       open(saved && Date.now() - saved.time < KEEP ? saved : null);

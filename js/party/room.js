@@ -6,6 +6,7 @@
 // порядок не страшны.
 
 import { EDITION, createLink } from './link.js';
+import { createSwitchboard } from './wire.js';
 import { t } from '../lang.js';
 
 const BEAT = 4000; // как часто напоминаем телефонам, что мы здесь
@@ -21,10 +22,11 @@ const newCode = () => String(100000 + (crypto.getRandomValues(new Uint32Array(1)
  * saved   — комната до перезагрузки страницы, см. save();
  * compose — что ещё положить в состояние: { stage, game, options, play };
  * onPeople() — кто-то пришёл, ушёл или пропал; onAct(человек, нажатие);
+ * onKeys(человек, рычаги) — где сейчас палец: их телефон шлёт потоком, пока идёт игра на ловкость;
  * onNewer(версия) — у телефона страница новее, чем здесь;
  * onLink(n)  — сколько серверов на связи: 0 — телевизор без интернета.
  */
-export function createRoom({ saved, compose, onPeople, onAct, onNewer, onLink }) {
+export function createRoom({ saved, compose, onPeople, onAct, onKeys, onNewer, onLink }) {
   const code = saved ? saved.code : newCode();
   const me = Math.random().toString(36).slice(2, 10); // чтобы телефон заметил перезагрузку
   const removed = saved ? saved.removed : []; // кого убрали: с этим кодом они не вернутся
@@ -39,6 +41,15 @@ export function createRoom({ saved, compose, onPeople, onAct, onNewer, onLink })
   let queued = 0; // записка, которая вот-вот уйдёт, и во сколько
   let due = 0;
   let linked = 0;
+  let answers = {}; // ответы на приглашения к прямому проводу, см. wire.js
+
+  const wires = createSwitchboard({
+    onNote(id, note) {
+      if (note.t) wires.send(id, { t: note.t, r: Date.now() }); // телефон сверяет часы
+      const one = note.k && people.find((other) => other.id === id);
+      if (one) turn(one, note.k);
+    },
+  });
 
   const link = createLink({
     code,
@@ -61,8 +72,10 @@ export function createRoom({ saved, compose, onPeople, onAct, onNewer, onLink })
       last = Math.max(last + 1, Date.now());
       const acks = {};
       people.forEach((one) => (acks[one.id] = one.done));
-      const out = {};
+      const out = {}, pong = {};
       Object.keys(refused).forEach((id) => (out[id] = refused[id].why));
+      people.forEach((one) => one.ping && (pong[one.id] = one.ping));
+      people.forEach((one) => (one.ping = null));
       link.send(Object.assign({
         s: last,
         v: EDITION,
@@ -71,6 +84,8 @@ export function createRoom({ saved, compose, onPeople, onAct, onNewer, onLink })
         people: people.map(({ id, name, on }) => ({ id, name, on })),
         acks,
         out,
+        pong,
+        wires: answers,
       }, compose()));
     }, wait);
   }
@@ -82,7 +97,7 @@ export function createRoom({ saved, compose, onPeople, onAct, onNewer, onLink })
   }
 
   /** stayed — страница у него так и была открыта: он не вошёл, а вернулся. */
-  const newcomer = (id, name = '') => ({ id, name, raw: null, lang: '', on: false, stayed: false, seen: Date.now(), done: 0 });
+  const newcomer = (id, name = '') => ({ id, name, raw: null, lang: '', on: false, stayed: false, seen: Date.now(), done: 0, keyed: 0, ping: null });
 
   /** Имя без лишних пробелов; двум Аням разные номера. */
   function naming(raw, id) {
@@ -99,6 +114,23 @@ export function createRoom({ saved, compose, onPeople, onAct, onNewer, onLink })
     Object.keys(refused).forEach((id) => refused[id].why !== 'removed' && delete refused[id]);
   }
 
+  /** Рычаги: старые записки могут прийти позже новых, их не слушаем. */
+  function turn(one, [n, keys]) {
+    if (!(n > one.keyed)) return;
+    one.keyed = n;
+    one.seen = Date.now();
+    onKeys(one, keys);
+  }
+
+  /** Телефон предлагает прямой провод: ответ уйдёт ему вместе с состоянием. */
+  async function connect(one, { n, sdp }) {
+    const answer = await wires.answer(one.id, String(sdp));
+    if (!answer) return;
+    answers[one.id] = { n, sdp: answer };
+    send();
+    setTimeout(() => (answers[one.id] || {}).n === n && delete answers[one.id], 6000);
+  }
+
   function receive(card) {
     if (!card || !/^\w{4,24}$/.test(card.id)) return; // записку мог прислать кто угодно, кто знает код
     const { id } = card;
@@ -106,6 +138,10 @@ export function createRoom({ saved, compose, onPeople, onAct, onNewer, onLink })
     if (card.v > EDITION) onNewer(card.v);
     let one = people.find((other) => other.id === id);
     let changed = false;
+    if (card.k) {
+      if (one && one.on) turn(one, card.k);
+      return;
+    }
 
     if (!one) {
       if (card.bye) return;
@@ -132,6 +168,7 @@ export function createRoom({ saved, compose, onPeople, onAct, onNewer, onLink })
       return;
     }
     one.seen = now;
+    if (card.c) one.ping = [card.c, now];
     if (!one.on) {
       one.on = true;
       one.stayed = card.got > 0;
@@ -153,7 +190,8 @@ export function createRoom({ saved, compose, onPeople, onAct, onNewer, onLink })
     const fresh = (card.acts || []).filter(([n]) => n > one.done);
     for (const [n, act] of fresh) {
       one.done = n;
-      if (act && people.includes(one)) onAct(one, act);
+      if (act && act.do === 'wire') connect(one, act);
+      else if (act && people.includes(one)) onAct(one, act);
     }
     if (changed || fresh.length || card.got !== last) send(!changed && fresh.length && fresh.every(([, act]) => act && act.light) ? LATER : SOON);
   }
@@ -185,6 +223,9 @@ export function createRoom({ saved, compose, onPeople, onAct, onNewer, onLink })
   return {
     code,
     send,
+
+    /** Шепнуть одному телефону по прямому проводу; нет провода — не страшно, главное есть в состоянии. */
+    tell: (id, note) => wires.send(id, note),
 
     get people() {
       return people;
@@ -229,6 +270,7 @@ export function createRoom({ saved, compose, onPeople, onAct, onNewer, onLink })
       clearInterval(watch);
       clearInterval(beat);
       clearTimeout(queued);
+      wires.close();
       if (forget) link.send({ s: Math.max(last + 1, Date.now()), tv: me, closed: true });
       setTimeout(() => link.close(), forget ? 400 : 0);
     },

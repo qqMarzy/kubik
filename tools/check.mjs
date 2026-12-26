@@ -12,6 +12,8 @@
 // 9. Все надписи переведены на все языки, а лишних переводов и непереводимых надписей нет.
 // 10. Для каждого цвета из картинок есть краска, которую не испортит браузер Samsung.
 // 11. Лудо: поле как на настоящей доске, ходы по правилам, партии на 2–4 игроков заканчиваются.
+// 12. Марафон: порядок игр, очки и места; у каждой мини-игры есть всё, что нужно, а у «Художника» —
+//     поровну слов на всех языках.
 
 import { readFileSync, readdirSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
@@ -25,6 +27,9 @@ import { BUSTS, bestPick, score } from '../js/farkle/rules.js';
 import { diceLeft, endTurn, leaders, newGame, pot, rank, roll } from '../js/farkle/game.js';
 import { HOUSES, LAST, TRAIL, YARD, YARDS, cellOf, spotOf } from '../js/ludo/field.js';
 import * as ludo from '../js/ludo/game.js';
+import { HUES } from '../js/marathon/hues.js';
+import { NOUNS } from '../js/marathon/nouns.js';
+import { makePlan, points, ranking, standing } from '../js/marathon/plan.js';
 import { qrCells } from '../js/party/qr.js';
 import * as tones from '../js/sound/tones.js';
 import { MOODS, SCALE, createTune } from '../js/sound/tune.js';
@@ -203,8 +208,16 @@ console.log(`Таблица: ${THROWS.length} бросков, отпечаток
       if (status) fail(`${file}: ${String(stderr).split('\n').slice(1, 5).join('\n')}`);
     }
   }
-  const page = readFileSync(new URL('index.html', root), 'utf8');
-  for (const file of files) if (!/main|sw|lang\//.test(file) && !page.includes(`"${file}"`)) fail(`${file} нет в modulepreload`);
+  // Что нужно с самого начала, то в modulepreload; что грузят позже — import('…'), — того там нет.
+  const page = readFileSync(new URL('index.html', root), 'utf8'), early = new Set(['js/main.js']);
+  for (const file of early) {
+    for (const [, path] of readFileSync(new URL(file, root), 'utf8').matchAll(/^(?:import|export)\b[^;]*?from '(\.[^']+)';/gm)) early.add(new URL(path, new URL(file, root)).href.slice(root.href.length));
+  }
+  for (const file of files) {
+    if (/^js\/(main|lang\/)|^sw/.test(file)) continue;
+    if (early.has(file) !== page.includes(`"${file}"`)) fail(early.has(file) ? `${file} нет в modulepreload` : `${file} грузят позже, в modulepreload он лишний`);
+  }
+  for (const [, file] of page.matchAll(/modulepreload" href="([^"]+)"/g)) if (!files.includes(file)) fail(`modulepreload: файла ${file} нет`);
   console.log(`Старые телевизоры: ${files.length} файлов без новых слов`);
 }
 
@@ -370,7 +383,7 @@ console.log(`Таблица: ${THROWS.length} бросков, отпечаток
     for (const [, key] of text.matchAll(/\bdata-t(?: [^>]*)?>([^<]+)</g)) keys.add(key);
     for (const [tag] of text.matchAll(/<[^<>]*\bdata-t-label\b[^<>]*>/g)) keys.add(tag.match(/aria-label="([^"]+)"/)[1]);
     // Что осталось по-русски мимо перевода. Ошибки для разработчика можно не переводить.
-    if (/dice\/|party\/(mail|qr)|lang\.js|index\.html/.test(file)) continue;
+    if (/dice\/|party\/(mail|qr)|lang\.js|index\.html|nouns\.js/.test(file)) continue;
     const rest = text.replace(/\b(?:t|plural)\('(?:[^'\\]|\\.)*'/g, '').replace(/\bdata-t(?: [^>]*)?>[^<]+</g, '').replace(/<[^<>]*\bdata-t-label\b[^<>]*>/g, '').replace(/\/\/.*$/gm, '');
     for (const line of rest.split('\n')) if (/[а-яё]/i.test(line)) fail(`${file}: надпись мимо перевода: ${line.trim().slice(0, 90)}`);
   }
@@ -396,9 +409,10 @@ console.log(`Таблица: ${THROWS.length} бросков, отпечаток
   for (const [mark] of read('js/art.js').matchAll(/(fill|stroke)="var\(--[\w-]+\)"/g)) {
     if (!layer.includes(`[${mark.replace(/"/g, "'")}]`)) fail(`css/repaint.css: нет краски для ${mark} из js/art.js`);
   }
-  for (const color of ['green', 'blue', 'yellow', 'red', 'plum']) {
-    for (const name of [color, `${color}-side`]) if (!layer.includes(`[fill='var(--${name})']`)) fail(`css/repaint.css: нет краски --${name} для доски Лудо`);
+  for (const color of ['plum', ...HUES]) {
+    for (const name of [color, `${color}-side`]) if (!layer.includes(`[fill='var(--${name})']`)) fail(`css/repaint.css: нет краски --${name} для картинок`);
   }
+  for (const color of HUES) if (!layer.includes(`.hue-${color} { --hue: url(#paint-${color}); }`)) fail(`css/repaint.css: нет краски для рычагов цвета ${color}`);
   for (const [, name] of layer.matchAll(/url\(#(?:paint|line|fill)-([\w-]+)\)/g)) {
     if (!new RegExp(`--${name}: #[\\da-f]{6};`).test(colours)) fail(`css/repaint.css: цвета --${name} нет в :root`);
   }
@@ -457,6 +471,52 @@ console.log(`Таблица: ${THROWS.length} бросков, отпечаток
     games++;
   }
   console.log(`Лудо: ${games} партий на 2–4 игроков, в среднем ${Math.round(rolls / games)} бросков`);
+}
+
+// ---------- 12 ----------
+{
+  const place = document.createElement;
+  if (!place) document.createElement = () => ({ style: {}, setAttribute() {}, getContext: () => null });
+  const { MINIS, SHORTS } = await import('../js/marathon/list.js');
+  const all = MINIS.concat(SHORTS), ids = all.map(({ id }) => id), short = new Set(SHORTS.map(({ id }) => id));
+  if (new Set(ids).size !== ids.length) fail('у двух мини-игр одинаковый id');
+  for (const game of all) {
+    for (const part of ['title', 'rule', 'how', 'tv', 'pad']) if (typeof game[part] !== 'function') fail(`мини-игра ${game.id}: нет ${part}`);
+    if (Boolean(game.short) !== short.has(game.id)) fail(`мини-игра ${game.id}: перебивка она или нет?`);
+  }
+
+  // Порядок игр: сколько просили, без повторов подряд и без любимчиков.
+  const seen = {};
+  let breaks = 0, evenings = 0;
+  for (const count of [5, 10, 15, 20, 30]) {
+    for (let n = 0; n < 400; n++) {
+      const plan = makePlan(count, MINIS.map(({ id }) => id), SHORTS.map(({ id }) => id));
+      if (plan.filter((id) => !short.has(id)).length !== count) fail(`марафон на ${count}: мини-игр не столько`);
+      if (plan.some((id, i) => id === plan[i + 1])) fail('одна и та же игра два раза подряд');
+      if (short.has(plan[plan.length - 1])) fail('последней должна быть мини-игра');
+      plan.forEach((id) => (seen[id] = (seen[id] || 0) + 1));
+      breaks += plan.filter((id) => short.has(id)).length / count;
+      evenings++;
+    }
+  }
+  if (breaks / evenings < 0.8 || breaks / evenings > 1.2) fail(`перебивок на мини-игру ${breaks / evenings}`);
+  for (const list of [MINIS, SHORTS]) {
+    const often = list.map(({ id }) => seen[id] || 0);
+    if (Math.max(...often) > Math.min(...often) * 1.12) fail(`какая-то мини-игра выпадает чаще других: ${often}`);
+  }
+
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  if (!same(ranking([5, 9, 9, null, 1]), [3, 1, 1, 0, 4])) fail('места по счёту считаются неверно');
+  if (!same([1, 2, 3, 4, 8, 0].map((n) => points(n, true, false)), [5, 3, 2, 1, 1, 0])) fail('очки за перебивку не те');
+  if (points(1, false, false) !== 10 || points(1, false, true) !== 20 || points(0, false, true) !== 0) fail('очки за мини-игру не те');
+  if (!same(standing([3, 7, 7, 1]), [1, 2, 0, 3])) fail('порядок в таблице не тот');
+
+  const { LANGS } = await import('../js/lang.js');
+  for (const { id } of LANGS) {
+    const words = NOUNS[id] || [];
+    if (words.length !== NOUNS.ru.length || new Set(words).size !== words.length || words.some((word) => !word.trim())) fail(`слова «Художника» на языке ${id}: ${words.length} вместо ${NOUNS.ru.length} или повторы`);
+  }
+  console.log(`Марафон: мини-игр ${MINIS.length}, перебивок ${SHORTS.length}, вечеров ${evenings}, слов у «Художника» ${NOUNS.ru.length}`);
 }
 
 if (!process.exitCode) console.log('✓ всё сходится');

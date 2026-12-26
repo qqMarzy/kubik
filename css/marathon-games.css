@@ -1,0 +1,1882 @@
+/* Мини-игры марафона: правила каждой начинаются с её класса — .имя-tv на телевизоре и .имя-pad на
+   телефоне. Общее — в marathon.css. */
+
+/* ---------- Змейки ---------- */
+
+.eyes {
+  position: absolute;
+  top: -0.18em;
+  left: 0;
+  width: 0;
+  height: 0;
+}
+
+.eyes::before,
+.eyes::after {
+  content: '';
+  position: absolute;
+  left: 0.03em;
+  width: 0.12em;
+  height: 0.12em;
+  margin: -0.06em;
+  border-radius: 50%;
+  background: var(--flash);
+}
+
+.eyes::before {
+  top: -0.08em;
+}
+
+.eyes::after {
+  top: 0.08em;
+}
+
+/* ---------- Беговые дорожки: Жми!, Светофор, Скачки ---------- */
+
+/* Бегуны стоят друг за другом, поэтому имя не над головой, а справа. */
+.tap-tv .tag,
+.light-tv .tag {
+  transform: translate(calc(var(--u) * 4.4), calc(var(--u) * -1.4));
+}
+
+/* ---------- Светофор ---------- */
+
+.lamps {
+  position: absolute;
+  top: calc(var(--u) * 4.6);
+  left: 50%;
+  display: flex;
+  justify-content: center;
+  width: calc(var(--u) * 44);
+  margin-left: calc(var(--u) * -22);
+  padding: calc(var(--u) * 1.4) 0;
+  border-radius: calc(var(--u) * 8);
+  background: var(--board-side);
+}
+
+.lamps i {
+  width: calc(var(--u) * 11);
+  height: calc(var(--u) * 11);
+  margin: 0 calc(var(--u) * 1.2);
+  border-radius: 50%;
+  background: rgba(150, 132, 168, 0.16);
+}
+
+.lamps[data-on='red'] i:nth-child(1) { background: var(--red); box-shadow: 0 0 calc(var(--u) * 5) var(--red); }
+.lamps[data-on='yellow'] i:nth-child(2) { background: var(--yellow); box-shadow: 0 0 calc(var(--u) * 5) var(--yellow); }
+.lamps[data-on='green'] i:nth-child(3) { background: var(--green); box-shadow: 0 0 calc(var(--u) * 5) var(--green); }
+
+.light-pad[data-light='red'] .touch b { opacity: 0.6; }
+
+/* ---------- Скачки ---------- */
+
+.runner {
+  position: absolute;
+  bottom: -0.04em;
+  left: 0;
+  width: 0.76em;
+  transform: translate(-50%, 0);
+  transform-origin: 50% 90%;
+  will-change: transform;
+}
+
+.runner svg {
+  display: block;
+  width: 100%;
+}
+
+.bets {
+  position: absolute;
+  top: calc(var(--u) * -1.7);
+  left: 0;
+  display: flex;
+}
+
+.bets i {
+  width: calc(var(--u) * 3.4);
+  height: calc(var(--u) * 3.4);
+  margin-right: calc(var(--u) * 0.6);
+  border-radius: 50%;
+  background: var(--face);
+  box-shadow: 0 calc(var(--u) * 0.5) 0 var(--side);
+}
+
+.bets.under {
+  width: calc(var(--u) * 40);
+  margin-left: calc(var(--u) * -20);
+  justify-content: center;
+}
+
+.picks.faces {
+  grid-template-columns: 1fr 1fr;
+}
+
+.picks .face {
+  display: block;
+  width: 62%;
+  max-width: 104px;
+}
+
+.picks .face svg {
+  display: block;
+  width: 100%;
+}
+
+/* ---------- Кто смелее ---------- */
+
+.bet {
+  position: absolute;
+  top: calc(var(--u) * 3);
+  left: 0;
+  right: 0;
+  text-align: center;
+}
+
+.bet b {
+  display: block;
+  color: var(--flash);
+  font-size: calc(var(--u) * 19);
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+.bet p {
+  margin-top: calc(var(--u) * 1);
+  font-size: calc(var(--u) * 3.8);
+  font-weight: 500;
+}
+
+.bomb {
+  width: calc(var(--u) * 42);
+  height: calc(var(--u) * 45);
+  margin: calc(var(--u) * 0.6) auto 0;
+  transform-origin: 45% 60%;
+  will-change: transform;
+}
+
+.bomb svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.ember {
+  transform-origin: 101px 15px;
+  animation: ember 0.22s linear infinite alternate;
+}
+
+@keyframes ember {
+  from {
+    transform: scale(0.75) rotate(0);
+  }
+
+  to {
+    transform: scale(1.35) rotate(40deg);
+  }
+}
+
+.bet.gone .bomb {
+  opacity: 0;
+}
+
+.bet.gone b {
+  margin-top: calc(var(--u) * 16);
+  color: var(--tomato);
+  font-size: calc(var(--u) * 26);
+}
+
+.bet.gone p {
+  opacity: 0;
+}
+
+/* ---------- Внутренние часы ---------- */
+
+.clock-tv .tag {
+  display: none;
+}
+
+.dial {
+  position: absolute;
+  top: calc(var(--u) * 3);
+  left: 0;
+  right: 0;
+  text-align: center;
+}
+
+.dial p {
+  color: var(--citron);
+  font-size: calc(var(--u) * 5.4);
+  font-weight: 600;
+}
+
+.dial b {
+  display: block;
+  color: var(--flash);
+  font-size: calc(var(--u) * 20);
+  font-weight: 700;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+
+.dial.dark b {
+  color: var(--ink);
+  opacity: 0.5;
+}
+
+/* ---------- Единственный ---------- */
+
+.number {
+  position: absolute;
+  top: calc(var(--u) * -7);
+  left: calc(var(--u) * -6.5);
+  width: calc(var(--u) * 13);
+  transition: opacity 0.3s;
+}
+
+.number svg {
+  display: block;
+  width: 100%;
+}
+
+.number.bad {
+  opacity: 0.35;
+}
+
+.number.good svg {
+  animation: jump 0.5s ease-out;
+}
+
+@keyframes jump {
+  40% {
+    transform: translateY(-28%) rotate(8deg);
+  }
+}
+
+/* ---------- Больше или меньше ---------- */
+
+.side {
+  position: absolute;
+  top: 0;
+  left: 0;
+  color: var(--ink);
+  font-size: calc(var(--u) * 5);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.picks.two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.picks.two .key b {
+  font-size: 34px;
+  line-height: 1.1;
+  text-align: center;
+  white-space: normal;
+}
+
+/* ---------- Дуэль ---------- */
+
+.gong {
+  position: absolute;
+  top: calc(var(--u) * 1.5);
+  left: 50%;
+  width: calc(var(--u) * 60);
+  margin-left: calc(var(--u) * -30);
+  text-align: center;
+}
+
+.gong div {
+  width: calc(var(--u) * 20);
+  margin: 0 auto;
+  transform-origin: 50% 0;
+}
+
+.gong svg {
+  display: block;
+  width: 100%;
+}
+
+.gong b {
+  position: absolute;
+  top: calc(var(--u) * 4);
+  left: 50%;
+  margin-left: calc(var(--u) * 13);
+  color: var(--citron);
+  font-size: calc(var(--u) * 15);
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.gong.on div {
+  animation: ring-bell 0.24s ease-in-out infinite alternate;
+}
+
+@keyframes ring-bell {
+  from {
+    transform: rotate(-19deg);
+  }
+
+  to {
+    transform: rotate(19deg);
+  }
+}
+
+.crow {
+  position: absolute;
+  z-index: 500;
+  top: 0;
+  left: 0;
+  width: calc(var(--u) * 20);
+}
+
+.crow svg,
+.weed svg,
+.cactus svg {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+
+.wing {
+  transform-origin: 52px 34px;
+  animation: flap 0.17s ease-in-out infinite alternate;
+}
+
+@keyframes flap {
+  to {
+    transform: scaleY(-0.7);
+  }
+}
+
+.weed {
+  position: absolute;
+  z-index: 900;
+  top: calc(var(--u) * -9);
+  left: calc(var(--u) * -6);
+  width: calc(var(--u) * 12);
+}
+
+.weed i {
+  display: block;
+  animation: roll-on 0.9s linear infinite;
+}
+
+@keyframes roll-on {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.cactus {
+  position: absolute;
+  top: calc(var(--u) * -17);
+  left: calc(var(--u) * -5.5);
+  width: calc(var(--u) * 11);
+  transform-origin: 50% 100%;
+}
+
+/* ---------- Кёрлинг: щелчок пальцем ---------- */
+
+.flick .toy {
+  position: absolute;
+  bottom: 12%;
+  left: 50%;
+  display: flex;
+  justify-content: center;
+  width: 0;
+  will-change: transform;
+}
+
+.flick .arrow {
+  position: absolute;
+  top: 12%;
+  bottom: 44%;
+  opacity: 0.4;
+  animation: hint-up 1.2s ease-in-out infinite;
+}
+
+.flick .arrow svg {
+  height: 100%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+@keyframes hint-up {
+  50% {
+    transform: translateY(-14px);
+  }
+}
+
+.flick.gone .toy,
+.flick.gone .arrow {
+  visibility: hidden;
+}
+
+/* ---------- Башня ---------- */
+
+.site {
+  position: absolute;
+  top: 0;
+  bottom: calc(var(--u) * 13);
+  left: 0;
+  right: 0;
+  display: flex;
+  justify-content: center;
+}
+
+.plot {
+  position: relative;
+  height: 100%;
+  overflow: hidden;
+}
+
+.plot::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(var(--u) * 0.6);
+  right: calc(var(--u) * 0.6);
+  border-radius: 0 0 calc(var(--u) * 3) calc(var(--u) * 3);
+  background: rgba(23, 15, 48, 0.1);
+}
+
+.pile {
+  position: absolute;
+  bottom: calc(var(--u) * 5);
+  left: 50%;
+  width: 0;
+  height: 0;
+}
+
+.base {
+  position: absolute;
+  top: 0;
+  left: calc(var(--u) * -9);
+  width: calc(var(--u) * 18);
+  height: calc(var(--u) * 5);
+  border-radius: calc(var(--u) * 1.4) calc(var(--u) * 1.4) 0 0;
+  background: var(--face);
+  box-shadow: inset 0 calc(var(--u) * -1.2) 0 var(--side);
+}
+
+.thing {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  transform-origin: 50% 50%;
+  will-change: transform;
+}
+
+.thing svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  transform-origin: 50% 100%;
+}
+
+.crane {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 0;
+  height: calc(var(--u) * 20);
+  will-change: transform;
+}
+
+.crane i {
+  position: absolute;
+  top: 0;
+  left: calc(var(--u) * -0.35);
+  width: calc(var(--u) * 0.7);
+  height: 100%;
+  border-radius: 0 0 calc(var(--u) * 1) calc(var(--u) * 1);
+  background: var(--wave);
+}
+
+.crane i::after {
+  content: '';
+  position: absolute;
+  bottom: calc(var(--u) * -0.4);
+  left: calc(var(--u) * -1.1);
+  width: calc(var(--u) * 2.9);
+  height: calc(var(--u) * 1.4);
+  border-radius: calc(var(--u) * 0.7);
+  background: var(--citron);
+}
+
+/* ---------- На глаз ---------- */
+
+.meadow,
+.meadow > i {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+.meadow svg {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+
+.hop svg {
+  animation: trot 0.3s ease-in-out infinite alternate;
+}
+
+.swim svg {
+  animation: wag 0.34s ease-in-out infinite alternate;
+}
+
+@keyframes trot {
+  to {
+    transform: translateY(-13%) rotate(-4deg);
+  }
+}
+
+@keyframes wag {
+  from {
+    transform: rotate(-4deg);
+  }
+
+  to {
+    transform: rotate(5deg) scaleX(0.95);
+  }
+}
+
+.query {
+  position: absolute;
+  z-index: 2000;
+  top: calc(var(--u) * 24);
+  left: 0;
+  right: 0;
+  text-align: center;
+  transition: opacity 0.3s;
+}
+
+.query.away {
+  opacity: 0;
+}
+
+.query b {
+  display: block;
+  color: var(--flash);
+  font-size: calc(var(--u) * 10);
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.query i {
+  display: block;
+  width: calc(var(--u) * 24);
+  margin: calc(var(--u) * 4) auto 0;
+}
+
+.query svg {
+  display: block;
+  width: 100%;
+  max-height: calc(var(--u) * 26);
+}
+
+.query.told b {
+  font-size: calc(var(--u) * 24);
+}
+
+.wheel {
+  cursor: ns-resize;
+}
+
+.wheel b {
+  flex: none;
+  width: 156px;
+  font-size: 104px;
+  font-variant-numeric: tabular-nums;
+}
+
+.wheel i {
+  flex: 1;
+  align-self: stretch;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 58px;
+  font-style: normal;
+  font-weight: 600;
+  opacity: 0.75;
+}
+
+.crowd-pad .sure {
+  flex: none;
+  margin-top: 14px;
+}
+
+.crowd-pad.closed .touch,
+.crowd-pad.closed .sure {
+  opacity: 0.25;
+  pointer-events: none;
+}
+
+/* ---------- Стаканчики ---------- */
+
+/* Слева, посередине и справа — как на телевизоре. */
+.picks.three {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.picks.three img {
+  max-width: 88%;
+  object-fit: contain;
+}
+
+/* ---------- Все одинаковые ---------- */
+
+.rows {
+  position: absolute;
+  top: calc(var(--u) * 6);
+  bottom: calc(var(--u) * 15);
+  left: 50%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  width: calc(var(--u) * 118);
+  margin-left: calc(var(--u) * -59);
+}
+
+.rows .line {
+  display: flex;
+  align-items: center;
+  height: calc(var(--u) * 12);
+  margin: calc(var(--u) * 0.6) 0;
+  padding: 0 calc(var(--u) * 3);
+  border-radius: calc(var(--u) * 2.4);
+  background: var(--face);
+  color: var(--on);
+}
+
+.rows.of-7 .line { height: calc(var(--u) * 10); }
+.rows.of-8 .line { height: calc(var(--u) * 8.7); margin: calc(var(--u) * 0.45) 0; }
+
+.rows b {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: calc(var(--u) * 4.4);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.rows span {
+  display: flex;
+  align-self: stretch;
+  align-items: center;
+}
+
+.rows span i {
+  width: calc(var(--u) * 7.4);
+  margin-left: calc(var(--u) * 1.4);
+  opacity: 0.45;
+  transform: scale(0.86);
+}
+
+.rows.of-7 span i,
+.rows.of-8 span i {
+  width: calc(var(--u) * 6.2);
+}
+
+.rows .good {
+  opacity: 1;
+  transform: none;
+}
+
+.rows .blank i {
+  visibility: hidden;
+}
+
+.rows svg {
+  display: block;
+  width: 100%;
+}
+
+.same-pad .tray {
+  flex: 1;
+  min-height: 0;
+  touch-action: manipulation;
+}
+
+.same-pad .throw {
+  flex: none;
+  min-height: 92px;
+  touch-action: manipulation;
+}
+
+.same-pad .throw b {
+  font-size: 30px;
+}
+
+/* Надпись, которая всплывает и тает: «+40», «−60». */
+.float {
+  position: absolute;
+  z-index: 5000;
+  font-size: calc(var(--u) * 5.4);
+  font-weight: 700;
+  white-space: nowrap;
+  text-shadow: 0 calc(var(--u) * 0.3) calc(var(--u) * 1) rgba(23, 15, 48, 0.7);
+  animation: float-up 1.3s ease-out both;
+}
+
+.float.good {
+  color: var(--citron);
+}
+
+.float.bad {
+  color: var(--flash);
+}
+
+@keyframes float-up {
+  0% {
+    transform: translate(-50%, -40%) scale(0.6);
+    opacity: 0;
+  }
+
+  18% {
+    transform: translate(-50%, -110%) scale(1.1);
+    opacity: 1;
+  }
+
+  70% {
+    opacity: 1;
+  }
+
+  100% {
+    transform: translate(-50%, -190%) scale(1);
+    opacity: 0;
+  }
+}
+
+/* ---------- Плитки на поле ---------- */
+
+.laid {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+}
+
+.laid > div {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+/* ---------- Пол — это лава ---------- */
+
+.lava-tv .laid > div {
+  transition: transform 0.35s ease-in, opacity 0.35s;
+}
+
+.lava-tv .laid > div::before,
+.lava-tv .laid i {
+  content: '';
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  bottom: 1px;
+  left: 1px;
+  border-radius: 9px;
+  background: var(--plum);
+  box-shadow: inset 0 0 0 3px var(--board);
+}
+
+.lava-tv .laid i {
+  background: var(--red);
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+
+.lava-tv .hot i {
+  opacity: 1;
+  animation: heat 0.34s ease-in-out infinite alternate;
+}
+
+@keyframes heat {
+  from {
+    opacity: 0.35;
+  }
+
+  to {
+    opacity: 1;
+  }
+}
+
+.lava-tv .gone > div {
+  transform: scale(0.5);
+  opacity: 0;
+}
+
+/* ---------- Клад ---------- */
+
+.treasure-tv .laid > div {
+  transition: transform 0.3s, opacity 0.3s;
+}
+
+.treasure-tv u,
+.treasure-tv s {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.14em;
+  background: var(--plum);
+  box-shadow: 0 0.07em 0 var(--plum-side);
+  text-decoration: none;
+  transition: transform 0.16s ease-in;
+}
+
+.treasure-tv u svg {
+  width: 62%;
+}
+
+.treasure-tv s {
+  background: var(--snow);
+  box-shadow: 0 0.07em 0 var(--snow-side);
+  color: var(--pip);
+  transform: scaleX(0);
+}
+
+.treasure-tv s.x2 {
+  background: var(--green);
+  box-shadow: 0 0.07em 0 var(--green-side);
+  color: var(--flash);
+}
+
+.treasure-tv s.trap {
+  background: var(--red);
+  box-shadow: 0 0.07em 0 var(--red-side);
+}
+
+.treasure-tv .pic {
+  width: 72%;
+}
+
+.treasure-tv .pic svg {
+  display: block;
+  width: 100%;
+}
+
+.treasure-tv s b {
+  position: absolute;
+  color: var(--on-yellow);
+  font-size: 0.36em;
+  font-weight: 700;
+}
+
+.treasure-tv s .twice {
+  position: static;
+  color: var(--flash);
+  font-size: 0.56em;
+}
+
+/* Сначала закрытая сторона поворачивается ребром, потом открытая — лицом. */
+.treasure-tv .open u {
+  transform: scaleX(0);
+}
+
+.treasure-tv .open s {
+  transform: none;
+  transition: transform 0.16s ease-out 0.16s;
+}
+
+.treasure-tv .lost > div {
+  opacity: 0.35;
+  transform: scale(0.8) rotate(9deg);
+}
+
+.treasure-tv .gone > div {
+  opacity: 0;
+  transform: scale(0.5);
+}
+
+.grid {
+  display: grid;
+  flex: 1;
+  grid-auto-rows: 1fr;
+  gap: 9px;
+  align-content: center;
+  min-height: 0;
+  max-height: 460px;
+  margin: auto 0;
+}
+
+.grid .key {
+  min-height: 0;
+  --face: var(--plum);
+  --side: var(--plum-side);
+  touch-action: manipulation;
+}
+
+.grid .key[aria-pressed='true'] {
+  --face: var(--citron);
+  --side: var(--citron-side);
+}
+
+.grid .key i {
+  display: block;
+  width: 66%;
+}
+
+.grid .key svg {
+  display: block;
+  width: 100%;
+}
+
+.grid .used {
+  visibility: hidden;
+}
+
+/* Плиток шесть в ряд: на узком телефоне пусть остаются почти квадратными. */
+.treasure-pad .grid {
+  grid-auto-rows: minmax(0, 86px);
+}
+
+/* В «Светофоре» красная плитка путала бы: тут все телефоны одного цвета. */
+.light-pad .touch {
+  --face: var(--plum);
+  --side: var(--plum-side);
+  --on: var(--flash);
+}
+
+/* ---------- Полоса, по которой ведут пальцем ---------- */
+
+.drag .rail {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 240px;
+  height: 22px;
+  margin: -11px 0 0 -120px;
+  border-radius: 11px;
+  background: rgba(23, 15, 48, 0.18);
+  box-shadow: inset 0 0 0 3px rgba(255, 255, 255, 0.2);
+}
+
+/* Сам ползунок шириной с полосу: тогда translateX(100%) — это её край. */
+.drag .knob {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 82px;
+  height: 22px;
+  margin-left: -41px;
+}
+
+.drag .knob::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 76px;
+  height: 76px;
+  margin: -38px 0 0 -38px;
+  border-radius: 50%;
+  background: var(--flash);
+  box-shadow: 0 6px 12px rgba(23, 15, 48, 0.4);
+}
+
+/* ---------- Чапаев ---------- */
+
+.chapaev-tv .hot {
+  animation: heat 0.28s ease-in-out infinite alternate;
+}
+
+.map {
+  background: none;
+  box-shadow: none;
+}
+
+.map svg {
+  width: 100%;
+  height: 100%;
+  transition: opacity 0.2s;
+}
+
+.map.wait svg {
+  opacity: 0.45;
+}
+
+/* ---------- Канатоходцы ---------- */
+
+.rope-tv .shade {
+  display: none;
+}
+
+.rope-tv .tag {
+  margin-bottom: 0;
+  font-style: normal;
+  transform: translateX(-50%);
+}
+
+.pole {
+  position: absolute;
+  left: 0;
+  width: 0;
+  height: 0;
+}
+
+.pole u {
+  position: absolute;
+  top: -0.06em;
+  left: -1.45em;
+  width: 2.9em;
+  height: 0.12em;
+  border-radius: 0.06em;
+  background: var(--die);
+  box-shadow: 0 0.05em 0 var(--die-side);
+}
+
+.bird {
+  position: absolute;
+  bottom: 0.04em;
+  width: 0.86em;
+  animation: bird-in 0.5s ease-out both;
+}
+
+.bird.left {
+  left: -1.62em;
+}
+
+.bird.right {
+  right: -1.62em;
+}
+
+.bird.right svg {
+  transform: scaleX(-1);
+}
+
+.bird svg {
+  display: block;
+  width: 100%;
+}
+
+.bird.off {
+  animation: bird-off 0.65s ease-in both;
+}
+
+@keyframes bird-in {
+  from {
+    transform: translate(2.4em, -2.6em) rotate(20deg);
+    opacity: 0;
+  }
+
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+
+@keyframes bird-off {
+  from {
+    transform: none;
+    opacity: 1;
+  }
+
+  to {
+    transform: translate(-3em, -2.6em) rotate(-14deg);
+    opacity: 0;
+  }
+}
+
+.gust {
+  position: absolute;
+  left: 0;
+  width: 22%;
+  height: calc(var(--u) * 0.5);
+  border-radius: calc(var(--u) * 0.25);
+  background: var(--wave);
+  opacity: 0;
+  animation: gust linear both;
+}
+
+.gust.left {
+  animation-name: gust-left;
+}
+
+@keyframes gust {
+  0% {
+    transform: translateX(-100%);
+    opacity: 0;
+  }
+
+  30% {
+    opacity: 0.55;
+  }
+
+  100% {
+    transform: translateX(480%);
+    opacity: 0;
+  }
+}
+
+@keyframes gust-left {
+  0% {
+    transform: translateX(480%);
+    opacity: 0;
+  }
+
+  30% {
+    opacity: 0.55;
+  }
+
+  100% {
+    transform: translateX(-100%);
+    opacity: 0;
+  }
+}
+
+.tilt {
+  flex: none;
+  min-height: 54px;
+  margin-top: 14px;
+}
+
+/* ---------- Аукцион ---------- */
+
+.lot {
+  position: absolute;
+  top: calc(var(--u) * 5);
+  left: 0;
+  right: 0;
+  text-align: center;
+}
+
+.lot p {
+  font-size: calc(var(--u) * 3.8);
+  font-weight: 500;
+}
+
+.gift {
+  width: calc(var(--u) * 43);
+  height: calc(var(--u) * 45);
+  margin: calc(var(--u) * 1) auto 0;
+}
+
+.gift svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.gift .lid {
+  transition: transform 0.45s cubic-bezier(0.3, 1.4, 0.6, 1), opacity 0.45s;
+  transform-origin: 170px 90px;
+}
+
+.lot.open .lid {
+  transform: translate(26px, -34px) rotate(38deg);
+  opacity: 0;
+}
+
+.lot ol {
+  display: flex;
+  justify-content: center;
+  margin-top: calc(var(--u) * 2);
+  list-style: none;
+}
+
+.lot li {
+  min-width: calc(var(--u) * 13);
+  margin: 0 calc(var(--u) * 1);
+  padding: calc(var(--u) * 0.7) calc(var(--u) * 2);
+  border-radius: calc(var(--u) * 1.8);
+  background: var(--board);
+  color: var(--flash);
+  font-size: calc(var(--u) * 4.4);
+  font-weight: 700;
+  line-height: 1.25;
+  transition: opacity 0.3s, transform 0.3s;
+}
+
+.lot.open li {
+  opacity: 0.3;
+}
+
+.lot.open li.true {
+  opacity: 1;
+  transform: scale(1.12);
+}
+
+.lot strong {
+  position: absolute;
+  top: calc(var(--u) * 13);
+  left: 0;
+  right: 0;
+  color: var(--flash);
+  font-size: calc(var(--u) * 13);
+  font-weight: 700;
+  text-shadow: 0 calc(var(--u) * 0.6) calc(var(--u) * 2) rgba(23, 15, 48, 0.6);
+}
+
+.bid {
+  display: inline-flex;
+  align-items: center;
+  padding: calc(var(--u) * 0.6) calc(var(--u) * 1.8) calc(var(--u) * 0.6) calc(var(--u) * 0.9);
+  border-radius: calc(var(--u) * 3.4);
+  background: var(--board-side);
+  color: var(--flash);
+  transform: translateY(calc(var(--u) * 4)) scale(0.5);
+  opacity: 0;
+  transition: transform 0.25s cubic-bezier(0.3, 1.6, 0.6, 1), opacity 0.2s;
+}
+
+.bid i {
+  width: calc(var(--u) * 5);
+}
+
+.bid svg {
+  display: block;
+  width: 100%;
+}
+
+.bid b {
+  margin-left: calc(var(--u) * 0.8);
+  font-size: calc(var(--u) * 4.6);
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.bid.shown {
+  transform: none;
+  opacity: 1;
+}
+
+.bid.rest {
+  background: none;
+  color: var(--ink);
+}
+
+.bid.top {
+  background: var(--face);
+  color: var(--on);
+  transform: translateY(calc(var(--u) * -1.4)) scale(1.25);
+}
+
+.purse {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 12px;
+  color: var(--flash);
+  font-size: 24px;
+}
+
+.purse i {
+  width: 40px;
+  margin-right: 10px;
+}
+
+.purse svg {
+  display: block;
+  width: 100%;
+}
+
+.purse b {
+  font-weight: 700;
+}
+
+.auction-pad .wheel b {
+  width: 190px;
+}
+
+.bidkey {
+  flex: none;
+  min-height: 74px;
+  margin-top: 14px;
+}
+
+.bidkey b {
+  font-size: 23px;
+}
+
+/* ---------- Лото ---------- */
+
+.badge.num {
+  width: 1.4em;
+  height: 1.4em;
+  margin: -0.7em 0 0 -0.7em;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--pip);
+  font-style: normal;
+}
+
+.badge.num b {
+  font-size: 0.82em;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.mini {
+  display: inline-flex;
+  flex-wrap: wrap;
+  width: calc(var(--u) * 13.2);
+  padding: calc(var(--u) * 0.6);
+  border-radius: calc(var(--u) * 1.6);
+  background: var(--board);
+}
+
+.mini i {
+  width: calc(var(--u) * 3.2);
+  height: calc(var(--u) * 3.2);
+  margin: calc(var(--u) * 0.4);
+  border-radius: calc(var(--u) * 0.8);
+  background: var(--board-side);
+  transition: background 0.2s;
+}
+
+.mini i.on {
+  background: var(--face);
+}
+
+.grid.three {
+  grid-template-columns: repeat(3, 1fr);
+  grid-auto-rows: minmax(0, 128px);
+  gap: 12px;
+}
+
+.grid.three .key {
+  color: var(--flash);
+}
+
+.grid.three .key b {
+  font-size: 46px;
+  font-weight: 700;
+}
+
+.grid.three .key[aria-pressed='true'] {
+  color: var(--on-citron);
+}
+
+.grid.frozen {
+  opacity: 0.35;
+}
+
+/* ---------- Морской бой ---------- */
+
+.waters {
+  display: grid;
+  flex: none;
+  gap: 4px;
+  width: 100%;
+  margin: auto;
+  padding: 8px;
+  border-radius: 18px;
+  background: var(--board);
+  transition: opacity 0.2s;
+}
+
+.waters button {
+  position: relative;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Высота клетки — как её ширина. Заливка отдельным слоем: так её проще перекрасить, см. repaint.css. */
+.waters button::before {
+  content: '';
+  display: block;
+  padding-top: 100%;
+  border-radius: 7px;
+  background: var(--deck);
+}
+
+.waters i {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  border-radius: 50%;
+}
+
+.waters .miss i {
+  width: 12px;
+  height: 12px;
+  margin: -6px 0 0 -6px;
+  background: var(--die-side);
+}
+
+.waters .miss {
+  opacity: 0.45;
+}
+
+.waters .hit {
+  opacity: 0.6;
+}
+
+.waters .hit i,
+.waters .hurt i {
+  width: 18px;
+  height: 18px;
+  margin: -9px 0 0 -9px;
+  background: var(--board-side);
+}
+
+.waters .pick i {
+  width: 76%;
+  height: 76%;
+  margin: 0;
+  border: 5px solid var(--citron);
+  transform: translate(-50%, -50%);
+}
+
+.sea-pad.wait .waters {
+  opacity: 0.55;
+}
+
+/* ---------- Художник ---------- */
+
+.easel {
+  position: absolute;
+  top: calc(var(--u) * 4);
+  left: 0;
+  right: 0;
+  text-align: center;
+}
+
+.easel p {
+  font-size: calc(var(--u) * 3.8);
+  font-weight: 500;
+}
+
+.paper {
+  border-radius: 26px;
+  background: var(--die);
+  box-shadow: 0 8px 0 var(--die-side), 0 14px 26px rgba(23, 15, 48, 0.35);
+  overflow: hidden;
+  touch-action: none;
+}
+
+.paper canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.easel .paper {
+  width: calc(var(--u) * 70);
+  height: calc(var(--u) * 70);
+  margin: calc(var(--u) * 1.4) auto 0;
+  border-radius: calc(var(--u) * 3.4);
+  box-shadow: 0 calc(var(--u) * 1.1) 0 var(--die-side), 0 calc(var(--u) * 2) calc(var(--u) * 4) rgba(23, 15, 48, 0.35);
+}
+
+.easel strong {
+  position: absolute;
+  bottom: calc(var(--u) * 4);
+  left: 50%;
+  padding: calc(var(--u) * 0.8) calc(var(--u) * 4);
+  border-radius: calc(var(--u) * 2.6);
+  background: var(--citron);
+  color: var(--on-citron);
+  font-size: calc(var(--u) * 8);
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+  transform: translateX(-50%) scale(0.6);
+  opacity: 0;
+  transition: transform 0.25s cubic-bezier(0.3, 1.6, 0.6, 1), opacity 0.2s;
+}
+
+.easel.told strong {
+  transform: translateX(-50%);
+  opacity: 1;
+}
+
+.artist-pad .paper {
+  width: 100%;
+  max-width: 54vh;
+  margin: auto;
+}
+
+.artist-pad .paper canvas {
+  height: auto;
+}
+
+.picks.nouns {
+  grid-template-columns: 1fr 1fr;
+}
+
+.picks.nouns .key b {
+  padding: 0 6px;
+  font-size: 23px;
+  font-weight: 700;
+  line-height: 1.15;
+  text-align: center;
+}
+
+/* ---------- Блеф ---------- */
+
+.dice3 > div {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+
+.dice3.shown > div {
+  opacity: 1;
+}
+
+.dice3 i {
+  width: 0.64em;
+  margin: 0 0.06em;
+}
+
+.dice3 svg {
+  display: block;
+  width: 100%;
+}
+
+.dice3 .good {
+  border-radius: 0.14em;
+  box-shadow: 0 0 0 0.07em var(--citron);
+}
+
+.wager {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  z-index: 4000;
+}
+
+.wager p,
+.wager div,
+.wager strong {
+  position: absolute;
+  left: 0;
+  white-space: nowrap;
+  transform: translate(-50%, -50%);
+}
+
+.wager p {
+  top: calc(var(--u) * -13);
+  color: var(--flash);
+  font-size: calc(var(--u) * 4.2);
+  font-weight: 600;
+}
+
+.wager span {
+  display: flex;
+  align-items: center;
+  color: var(--flash);
+  font-size: calc(var(--u) * 15);
+}
+
+.wager div b {
+  font-weight: 700;
+  line-height: 1;
+}
+
+.wager div i {
+  margin: 0 0.18em;
+  font-size: 0.6em;
+  font-style: normal;
+  font-weight: 600;
+  opacity: 0.7;
+}
+
+.wager div svg {
+  width: 0.82em;
+}
+
+.wager strong {
+  top: calc(var(--u) * 13);
+  font-size: calc(var(--u) * 8);
+  font-weight: 700;
+}
+
+.wager.fair strong {
+  color: var(--citron);
+}
+
+.wager.lie strong {
+  color: var(--tomato);
+}
+
+.bluff-pad .tray {
+  flex: 1 1 130px;
+  min-height: 84px;
+  max-height: 210px;
+}
+
+.bluff-pad .now {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  height: 58px;
+  color: var(--flash);
+  font-size: 36px;
+}
+
+.bluff-pad .now b {
+  font-weight: 700;
+}
+
+.bluff-pad .now i {
+  margin: 0 8px;
+  font-size: 24px;
+  font-style: normal;
+}
+
+.bluff-pad .now svg {
+  width: 34px;
+}
+
+.offer {
+  display: flex;
+  flex: 2 1 auto;
+  flex-direction: column;
+  max-height: 420px;
+  transition: opacity 0.2s;
+}
+
+.offer.wait {
+  opacity: 0.3;
+  pointer-events: none;
+}
+
+.wheelbox {
+  display: flex;
+  flex: 1;
+  min-height: 84px;
+}
+
+.bluff-pad .wheel b {
+  width: 110px;
+  font-size: 66px;
+}
+
+.six {
+  display: flex;
+  flex: none;
+  margin: 14px -4px 0;
+}
+
+.six .key {
+  flex: 1;
+  min-width: 0;
+  min-height: 60px;
+  margin: 0 4px;
+  padding: 0;
+  --face: var(--plum);
+  --side: var(--plum-side);
+}
+
+.six .key[aria-pressed='true'] {
+  --face: var(--citron);
+  --side: var(--citron-side);
+}
+
+.six svg {
+  width: 34px;
+}
+
+.answers {
+  display: flex;
+  flex: none;
+  margin: 0 -6px;
+}
+
+.answers .key {
+  flex: 1;
+  margin: 14px 6px 0;
+}
+
+.key.tomato {
+  --face: var(--tomato);
+  --side: var(--tomato-side);
+  color: var(--flash);
+}
+
+/* ---------- Квартал ---------- */
+
+.plot {
+  color: var(--ink);
+}
+
+.plot > div {
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+}
+
+.plot .mine {
+  align-items: flex-end;
+}
+
+.plot .mine span {
+  margin: 0 0 0.25em;
+}
+
+.plot span {
+  margin-top: 0.35em;
+  font-size: 0.21em;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.plot b {
+  margin-top: 0.12em;
+  color: var(--on-olive);
+  font-size: 0.34em;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.plot .wonder {
+  margin-top: 0.02em;
+  color: var(--citron);
+  font-size: 0.6em;
+}
+
+.cast {
+  display: inline-block;
+  width: calc(var(--u) * 6);
+  transform: translateY(calc(var(--u) * 3)) scale(0.4) rotate(-60deg);
+  opacity: 0;
+  transition: transform 0.25s cubic-bezier(0.3, 1.6, 0.6, 1), opacity 0.15s;
+}
+
+.cast.shown {
+  transform: none;
+  opacity: 1;
+}
+
+.cast svg {
+  display: block;
+  width: 100%;
+}
+
+.square {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+}
+
+.square p {
+  position: absolute;
+  color: var(--flash);
+  font-size: calc(var(--u) * 5);
+  font-weight: 600;
+  white-space: nowrap;
+  transform: translate(-50%, -50%);
+}
+
+.quarter-pad .tray {
+  flex: 1;
+  min-height: 120px;
+}
+
+.quarter-pad .answers {
+  min-height: 90px;
+}
+
+/* ---------- Телефон положили набок ---------- */
+
+@media (max-height: 540px) and (min-aspect-ratio: 1/1) {
+  .marathon-pad .bluff-pad {
+    display: grid;
+    grid-template: 'tray offer' 1fr 'now offer' auto / 1fr 1.25fr;
+    column-gap: 14px;
+  }
+
+  .bluff-pad .tray {
+    grid-area: tray;
+  }
+
+  .bluff-pad .now {
+    grid-area: now;
+  }
+
+  .bluff-pad .offer {
+    grid-area: offer;
+  }
+
+  .bluff-pad .six .key {
+    min-height: 48px;
+  }
+
+  .bluff-pad .answers .key {
+    min-height: 58px;
+    margin-top: 10px;
+  }
+
+  .bluff-pad .wheelbox {
+    min-height: 60px;
+  }
+
+  .marathon-pad .artist-pad {
+    flex-direction: row;
+  }
+
+  .marathon-pad .artist-pad .picks {
+    grid-template-columns: repeat(3, 1fr);
+  }
+
+  /* Шесть картинок в ряд, а не в столбик: иначе они выше своих плиток. */
+  .picks.faces {
+    grid-template-columns: repeat(6, 1fr);
+  }
+
+  .treasure-pad .grid .key i {
+    width: auto;
+    height: 64%;
+  }
+
+  .treasure-pad .grid .key svg {
+    width: auto;
+    height: 100%;
+  }
+
+  .artist-pad .paper {
+    width: 62vh;
+    max-width: none;
+    margin: auto;
+  }
+
+  .artist-pad .bidkey {
+    align-self: center;
+    margin: 0 0 0 16px;
+    padding: 0 22px;
+  }
+
+  .auction-pad .wheel b {
+    font-size: 72px;
+  }
+
+  .bidkey {
+    min-height: 58px;
+    margin-top: 10px;
+  }
+}

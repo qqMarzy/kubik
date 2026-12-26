@@ -1,0 +1,779 @@
+/* Марафон: череда мини-игр. Здесь общее — цвета игроков, сцена и поле, карточки с правилами и
+   счётом, пьедестал, рычаги на телефоне. Стили самих мини-игр — в marathon-games.css.
+
+   Телевизоры старые, поэтому в их части нет inset, min(), gap у flex и :has(), а размеры в --u. */
+
+/* ---------- Цвета игроков ---------- */
+
+.hue-red { --face: var(--red); --side: var(--red-side); --on: var(--flash); }
+.hue-blue { --face: var(--blue); --side: var(--blue-side); --on: var(--flash); }
+.hue-yellow { --face: var(--yellow); --side: var(--yellow-side); --on: var(--on-yellow); }
+.hue-green { --face: var(--green); --side: var(--green-side); --on: var(--flash); }
+.hue-pink { --face: var(--pink); --side: var(--pink-side); --on: var(--flash); }
+.hue-teal { --face: var(--teal); --side: var(--teal-side); --on: var(--flash); }
+.hue-orange { --face: var(--orange); --side: var(--orange-side); --on: var(--on-orange); }
+.hue-snow { --face: var(--snow); --side: var(--snow-side); --on: var(--pip); }
+
+/* ---------- Сцена на телевизоре ---------- */
+
+.marathon-tv .scene {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  transition: opacity 0.4s;
+}
+
+/* Пока читают правила, поле чуть видно за карточкой. */
+.marathon-tv[data-stage='intro'] .scene,
+.marathon-tv[data-stage='board'] .scene {
+  opacity: 0.14;
+}
+
+#dice {
+  transition: opacity 0.3s;
+}
+
+.veiled #dice {
+  opacity: 0.1;
+}
+
+.plane {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.sheet-on {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+}
+
+.man,
+.flesh {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+  will-change: transform;
+}
+
+.man canvas {
+  position: absolute;
+}
+
+.badge {
+  position: absolute;
+  left: 0;
+  width: 0.5em;
+  height: 0.5em;
+  margin: -0.25em 0 0 -0.25em;
+  transform: scaleY(0.87);
+}
+
+.badge svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Имена над фишками: видны, пока все ищут на поле себя. */
+.tag {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  margin-bottom: calc(var(--u) * 1.4);
+  padding: calc(var(--u) * 0.3) calc(var(--u) * 1.2);
+  border-radius: calc(var(--u) * 1.4);
+  background: rgba(23, 15, 48, 0.62);
+  color: var(--flash);
+  font-size: calc(var(--u) * 2.6);
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+  transform: translate(-50%, calc(var(--u) * -7));
+  opacity: 0;
+  transition: opacity 0.4s;
+}
+
+.marathon-tv[data-stage='count'] .tag,
+.marathon-tv .fresh .tag,
+.man.named .tag {
+  opacity: 1;
+}
+
+/* Внизу плитки игроков, поэтому код комнаты — в правом верхнем углу. */
+.marathon-tv ~ .reminder {
+  top: calc(var(--u) * 2.4);
+  right: calc(var(--u) * 3);
+  bottom: auto;
+  width: calc(var(--u) * 36);
+  text-align: right;
+}
+
+.marathon-tv.away ~ .reminder {
+  top: auto;
+  right: calc(var(--u) * 5);
+  bottom: calc(var(--u) * 4);
+  width: calc(var(--u) * 42);
+  text-align: center;
+}
+
+/* Полоска времени. */
+.fuse {
+  position: absolute;
+  top: calc(var(--u) * 1.5);
+  left: 50%;
+  width: calc(var(--u) * 64);
+  height: calc(var(--u) * 1.5);
+  margin-left: calc(var(--u) * -32);
+  border-radius: calc(var(--u) * 1);
+  background: rgba(23, 15, 48, 0.28);
+  overflow: hidden;
+  transition: opacity 0.3s;
+}
+
+.fuse.away {
+  opacity: 0;
+}
+
+.fuse i {
+  display: block;
+  height: 100%;
+  border-radius: calc(var(--u) * 1);
+  background: var(--citron);
+  transform-origin: 0 50%;
+}
+
+/* ---------- Плитки игроков внизу ---------- */
+
+/* Ряд над плитками: у каждого места — своё. Ширина у обоих рядов одна. */
+.folk,
+.aloft {
+  --wide: 33;
+  position: absolute;
+  bottom: calc(var(--u) * 2.4);
+  left: 0;
+  right: 0;
+  display: flex;
+  justify-content: center;
+  list-style: none;
+}
+
+.aloft {
+  bottom: calc(var(--u) * 14.6);
+}
+
+.of-5 { --wide: 30; }
+.of-6 { --wide: 25.6; }
+.of-7 { --wide: 21.8; }
+.of-8 { --wide: 18.9; }
+
+.aloft > * {
+  flex: none;
+  width: calc(var(--u) * var(--wide));
+  margin: 0 calc(var(--u) * 1);
+  text-align: center;
+}
+
+.folk .seat {
+  flex: none;
+  max-width: none;
+  width: calc(var(--u) * var(--wide));
+  height: calc(var(--u) * 9.6);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  margin: 0 calc(var(--u) * 1);
+  padding: 0 calc(var(--u) * 1);
+  color: var(--on);
+  transition: opacity 0.3s, transform 0.25s;
+}
+
+.tv .folk .seat .name {
+  font-size: calc(var(--u) * 3.2);
+  line-height: 1.2;
+}
+
+.folk .value {
+  display: block;
+  height: 1.2em;
+  font-size: calc(var(--u) * 3.7);
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
+  white-space: nowrap;
+}
+
+/* Галочка, точки и звёздочка вместо букв, которых нет в шрифте. */
+.sign {
+  height: 0.86em;
+  vertical-align: -0.08em;
+}
+
+.folk .value:empty {
+  display: none;
+}
+
+.folk .seat[data-mood='out'] {
+  opacity: 0.34;
+}
+
+.folk .seat[data-mood='lead'],
+.folk .seat[data-mood='done'] {
+  transform: translateY(calc(var(--u) * -1.2));
+}
+
+.folk .seat[data-mood='lead']::after,
+.folk .seat[data-mood='done']::after {
+  content: '';
+  position: absolute;
+  top: calc(var(--u) * -0.8);
+  right: calc(var(--u) * -0.8);
+  bottom: calc(var(--u) * -1.7);
+  left: calc(var(--u) * -0.8);
+  border: calc(var(--u) * 0.45) solid var(--flash);
+  border-radius: calc(var(--u) * 3);
+}
+
+.folk .crown {
+  display: none;
+}
+
+.folk .seat[data-mood='lead'] .crown {
+  display: block;
+}
+
+.folk .seat.lost {
+  opacity: 0.3;
+}
+
+/* ---------- Карточка с правилами, таблица и конец ---------- */
+
+.marathon-tv .card {
+  --deep: calc(var(--u) * 1.5);
+  position: absolute;
+  top: calc(var(--u) * 9);
+  left: 50%;
+  width: calc(var(--u) * 126);
+  height: calc(var(--u) * 70);
+  margin-left: calc(var(--u) * -63);
+  padding: calc(var(--u) * 7) calc(var(--u) * 7) calc(var(--u) * 5);
+  border-radius: calc(var(--u) * 5);
+  background: var(--board);
+  box-shadow: 0 var(--deep) 0 var(--board-side), 0 calc(var(--u) * 3.4) calc(var(--u) * 5) rgba(23, 15, 48, 0.34);
+  text-align: center;
+  transition: opacity 0.3s, transform 0.3s, visibility 0s;
+}
+
+.marathon-tv .card.away {
+  opacity: 0;
+  transform: scale(0.94);
+  visibility: hidden;
+  transition: opacity 0.3s, transform 0.3s, visibility 0s 0.3s;
+}
+
+.card .kind {
+  color: var(--ink);
+  font-size: calc(var(--u) * 4);
+  font-weight: 500;
+}
+
+.card h1 {
+  overflow: hidden;
+  color: var(--flash);
+  font-size: calc(var(--u) * 13);
+  font-weight: 700;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.card h1.spin {
+  color: var(--ink);
+}
+
+.card .rule {
+  min-height: calc(var(--u) * 24);
+  margin-top: calc(var(--u) * 1.5);
+  color: var(--on-sheet);
+  font-size: calc(var(--u) * 5.6);
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+.card .go {
+  color: var(--citron);
+  font-size: calc(var(--u) * 4);
+  font-weight: 600;
+}
+
+.card.intro .rule,
+.card.intro .go {
+  opacity: 0;
+  transition: opacity 0.35s;
+}
+
+.card.intro.open .rule,
+.card.intro.open .go {
+  opacity: 1;
+}
+
+/* Отсчёт: кубик показывает 3, 2, 1. */
+.digits-in {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: calc(var(--u) * 34);
+  height: calc(var(--u) * 34);
+  margin: calc(var(--u) * -24) 0 0 calc(var(--u) * -17);
+}
+
+.digits-in svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.card.result {
+  padding: calc(var(--u) * 3.4) calc(var(--u) * 6) calc(var(--u) * 4);
+}
+
+.card.result h1 {
+  font-size: calc(var(--u) * 6.4);
+}
+
+.card.result ol {
+  list-style: none;
+  position: relative;
+  height: calc(var(--u) * 53);
+  margin-top: calc(var(--u) * 0.8);
+}
+
+.card.result .of-2 { height: calc(var(--u) * 26); }
+.card.result .of-3 { height: calc(var(--u) * 36); }
+.card.result .of-4 { height: calc(var(--u) * 46); }
+
+.card.result li {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  padding: calc(var(--u) * 0.5) 0;
+  color: var(--on);
+  font-size: calc(var(--u) * 4);
+  font-weight: 600;
+  line-height: 1.15;
+  transition: transform 0.7s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Цветная плашка строки: сама строка ездит вверх и вниз целиком. */
+.card.result li::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: calc(var(--u) * 0.55);
+  right: 0;
+  bottom: calc(var(--u) * 0.55);
+  left: 0;
+  border-radius: calc(var(--u) * 1.8);
+  background: var(--face);
+  opacity: 0.92;
+}
+
+.card.result li.first::before {
+  box-shadow: 0 0 0 calc(var(--u) * 0.45) var(--flash);
+  opacity: 1;
+}
+
+.card.result li {
+  z-index: 0;
+}
+
+.card.result i {
+  flex: none;
+  width: calc(var(--u) * 10);
+  font-style: normal;
+  font-weight: 700;
+}
+
+.card.result .name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.card.result em {
+  flex: none;
+  width: calc(var(--u) * 14);
+  font-style: normal;
+  font-weight: 700;
+  transition: opacity 0.3s;
+}
+
+.card.result em.off {
+  opacity: 0;
+}
+
+.card.result span {
+  flex: none;
+  width: calc(var(--u) * 16);
+  padding-right: calc(var(--u) * 3);
+  text-align: right;
+  font-size: 1.12em;
+  font-weight: 700;
+}
+
+.card.final {
+  overflow: hidden;
+  background: none;
+  box-shadow: none;
+  padding-top: 0;
+}
+
+.podium {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  justify-content: center;
+  align-items: flex-end;
+}
+
+.podium .step {
+  width: calc(var(--u) * 36);
+  margin: 0 calc(var(--u) * 1);
+}
+
+.podium .name {
+  display: block;
+  overflow: hidden;
+  color: var(--flash);
+  font-size: calc(var(--u) * 5.4);
+  font-weight: 700;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.podium span {
+  color: var(--ink);
+  font-size: calc(var(--u) * 3.6);
+  font-weight: 500;
+}
+
+.podium i {
+  display: block;
+  height: calc(var(--u) * 14);
+  margin-top: calc(var(--u) * 1.4);
+  padding-top: calc(var(--u) * 1.6);
+  border-radius: calc(var(--u) * 2.6) calc(var(--u) * 2.6) 0 0;
+  background: var(--face);
+  box-shadow: inset 0 calc(var(--u) * 0.6) 0 rgba(255, 255, 255, 0.16);
+  color: var(--on);
+  font-size: calc(var(--u) * 8);
+  font-style: normal;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.podium .at-1 i { height: calc(var(--u) * 33); }
+.podium .at-2 i { height: calc(var(--u) * 22); }
+
+/* ---------- Телефон ---------- */
+
+.marathon-pad {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.marathon-pad .words {
+  flex: none;
+  padding: 0 18px;
+  text-align: center;
+}
+
+.marathon-pad .words h2 {
+  overflow: hidden;
+  color: var(--flash);
+  font-size: 32px;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.marathon-pad .words p {
+  min-height: 24px;
+  margin-top: 2px;
+  font-size: 17px;
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+/* Правила читают, а во время игры на телефон почти не смотрят. */
+.marathon-pad[data-stage='intro'] .words,
+.marathon-pad[data-stage='board'] .words,
+.marathon-pad[data-stage='count'] .words {
+  margin: auto 0;
+}
+
+.marathon-pad[data-stage='intro'] .zone,
+.marathon-pad[data-stage='board'] .zone,
+.marathon-pad[data-stage='count'] .zone {
+  display: none;
+}
+
+.marathon-pad[data-stage='intro'] .words h2 {
+  font-size: 38px;
+}
+
+.marathon-pad[data-stage='intro'] .words p {
+  margin-top: 12px;
+  font-size: 20px;
+}
+
+.marathon-pad .zone {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  margin: 10px 12px 14px;
+}
+
+.marathon-pad .panel {
+  flex: none;
+}
+
+.marathon-pad .tally {
+  min-height: 0;
+  text-align: center;
+}
+
+.marathon-pad .panel .cheers {
+  margin-bottom: 12px;
+}
+
+.marathon-pad[data-stage='play'] .actions,
+.marathon-pad[data-stage='count'] .actions,
+.marathon-pad[data-stage='board'] .actions {
+  display: none;
+}
+
+.marathon-pad.won .words h2 {
+  color: var(--one);
+}
+
+.marathon-pad .sum {
+  margin: auto;
+  text-align: center;
+}
+
+.marathon-pad .sum b {
+  display: block;
+  color: var(--flash);
+  font-size: 92px;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.marathon-pad .sum span {
+  font-size: 18px;
+  font-weight: 500;
+}
+
+/* Рычаг во весь экран: плитка цвета игрока, на которую можно не смотреть. */
+.touch {
+  position: relative;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  border-radius: 28px;
+  background: var(--face);
+  box-shadow: inset 0 0 26px rgba(23, 15, 48, 0.2), inset 0 -9px 0 var(--side), 0 6px 14px rgba(23, 15, 48, 0.3);
+  color: var(--on);
+  overflow: hidden;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  transition: opacity 0.2s;
+}
+
+.zone.off > * {
+  opacity: 0.25;
+  pointer-events: none;
+}
+
+.touch span {
+  padding: 0 30px;
+  font-size: 19px;
+  font-weight: 600;
+  text-align: center;
+  opacity: 0.75;
+}
+
+.touch b {
+  font-size: 54px;
+  font-weight: 700;
+  line-height: 1.1;
+  text-align: center;
+}
+
+.touch.press.held {
+  box-shadow: inset 0 0 40px rgba(23, 15, 48, 0.34), inset 0 -3px 0 var(--side);
+}
+
+.touch.press.held b {
+  transform: translateY(5px) scale(0.97);
+}
+
+.stick .well {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.stick .well::before {
+  content: '';
+  position: absolute;
+  width: 164px;
+  height: 164px;
+  margin: -82px 0 0 -82px;
+  border-radius: 50%;
+  background: rgba(23, 15, 48, 0.16);
+  box-shadow: inset 0 0 0 3px rgba(255, 255, 255, 0.2);
+}
+
+.stick .knob {
+  position: absolute;
+  width: 76px;
+  height: 76px;
+  margin: -38px 0 0 -38px;
+  border-radius: 50%;
+  background: var(--flash);
+  box-shadow: 0 6px 12px rgba(23, 15, 48, 0.4);
+}
+
+.stick.held .well {
+  opacity: 1;
+}
+
+/* Пока палец не положили — бледный стик посередине: видно, что тут водят, а не нажимают. */
+.stick::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 164px;
+  height: 164px;
+  margin: -82px 0 0 -82px;
+  border: 3px solid currentColor;
+  border-radius: 50%;
+  background: radial-gradient(circle, currentColor 34px, transparent 35px);
+  opacity: 0.2;
+  transition: opacity 0.15s;
+}
+
+.stick.held::after {
+  opacity: 0;
+}
+
+.stick.held span {
+  opacity: 0;
+}
+
+.halves > i {
+  display: flex;
+  flex: 1;
+  align-self: stretch;
+  align-items: center;
+  justify-content: center;
+}
+
+.halves > i + i {
+  box-shadow: inset 3px 0 0 rgba(23, 15, 48, 0.16);
+}
+
+.halves > .held {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.halves svg {
+  width: 84px;
+  height: 84px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.picks {
+  display: grid;
+  flex: 1;
+  grid-auto-rows: 1fr;
+  gap: 14px;
+  min-height: 0;
+  transition: opacity 0.2s;
+}
+
+.picks .key {
+  touch-action: manipulation;
+}
+
+.picks .key[aria-pressed='true'] {
+  --face: var(--citron);
+  --side: var(--citron-side);
+  color: var(--on-citron);
+}
+
+@media (max-height: 660px) {
+  .marathon-pad .words h2 {
+    font-size: 27px;
+  }
+
+  .marathon-pad[data-stage='intro'] .words h2 {
+    font-size: 32px;
+  }
+
+  .marathon-pad[data-stage='intro'] .words p {
+    font-size: 18px;
+  }
+
+  .marathon-pad .sum b {
+    font-size: 70px;
+  }
+}
+
+@media (max-height: 540px) and (min-aspect-ratio: 1/1) {
+  .marathon-pad .words h2 {
+    font-size: 24px;
+  }
+
+  .marathon-pad .words p {
+    min-height: 0;
+    font-size: 15px;
+  }
+
+  .marathon-pad .zone {
+    margin: 6px 12px 10px;
+  }
+}

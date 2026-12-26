@@ -10,6 +10,7 @@ import { createHome } from './home.js';
 import { createFarkle } from './farkle/screen.js';
 import { createLudo } from './ludo/screen.js';
 import { COLORS } from './ludo/board.js';
+import { HUES } from './marathon/hues.js';
 import { createTv } from './party/tv.js';
 import { createPad } from './party/pad.js';
 import { settings } from './settings.js';
@@ -28,7 +29,7 @@ const TV = /SMART-TV|SmartTV|Web0S|webOS\.TV|NetCast|HbbTV|BRAVIA|Android TV|Goo
 function start() {
   mixPaints();
   const palette = { table: color('table'), shade: color('shade'), wave: color('wave'), body: color('die'), pip: color('pip'), one: color('one') };
-  COLORS.forEach((name) => (palette[name] = color(name))); // фишки
+  COLORS.concat(HUES, 'olive', 'citron').forEach((name) => (palette[name] = color(name))); // фишки и другие фигуры
   const view = createRenderer(document.getElementById('dice'), palette, { tv: TV.test(navigator.userAgent), onMove: shade });
   const home = createHome({ view, calm });
   const farkle = createFarkle({ view, calm });

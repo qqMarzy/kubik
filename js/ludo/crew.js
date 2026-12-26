@@ -3,7 +3,7 @@
 //
 // Места — в клетках поля, как в field.js; сколько клетка занимает на столе, говорит fit().
 
-import { TALL } from '../dice/pawn.js';
+import { TALL } from '../dice/shapes.js';
 import { around, matrix, smooth } from '../dice/math.js';
 
 export const SIZE = 0.78; // ширина подошвы в клетках

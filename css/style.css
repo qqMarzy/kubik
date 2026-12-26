@@ -61,6 +61,17 @@
   --red: #d1543f;
   --red-side: #96362b;
 
+  /* Марафон: ещё четыре цвета, чтобы хватило на восьмерых. */
+  --pink: #cf6799;
+  --pink-side: #8f3f66;
+  --teal: #2c9488;
+  --teal-side: #1b625a;
+  --orange: #e0873a;
+  --orange-side: #a05a1d;
+  --on-orange: #3d1f05;
+  --snow: #f4f2f6;
+  --snow-side: #a898bd;
+
   --sheet: #483a57; /* лист правил и настроек, надписи и выключенные кнопки на нём */
   --on-sheet: #d9cfe3;
   --plum: #574768;

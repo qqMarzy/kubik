@@ -10,6 +10,7 @@ import { createCamera } from './camera.js';
 import { createGlBrush } from './brush-gl.js';
 import { createQuickBrush } from './brush-quick.js';
 import { createFlatBrush } from './brush-flat.js';
+import { createStudio } from './portrait.js';
 import { memory } from '../memory.js';
 
 // От красивого к лёгкому: какая кисть, во сколько раз мельче холст и во сколько раз кадры
@@ -50,6 +51,7 @@ export function createRenderer(canvas, palette, { tv = false, onMove = () => {} 
   let brush = null;
   let rescue = 0;
   let onRestore = () => {};
+  const shoot = createStudio(colors, () => level >= FLAT);
 
   // ---------- Кисть ----------
 
@@ -204,6 +206,9 @@ export function createRenderer(canvas, palette, { tv = false, onMove = () => {} 
       cancelAnimationFrame(later);
       show();
     },
+
+    /** Готовые картинки фигуры, см. portrait.js. aim — камера: { unit, tilt, far }. */
+    portrait: (parts, aim) => shoot(parts, Object.assign({ ratio: Math.min(window.devicePixelRatio || 1, tv ? 1 : 2) }, aim)),
 
     /** Видеопамять вернулась, нужно перерисовать. */
     onRestore: (fn) => (onRestore = fn),
