@@ -55,3 +55,10 @@ export function quake(el) {
   const shifts = [[0, 0], [-9, 3], [8, -4], [-6, -2], [5, 3], [-3, 1], [0, 0]];
   el.animate(shifts.map(([x, y]) => ({ transform: `translate(${x}px, ${y}px)` })), 420);
 }
+
+/** Надпись длиннее своего места: мельчает, чтобы поместиться целиком. */
+export function squeeze(el) {
+  el.style.fontSize = '';
+  const { clientWidth, scrollWidth } = el;
+  if (clientWidth && scrollWidth > clientWidth) el.style.fontSize = `${((parseFloat(getComputedStyle(el).fontSize) * clientWidth) / scrollWidth) * 0.97}px`;
+}

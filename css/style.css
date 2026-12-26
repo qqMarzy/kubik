@@ -48,6 +48,19 @@
   --tomato: #d1543f; /* помидор из реакций */
   --tomato-side: #96362b;
 
+  /* Лудо: доска и цвета игроков — ими же покрашены фишки. */
+  --board: #4a3b5a;
+  --board-side: #30253e;
+  --green: #6b9a35;
+  --green-side: #48691f;
+  --blue: #4488c4;
+  --blue-side: #2a5f8f;
+  --yellow: #dcb233;
+  --yellow-side: #987819;
+  --on-yellow: #3f3006;
+  --red: #d1543f;
+  --red-side: #96362b;
+
   --sheet: #483a57; /* лист правил и настроек, надписи и выключенные кнопки на нём */
   --on-sheet: #d9cfe3;
   --plum: #574768;
@@ -314,7 +327,25 @@ a {
   }
 }
 
-/* На низком экране плитки уходят по бокам от кубика. */
+/* На телефоне игры в ряд, а под ними — широкая плитка приставки. */
+@media (max-width: 600px) and (min-height: 481px) {
+  .games {
+    flex-wrap: wrap;
+    margin-bottom: -16px;
+  }
+
+  .tile.game {
+    flex: 1 1 36%;
+    margin: 0 6px 16px;
+  }
+
+  #party {
+    flex-basis: 90%;
+    max-width: 392px;
+  }
+}
+
+/* На низком экране плитки расходятся по бокам. */
 @media (max-height: 480px) {
   .games {
     justify-content: space-between;

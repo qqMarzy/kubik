@@ -2,16 +2,24 @@
 
 import { HALF, ROUND } from './physics.js';
 import { createStage, crowdOf } from './stage.js';
-import { TABLE_VERT, SHADOW_FRAG, DIE_VERT, DIE_FRAG } from './shaders.js';
+import { createSheet } from './sheet.js';
+import { PAWN_SOURCES, createPawns } from './pawns.js';
+import { TABLE_VERT, SHADOW_FRAG, DIE_VERT, DIE_FRAG, STAMP_FRAG } from './shaders.js';
 
 export const REACH = Math.sqrt(3) * (HALF - ROUND) + ROUND; // радиус шара вокруг кубика
 export const STILL = { x: 0, y: 0, z: 0, axis: [0, 1, 0], angle: 0 };
 
 /** Не вышло — бросает ошибку; events — см. stage.js. */
 export function createGlBrush(canvas, camera, colors, events) {
+  let sheet = null; // у фишек картинки готовые, как в быстрой кисти: их много, а стоят они подолгу
+  let crew = null;
+
   const stage = createStage(canvas, camera, colors, events, {
     shadow: [TABLE_VERT, SHADOW_FRAG],
     die: [DIE_VERT, DIE_FRAG],
+  }, Object.assign({ stamp: [DIE_VERT, STAMP_FRAG] }, PAWN_SOURCES), () => {
+    if (sheet) sheet.forget();
+    if (crew) crew.forget();
   });
 
   function drawShadows(dice) {
@@ -24,36 +32,47 @@ export function createGlBrush(canvas, camera, colors, events) {
     }
   }
 
-  function drawDice(dice) {
-    const { gl } = stage, at = stage.use('die');
-    const spots = dice.map((die) => camera.project(die.x, die.y, die.z));
-    const order = dice.map((_, i) => i).sort((a, b) => spots[b].depth - spots[a].depth); // дальние раньше
-    for (const i of order) {
-      const die = dice[i], blur = die.blur || STILL;
-      const now = spots[i];
-      const was = camera.project(die.x - blur.x, die.y - blur.y, die.z - blur.z);
-      const close = Math.min(now.depth, was.depth), ball = REACH * die.size;
-      if (close < ball + 0.2) continue; // кубик ещё за камерой
-      const r = (1.2 * ball * camera.focus) / Math.sqrt(close * close - ball * ball) + 3;
-      stage.place(at, die);
-      stage.dress(at, die, crowdOf(dice, i));
-      gl.uniform3f(at.uMove, blur.x, blur.y, blur.z);
-      gl.uniform4f(at.uTurn, blur.axis[0], blur.axis[1], blur.axis[2], blur.angle);
-      gl.uniform4f(at.uRect, Math.min(now.x, was.x) - r, Math.min(now.y, was.y) - r, Math.max(now.x, was.x) + r, Math.max(now.y, was.y) + r);
-      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-    }
+  function drawDie(dice, i) {
+    const { gl } = stage;
+    const die = dice[i], blur = die.blur || STILL;
+    const now = camera.project(die.x, die.y, die.z);
+    const was = camera.project(die.x - blur.x, die.y - blur.y, die.z - blur.z);
+    const close = Math.min(now.depth, was.depth), ball = REACH * die.size;
+    if (close < ball + 0.2) return; // кубик ещё за камерой
+    const at = stage.use('die');
+    const r = (1.2 * ball * camera.focus) / Math.sqrt(close * close - ball * ball) + 3;
+    stage.place(at, die);
+    stage.dress(at, die, crowdOf(dice, i));
+    gl.uniform3f(at.uMove, blur.x, blur.y, blur.z);
+    gl.uniform4f(at.uTurn, blur.axis[0], blur.axis[1], blur.axis[2], blur.angle);
+    gl.uniform4f(at.uRect, Math.min(now.x, was.x) - r, Math.min(now.y, was.y) - r, Math.max(now.x, was.x) + r, Math.max(now.y, was.y) + r);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
 
   return {
-    draw({ dice, waves, marks }) {
+    /** Возвращает true, если фишкам ещё наводить гладкие края: тогда стоит нарисовать снова. */
+    draw({ dice, pawns, waves, marks }) {
       const { gl } = stage;
-      if (gl.isContextLost()) return;
+      if (gl.isContextLost()) return false;
+      if (pawns.length && !sheet) {
+        crew = createPawns(stage, camera);
+        sheet = createSheet(stage, true);
+      }
+      const figures = pawns.length ? crew.lay(pawns) : [];
+      const more = figures.length > 0 && sheet.paint(figures);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.viewport(0, 0, camera.width, camera.height);
       gl.clear(gl.COLOR_BUFFER_BIT);
       stage.glows(waves);
+      if (pawns.length) crew.shade(pawns, false, colors.shade);
       drawShadows(dice);
       stage.glows(marks);
-      drawDice(dice);
+      dice
+        .map((die, i) => ({ depth: camera.project(die.x, die.y, die.z).depth, show: () => drawDie(dice, i) }))
+        .concat(figures.map((one) => ({ depth: one.depth, show: () => sheet.stamp([one]) })))
+        .sort((a, b) => b.depth - a.depth) // дальние раньше
+        .forEach(({ show }) => show());
+      return more;
     },
 
     close: stage.close,

@@ -1,18 +1,18 @@
 // Общее для двух кистей на WebGL: включить его, собрать программы, пережить потерю
 // видеопамяти, нарисовать светлые линии на столе и назвать кубику его соседей.
 
-import { SIN, COS } from './camera.js';
 import { NEAR, TABLE_VERT, GLOW_FRAG } from './shaders.js';
 
 /**
- * sources — программы кисти: { имя: [вершины, точки] }; begin() — приготовить остальное.
- * Не вышло — бросает ошибку, тогда рисует brush-flat.js. onLost — видеопамять отобрали,
- * onBack — вернули (или нет, тогда с ошибкой).
+ * sources — программы кисти: { имя: [вершины, точки] }, rare — те, что нужны не всегда: они
+ * собираются, когда понадобятся; begin() — приготовить остальное. Не вышло — бросает ошибку,
+ * тогда рисует brush-flat.js. onLost — видеопамять отобрали, onBack — вернули (или нет,
+ * тогда с ошибкой).
  */
-export function createStage(canvas, camera, colors, { onLost, onBack }, sources, begin = () => {}) {
+export function createStage(canvas, camera, colors, { onLost, onBack }, sources, rare, begin = () => {}) {
   const near = new Float32Array(NEAR * 4);
   const nearRot = new Float32Array(NEAR * 9);
-  const programs = {};
+  let programs = {};
   const bright = {}; // цвета в линейной яркости
   Object.keys(colors).forEach((name) => (bright[name] = colors[name].map((v) => v ** 2.2)));
   let gl = null;
@@ -44,10 +44,11 @@ export function createStage(canvas, camera, colors, { onLost, onBack }, sources,
     gl = canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false });
     if (!gl) throw new Error('В этом браузере нет WebGL 2');
     stage.gl = gl;
-    programs.glow = build([TABLE_VERT, GLOW_FRAG]);
+    programs = { glow: build([TABLE_VERT, GLOW_FRAG]) };
     Object.keys(sources).forEach((name) => (programs[name] = build(sources[name])));
     if (gl.isContextLost()) throw new Error('Видеокарта не справилась');
-    gl.bindVertexArray(gl.createVertexArray());
+    stage.plain = gl.createVertexArray();
+    gl.bindVertexArray(stage.plain);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.clearColor(0, 0, 0, 0);
@@ -56,13 +57,15 @@ export function createStage(canvas, camera, colors, { onLost, onBack }, sources,
 
   const stage = {
     gl,
+    plain: null, // обычный набор вершин; у фишек свой, см. pawns.js
 
     /** Рисовать программой name; возвращает, где у неё какие настройки. */
     use(name) {
+      if (!programs[name]) programs[name] = build(rare[name]);
       const { program, at } = programs[name];
       gl.useProgram(program);
       gl.uniform4f(at.uView, camera.cx, camera.cy, camera.focus, camera.far);
-      gl.uniform2f(at.uTilt, SIN, COS);
+      gl.uniform2f(at.uTilt, camera.sin, camera.cos);
       gl.uniform2f(at.uSize, camera.width, camera.height);
       gl.uniform3fv(at.uLamp, camera.lamp);
       return at;
@@ -85,13 +88,14 @@ export function createStage(canvas, camera, colors, { onLost, onBack }, sources,
       return [Math.min(die.x, sx) - r, Math.min(die.z, sz) - r, Math.max(die.x, sx) + r, Math.min(Math.max(die.z, sz) + r, camera.far * 0.6)];
     },
 
-    /** Цвета, погашен ли кубик и его соседи: они бросают на него тень. */
-    dress(at, die, others) {
+    /** Цвета, погашен ли кубик и его соседи: они бросают на него тень. У фишки цвет свой. */
+    dress(at, die, others = []) {
       gl.uniform3fv(at.uTable, bright.table);
-      gl.uniform3fv(at.uBody, bright.body);
+      gl.uniform3fv(at.uBody, bright[die.color || 'body']);
       gl.uniform3fv(at.uPip, bright.pip);
       gl.uniform3fv(at.uOne, bright.one);
       gl.uniform1f(at.uDim, die.dim);
+      if (!at.uNear) return;
       others.forEach((other, k) => {
         near.set([other.x, other.y, other.z, other.size], k * 4);
         nearRot.set(other.rot, k * 9);

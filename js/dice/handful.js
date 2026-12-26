@@ -8,9 +8,14 @@
 //   hand.shake([0, 1], [{ x: 0, z: 0 }, …]);        // трясти в руке, пока не полетят дальше
 //   hand.mark(2, true); hand.dim(0, true);          // отметить, погасить
 //
+// Если кроме кубиков на столе есть фишки, горсть двигает и рисует и их: createHandful(view, 1,
+// { crew }), где crew.step(время, секунд) — сделать шаг и ответить, движется ли кто-нибудь, а
+// crew.poses — что рисовать, см. ludo/crew.js.
+//
 // Координаты — на столе, в ширинах кубика: x вправо, z к игроку.
 
 import { HALF, HZ } from './physics.js';
+import { TILT } from './camera.js';
 import { AXES, FACES, heading, topValue } from './throw.js';
 import { createPlan, toss } from './toss.js';
 import { ripple } from './dice.js';
@@ -39,7 +44,7 @@ function poseAt({ pose, count }, time) {
 /** Поворот лежащего кубика: какое число сверху и на сколько градусов он развёрнут. */
 const lying = (value, angle = 0) => mul(yaw(angle * DEG), between(AXES[FACES.indexOf(value)], [0, 1, 0]));
 
-export function createHandful(view, total, { calm = false } = {}) {
+export function createHandful(view, total, { calm = false, crew = null } = {}) {
   const dice = Array.from({ length: total }, () => ({
     rest: { x: 0, y: HALF, z: 0, q: lying(1), size: 1 },
     motion: null,
@@ -170,6 +175,7 @@ export function createHandful(view, total, { calm = false } = {}) {
         y: mix(from.y, to.y),
         unit: from.unit * (to.unit / from.unit) ** e,
         far: from.far * (to.far / from.far) ** e,
+        tilt: mix(from.tilt || TILT, to.tilt || TILT),
       });
       if (k === 1) {
         done.push(zoom.done);
@@ -177,6 +183,7 @@ export function createHandful(view, total, { calm = false } = {}) {
       } else busy = true;
     }
 
+    if (crew) busy = crew.step(now, step) || busy;
     for (const die of dice) {
       busy = ease(die, 'mark', step) || busy;
       busy = ease(die, 'dim', step) || busy;
@@ -225,6 +232,7 @@ export function createHandful(view, total, { calm = false } = {}) {
     view.draw({
       fresh,
       dice: dice.map((die) => die.pose).filter((pose) => pose.size > SPECK),
+      pawns: crew ? crew.poses : [],
       waves: waves.map((wave) => ripple(wave, now)),
       marks: dice.filter((die) => die.mark > 0).map((die) => ({
         x: die.pose.x,
@@ -253,6 +261,8 @@ export function createHandful(view, total, { calm = false } = {}) {
     }
     tick();
   }
+
+  if (crew) crew.wake = wake;
 
   /** Кубик перехватили в полёте: тот, кто ждал конца, дальше не ждёт. */
   function stop({ motion }) {

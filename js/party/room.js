@@ -5,7 +5,7 @@
 // Потерялась записка — следующая принесёт то же самое, поэтому ни пропуски, ни
 // порядок не страшны.
 
-import { createLink } from './link.js';
+import { EDITION, createLink } from './link.js';
 import { t } from '../lang.js';
 
 const BEAT = 4000; // как часто напоминаем телефонам, что мы здесь
@@ -21,9 +21,10 @@ const newCode = () => String(100000 + (crypto.getRandomValues(new Uint32Array(1)
  * saved   — комната до перезагрузки страницы, см. save();
  * compose — что ещё положить в состояние: { stage, game, options, play };
  * onPeople() — кто-то пришёл, ушёл или пропал; onAct(человек, нажатие);
+ * onNewer(версия) — у телефона страница новее, чем здесь;
  * onLink(n)  — сколько серверов на связи: 0 — телевизор без интернета.
  */
-export function createRoom({ saved, compose, onPeople, onAct, onLink }) {
+export function createRoom({ saved, compose, onPeople, onAct, onNewer, onLink }) {
   const code = saved ? saved.code : newCode();
   const me = Math.random().toString(36).slice(2, 10); // чтобы телефон заметил перезагрузку
   const removed = saved ? saved.removed : []; // кого убрали: с этим кодом они не вернутся
@@ -64,6 +65,7 @@ export function createRoom({ saved, compose, onPeople, onAct, onLink }) {
       Object.keys(refused).forEach((id) => (out[id] = refused[id].why));
       link.send(Object.assign({
         s: last,
+        v: EDITION,
         tv: me,
         host: host(),
         people: people.map(({ id, name, on }) => ({ id, name, on })),
@@ -101,6 +103,7 @@ export function createRoom({ saved, compose, onPeople, onAct, onLink }) {
     if (!card || !/^\w{4,24}$/.test(card.id)) return; // записку мог прислать кто угодно, кто знает код
     const { id } = card;
     const now = Date.now();
+    if (card.v > EDITION) onNewer(card.v);
     let one = people.find((other) => other.id === id);
     let changed = false;
 

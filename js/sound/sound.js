@@ -1,7 +1,7 @@
 // Звуки игры и музыка. Остальные файлы сообщают сюда, что случилось: кубики упали, очки
 // забрали, ход перешёл, — а как это звучит, решается здесь.
 
-import { CRISP, WARM, boom, clack, drop, firework, knock, sigh, splat, tap, whoosh } from './tones.js';
+import { CRISP, WARM, boom, clack, drop, firework, knock, peg, sigh, splat, tap, whoosh } from './tones.js';
 import { SCALE, pitch } from './tune.js';
 import { createBand, near, tuneUp } from './band.js';
 import { desk } from './desk.js';
@@ -24,6 +24,7 @@ let rung = []; // какие заготовки звучали последни�
 // ---------- Заготовки ----------
 
 const DROPS = [70, 76, 82];
+const PEGS = [72, 79];
 const CHEERS = { // реакции: какие ступени SCALE и через сколько секунд друг за другом
   laugh: [[5, 3, 5, 3, 5], 0.085],
   wow: [[1, 6], 0.1],
@@ -49,6 +50,7 @@ function prepare() {
   several('clack', 5, CRISP, clack);
   several('whoosh', 2, CRISP, whoosh);
   DROPS.forEach((note) => order(`drop${note}`, CRISP, (rate) => drop(rate, note)));
+  PEGS.forEach((note) => order(`peg${note}`, CRISP, (rate) => peg(rate, note)));
   tuneUp();
   order('boom', WARM, boom);
   SIGHS.forEach((notes, k) => notes.forEach(([note, time, slide], i) => order(`sigh${k}${i}`, WARM, (rate) => sigh(rate, pitch(note), time, slide))));
@@ -68,10 +70,12 @@ function one(name, count) {
 /** Сыграть звук игры через after секунд; остальное — см. play в desk.js. */
 const ring = (sample, { after = 0, ...how } = {}) => (on.effects ? desk.play(sample, { at: desk.now + after, ...how }) : null);
 
-function chime(note, after, gain, pan = 0) {
-  const base = DROPS.reduce((a, b) => (Math.abs(b - note) < Math.abs(a - note) ? b : a));
-  return ring(take(`drop${base}`), { after, gain, pan, rate: 2 ** ((note - base) / 12) });
+/** Нота, для которой есть заготовка name рядом: её чуть ускоряют или замедляют. */
+function tuned(name, notes, note, how) {
+  const base = notes.reduce((a, b) => (Math.abs(b - note) < Math.abs(a - note) ? b : a));
+  return ring(take(name + base), Object.assign({ rate: 2 ** ((note - base) / 12) }, how));
 }
+const chime = (note, after, gain, pan = 0) => tuned('drop', DROPS, note, { after, gain, pan });
 
 /** Нота ансамбля, но как звук игры: слышна и без музыки. */
 function solo(voice, note, after, gain, hold = 0) {
@@ -243,6 +247,25 @@ export const sound = {
     chord(8, 'C2', 'E3 A3 D4 G4', 0.06, 0);
     [[0, 'G4'], [1, 'C5'], [2, 'E5'], [3, 'G5'], [4.5, 'E5'], [6, 'G5'], [8, 'C6'], [8, 'E5']].forEach(([at, note]) => solo('bell', pitch(note), at * beat, 0.1));
     ring(take('brush0'), { after: 8 * beat, gain: 0.2, wet: 0.4 });
+  },
+
+  /** Фишка идёт: прыжок n-й из of, с каждым нота выше, а последний звонче. */
+  step(n, of, pan = 0) {
+    tuned('peg', PEGS, SCALE[clamp(n, 0, 8)], { gain: n === of ? 0.42 : 0.3, pan });
+  },
+
+  /** Фишку съели: удар, и она улетает. */
+  eat(pan = 0) {
+    ring(take('boom'), { gain: 0.36, pan });
+    ring(one('splat', 2), { gain: 0.2, pan, rate: 1.25 });
+    ring(one('whoosh', 2), { after: 0.05, gain: 0.16, pan, rate: 0.8 });
+    [7, 5, 4, 2, 0].forEach((note, i) => chime(SCALE[note], 0.1 + i * 0.085, 0.1, pan));
+  },
+
+  /** Выпала шестёрка: можно бросить ещё. */
+  six() {
+    solo('bell', pitch('G5'), 0, 0.08, 0.2);
+    solo('bell', pitch('C6'), 0.09, 0.09, 0.7);
   },
 
   /** Кубики стучат в руке, пока их трясут: один стук силой от 0 до 1. */

@@ -5,11 +5,12 @@ import { createDice } from '../dice/dice.js';
 import { createRoom } from './room.js';
 import { createCheerStage, isCheer } from './cheers.js';
 import { qrPicture } from './qr.js';
-import { GAMES, findGame } from '../games.js';
+import { GAMES, MOST, findGame } from '../games.js';
 import { memory } from '../memory.js';
 import { stayAwake } from '../awake.js';
 import { sound } from '../sound/sound.js';
-import { format, lang, t, translate } from '../lang.js';
+import { catchUp } from './link.js';
+import { lang, t, translate } from '../lang.js';
 
 const KEEP = 3 * 60 * 60 * 1000; // столько помним комнату и незаконченную партию: телевизор могли выключить
 const HOPE = 12000; // столько ждём связи, прежде чем жаловаться
@@ -20,7 +21,7 @@ const DOZE = 10 * 60 * 1000; // столько на приглашение ни�
 const spaced = (code) => `${code.slice(0, 3)} ${code.slice(3)}`;
 const defaults = (game) => {
   const out = {};
-  game.options.forEach(({ key, values }) => (out[key] = values[0]));
+  game.options.forEach(({ key, values, usual = values[0] }) => (out[key] = usual));
   return out;
 };
 
@@ -60,6 +61,7 @@ export function createTv({ view, calm }) {
   let room = null;
   let current = GAMES[0]; // во что играем
   let options = defaults(current);
+  let rules = {}; // что выбрано для остальных игр: вернутся к игре — вернётся и это
   let stage = 'lobby'; // 'lobby' — ждём игроков, 'game' — идёт партия
   let paused = null; // незаконченная партия, пока на экране приглашение, см. pause()
   let alone = 0; // таймер: за столом никого нет
@@ -87,6 +89,7 @@ export function createTv({ view, calm }) {
       saved: saved && saved.room,
       onPeople,
       onAct,
+      onNewer: (version) => stage === 'lobby' && catchUp(version), // на телефоне игра новее
       onLink(n) {
         linked = n;
         showLobby();
@@ -102,7 +105,7 @@ export function createTv({ view, calm }) {
         hit,
       }),
     });
-    room.seat(true, current.max);
+    room.seat(true, MOST);
     $('.qr').innerHTML = qrPicture(`${location.origin}${location.pathname}#${room.code}`);
     translate($('.qr'));
     digits.innerHTML = room.code.split('').map((d) => `<b class="tile">${d}</b>`).join('');
@@ -161,15 +164,24 @@ export function createTv({ view, calm }) {
       if (option && option.values.includes(what.value)) options = Object.assign({}, options, { [what.key]: what.value });
       showLobby();
       changed();
-    } else if (what.do === 'cheer' && isCheer(what.id)) cheer(person, what.id);
+    } else if (what.do === 'game' && host && waiting) pickGame(findGame(what.id)); else if (what.do === 'cheer' && isCheer(what.id)) cheer(person, what.id);
     else if (what.do === 'sound' && host && ['effects', 'music'].includes(what.key)) sound.turn(what.key, Boolean(what.value));
     else if (what.do === 'lang' && host) lang.choose(what.id);
-    else if (what.do === 'start' && host && waiting && room.people.length >= current.min) {
+    else if (what.do === 'start' && host && waiting && room.people.length >= current.min && room.people.length <= current.max) {
       paused = null;
       start();
     } else if (what.do === 'resume' && host && waiting && played(person)) resume();
     else if (what.do === 'lobby' && host && !waiting) finish();
     else if (!waiting) table().act(person, what, host);
+  }
+
+  function pickGame(next) {
+    if (next === current) return;
+    rules[current.id] = options;
+    current = next;
+    options = rules[next.id] || defaults(next);
+    showLobby();
+    changed();
   }
 
   /** Реакция с телефона вылетает из плитки того, кто нажал, а помидор ещё и в кого-нибудь попадает. */
@@ -199,7 +211,7 @@ export function createTv({ view, calm }) {
     if (!room || stage !== 'lobby') return;
     const { people } = room;
     guests.textContent = '';
-    for (let i = 0; i < current.max; i++) {
+    for (let i = 0; i < Math.max(current.max, people.length); i++) {
       const one = people[i];
       const seat = document.createElement('li');
       seat.className = one ? `seat tile${one.on ? '' : ' lost'}` : 'seat empty';
@@ -224,12 +236,12 @@ export function createTv({ view, calm }) {
   function advice() {
     if (!linked) return Date.now() - opened < HOPE ? t('Подключаюсь…') : t('Нет связи. Проверь интернет на телевизоре');
     const { people, host } = room;
-    const { min, max } = current, game = current.title();
-    const goal = Object.keys(options).map((key) => format(options[key])).join(', ');
+    const { min, max } = current, game = current.about(options);
     if (!people.length && offer()) return t('Прошлая партия не закончена. Её можно продолжить с телефона');
-    if (!people.length) return t('{game}, {min}–{max} игроков. Кто войдёт раньше всех, тот и ведёт', { game, min, max });
-    if (people.length < min) return t('{game} до {goal}. Нужен ещё хотя бы один телефон', { game, goal });
-    return t('{game} до {goal}. Начинает {name} — кнопкой на телефоне', { game, goal, name: people.find((one) => one.id === host).name });
+    if (!people.length) return t('Кто войдёт раньше всех, тот и ведёт: выбирает игру и начинает');
+    if (people.length < min) return t('{game}. Нужен ещё хотя бы один телефон', { game });
+    if (people.length > max) return t('{game}: не больше {n} игроков', { game: current.title(), n: max });
+    return t('{game}. Начинает {name} — кнопкой на телефоне', { game, name: people.find((one) => one.id === host).name });
   }
 
   /** Кубик показывает, сколько вас: на каждого нового подпрыгивает. */
@@ -257,7 +269,7 @@ export function createTv({ view, calm }) {
 
   function start(saved, from) {
     stage = 'game';
-    room.seat(false, current.max);
+    room.seat(false, MOST);
     dice.finish();
     const guest = from || { q: dice.turn, aim: aim() };
     dice.show(false);
@@ -280,7 +292,7 @@ export function createTv({ view, calm }) {
     const back = table().stop(aim());
     stage = 'lobby';
     sound.mood = 0;
-    room.seat(true, current.max);
+    room.seat(true, MOST);
     reveal();
     changed();
     const { q } = await back;
@@ -326,7 +338,7 @@ export function createTv({ view, calm }) {
 
   /** Счёт партии, которую ещё можно продолжить, — для ведущего. Если очков нет, то и жалеть не о чем. */
   function offer() {
-    return paused && Date.now() - paused.time < KEEP && paused.board.some(({ score }) => score) ? { board: paused.board } : null;
+    return paused && Date.now() - paused.time < KEEP && paused.board.some(({ score }) => score) ? { board: paused.board, game: paused.game } : null;
   }
 
   /** Есть ли кто на связи: за пустым столом не сидим и пустым экраном не светим. */

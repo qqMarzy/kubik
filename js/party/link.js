@@ -8,6 +8,21 @@ const SALT = 'kubik-1'; // сменить, если изменится смыс�
 const ROUNDS = 60000; // перебирать коды подряд долго, а вход не тормозит даже на телевизоре
 const COPIES = 300; // столько последних записок помним, чтобы отбросить их копии
 
+// Номер версии приставки. Прибавить единицу, если старая страница новую игру не покажет: тогда
+// та сторона, что отстала, откроется заново сама.
+export const EDITION = 2;
+
+/** На другой стороне игра новее: открываем страницу заново, но только раз — вдруг обновление сюда ещё не доехало. */
+export function catchUp(version) {
+  try {
+    if (!(version > EDITION) || Number(sessionStorage.getItem('edition')) >= version) return;
+    sessionStorage.setItem('edition', version);
+    location.reload();
+  } catch (e) {
+    // Память закрыта: не рискуем перезагружаться по кругу.
+  }
+}
+
 const encoder = new TextEncoder(), decoder = new TextDecoder();
 const hex = (bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 

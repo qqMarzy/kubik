@@ -13,7 +13,7 @@ import { bustPhrase } from './words.js';
 import { format, t } from '../lang.js';
 import { CROWN } from '../art.js';
 import { fx } from '../fx.js';
-import { center, count, soar } from '../motion.js';
+import { center, count, soar, squeeze } from '../motion.js';
 import { panAt, sound } from '../sound/sound.js';
 
 const ALL = Array.from({ length: DICE }, (_, i) => i);
@@ -167,7 +167,10 @@ export function createTable({ view, calm, root, ring, kept, purse, makeSeat, big
       seat.classList.toggle('won', over && best.includes(i));
       seat.setAttribute('aria-current', !over && i === turn ? 'step' : 'false');
       if ('value' in name) name.value = nameOf(i);
-      else name.textContent = nameOf(i);
+      else if (name.textContent !== nameOf(i)) {
+        name.textContent = nameOf(i);
+        squeeze(name);
+      }
       if (!points.children[0].counting) points.children[0].textContent = format(game.players[i].score);
       points.children[1].textContent = i === turn && staked && !over ? `+${format(staked)}` : '';
     });

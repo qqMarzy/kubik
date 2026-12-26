@@ -121,6 +121,13 @@ export function clack(rate) {
   return finish(ring(blank(rate, 0.04), rate, rattle(bands, 9, (f) => 0.0016 * (5000 / f) ** 0.4)), rate);
 }
 
+/** Фишка прыгнула на клетку: деревянный стук с намёком на ноту. Высоты — как у бруска, по которому ударили посередине. */
+export function peg(rate, pitch) {
+  const f = hertz(pitch);
+  const out = ring(blank(rate, 0.2), rate, [[f, 1, 0.034], [f * 2.76, 0.42, 0.013], [f * 5.4, 0.25, 0.006], [f * 0.5, 0.3, 0.026]]);
+  return finish(mix(out, filter(hiss(rate, 0.02, 0.0004, 0.0028), rate, 'band', 2500, 0.8), 0.55), rate);
+}
+
 /** Кубики полетели: шум пробегает снизу вверх и обратно. */
 export function whoosh(rate, seconds = 0.42) {
   const out = blank(rate, seconds);

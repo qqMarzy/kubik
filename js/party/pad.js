@@ -4,13 +4,14 @@
 import { createGuest } from './guest.js';
 import { createCheerKeys, smear } from './cheers.js';
 import { createHandful } from '../dice/handful.js';
-import { findGame } from '../games.js';
+import { catchUp } from './link.js';
+import { GAMES, findGame } from '../games.js';
 import { memory } from '../memory.js';
 import { stayAwake } from '../awake.js';
 import { sound } from '../sound/sound.js';
 import { settings } from '../settings.js';
 import { forgetTyping } from '../undo.js';
-import { format, lang, t, translate } from '../lang.js';
+import { lang, t, translate } from '../lang.js';
 
 const KEEP = 3 * 60 * 60 * 1000; // столько помним, в какой комнате были
 const NAME = 12;
@@ -148,6 +149,7 @@ export function createPad({ view, calm }) {
       name: me.name,
       onState(next) {
         state = next;
+        catchUp(state.v);
         render();
         settings.refresh();
         // В тебя попали помидором: он долетает и до телефона.
@@ -261,8 +263,10 @@ export function createPad({ view, calm }) {
       body.querySelector('.start').addEventListener('click', () => guest.act({ do: 'start' }));
       body.querySelector('.paused .key').addEventListener('click', () => guest.act({ do: 'resume' }));
       body.querySelector('.settings').addEventListener('click', (event) => {
-        const button = event.target.closest('[data-key]');
-        if (button) guest.act({ do: 'set', key: button.dataset.key, value: Number(button.dataset.value) });
+        const button = event.target.closest('button');
+        if (!button) return;
+        const { game: id, key, value } = button.dataset;
+        guest.act(id ? { do: 'game', id } : { do: 'set', key, value: Number(value) });
       });
       body.querySelector('.crew').addEventListener('click', (event) => {
         const button = event.target.closest('[data-kick]');
@@ -288,24 +292,32 @@ export function createPad({ view, calm }) {
     const board = (state.paused && state.paused.board) || [];
     const paused = body.querySelector('.paused'), [about, scores] = paused.children[0].children;
     paused.hidden = !host || !board.some(({ id }) => id === me.id);
-    about.textContent = t('Незаконченная партия');
-    scores.textContent = board.map(({ name, score }) => `${name} ${format(score)}`.replace(/ /g, '\u00a0')).join(' · ');
+    if (board.length) {
+      const left = findGame(state.paused.game);
+      about.textContent = t('Незаконченная партия');
+      scores.textContent = board.map(({ name, score }) => `${name} ${left.print(score)}`.replace(/ /g, '\u00a0')).join(' · ');
+    }
 
-    const settings = body.querySelector('.settings');
-    settings.innerHTML = !host ? '' : game.options.map(({ key, title: ask, values }) => `
+    const settings = body.querySelector('.settings'), total = state.people.length;
+    settings.innerHTML = !host ? '' : `
+      <div class="choice wide" role="group" aria-label="${t('Мини-игры')}">
+        ${GAMES.map(({ id, title: name, players }) => `<button class="key" data-game="${id}" aria-pressed="${id === game.id}"><b>${name()}</b><span>${players()}</span></button>`).join('')}
+      </div>
+      ${game.options.map(({ key, title: ask, values, hint, print = String }) => `
       <p>${ask()}</p>
       <div class="choice" role="group" aria-label="${ask()}">
-        ${values.map((value) => `<button class="key" data-key="${key}" data-value="${value}" aria-pressed="${state.options[key] === value}"><b>${format(value)}</b></button>`).join('')}
-      </div>`).join('');
+        ${values.map((value) => `<button class="key" data-key="${key}" data-value="${value}" aria-pressed="${state.options[key] === value}"><b>${print(value)}</b>${hint ? `<span>${hint(value, total)}</span>` : ''}</button>`).join('')}
+      </div>`).join('')}`;
 
-    const enough = state.people.length >= game.min;
+    const enough = total >= game.min, many = total > game.max;
     const leader = state.people.find((person) => person.id === state.host);
     body.querySelector('.message').textContent = !enough
       ? t('Ждём ещё хотя бы один телефон')
-      : host || !leader ? '' : t('Начинает {name}. Смотри на телевизор', { name: leader.name });
+      : many ? t('{game}: не больше {n} игроков', { game: game.title(), n: game.max })
+        : host || !leader ? '' : t('Начинает {name}. Смотри на телевизор', { name: leader.name });
     const start = body.querySelector('.start');
     start.hidden = !host;
-    start.disabled = !enough;
+    start.disabled = !enough || many;
   }
 
   function showGame(mine) {

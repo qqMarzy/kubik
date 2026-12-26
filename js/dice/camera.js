@@ -2,23 +2,24 @@
 
 import { HALF } from './physics.js';
 
-const TILT = (64 * Math.PI) / 180; // наклон: 90° — ровно сверху
-export const SIN = Math.sin(TILT);
-export const COS = Math.cos(TILT);
+export const TILT = 64; // обычный наклон в градусах: 90 — ровно сверху
 const LAMP = [-0.28, 0.84, -0.3]; // где лампа, в расстояниях до камеры
 
 export function createCamera() {
   // Всё в пикселях холста, ось y вверх; ratio — сколько их в одном пикселе страницы.
-  const camera = { ratio: 1, width: 1, height: 1, top: 1, cx: 0, cy: 0, focus: 1, unit: 1, far: 9, lamp: [0, 1, 0] };
+  const camera = { ratio: 1, width: 1, height: 1, top: 1, cx: 0, cy: 0, focus: 1, unit: 1, far: 9, sin: 1, cos: 0, lamp: [0, 1, 0] };
   let target = { x: 0, y: 0, unit: 1, far: 9 };
 
   /**
    * Куда смотрит камера, всё в пикселях страницы: x и y — где на экране середина
-   * стола, unit — ширина кубика, far — расстояние до камеры в ширинах кубика.
+   * стола, unit — ширина кубика, far — расстояние до камеры в ширинах кубика; tilt —
+   * наклон, если он особенный.
    */
   function aim(next) {
     target = next;
-    const { x, y, unit, far } = next;
+    const { x, y, unit, far, tilt = TILT } = next;
+    camera.sin = Math.sin((tilt * Math.PI) / 180);
+    camera.cos = Math.cos((tilt * Math.PI) / 180);
     camera.cx = x * camera.ratio;
     camera.cy = camera.top - y * camera.ratio;
     camera.unit = unit * camera.ratio;
@@ -30,9 +31,9 @@ export function createCamera() {
   /** Точка мира → пиксели холста, расстояние до камеры и ширина кубика там. */
   function project(x, y, z) {
     const h = y - HALF;
-    const depth = camera.far - (h * SIN + z * COS);
+    const depth = camera.far - (h * camera.sin + z * camera.cos);
     const k = camera.focus / depth;
-    return { x: camera.cx + x * k, y: camera.cy + (h * COS - z * SIN) * k, depth, scale: k };
+    return { x: camera.cx + x * k, y: camera.cy + (h * camera.cos - z * camera.sin) * k, depth, scale: k };
   }
 
   return Object.assign(camera, {
@@ -50,10 +51,11 @@ export function createCamera() {
     spotAt(x, y, h = 0) {
       const px = (x * camera.ratio - camera.cx) / camera.focus;
       const py = (camera.top - y * camera.ratio - camera.cy) / camera.focus;
-      const dy = COS * py - SIN;
-      const dz = -SIN * py - COS;
-      const t = (h - HALF - camera.far * SIN) / dy;
-      return { x: px * t, z: camera.far * COS + dz * t };
+      const { sin, cos, far } = camera;
+      const dy = cos * py - sin;
+      const dz = -sin * py - cos;
+      const t = (h - HALF - far * sin) / dy;
+      return { x: px * t, z: far * cos + dz * t };
     },
 
     /** Точка мира → место на экране и ширина кубика там, в пикселях страницы. */

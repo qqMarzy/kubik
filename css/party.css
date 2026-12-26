@@ -866,6 +866,14 @@
   margin: 10px 0 6px;
 }
 
+.pad .settings .choice.wide {
+  margin-bottom: 18px;
+}
+
+.pad .settings .choice.wide .key {
+  flex: 0 1 150px;
+}
+
 /* Если всё не поместилось, кнопка «Начать» остаётся на виду, а остальное можно прокрутить. */
 .pad .start {
   position: sticky;
@@ -966,25 +974,25 @@
 .farkle-pad:not([data-scene='wait']) .show,
 .farkle-pad:not([data-scene='wait']):not([data-scene='over']) .race,
 .farkle-pad:not([data-scene='over']) .deeds,
-[data-scene='wait'] .tray,
-[data-scene='over']:not(.won) .tray,
-[data-scene='wait'] .info,
+.farkle-pad[data-scene='wait'] .tray,
+.farkle-pad[data-scene='over']:not(.won) .tray,
+.farkle-pad[data-scene='wait'] .info,
 .farkle-pad.won .race {
   display: none;
 }
 
-[data-scene='over'] .info {
+.farkle-pad[data-scene='over'] .info {
   grid-template-rows: 43px 0;
 }
 
-[data-scene='air'] .words,
-[data-scene='took'] .words {
+.farkle-pad[data-scene='air'] .words,
+.farkle-pad[data-scene='took'] .words {
   position: relative;
   top: 15vh;
 }
 
-[data-scene='took'] h2,
-.won .words h2 {
+.farkle-pad[data-scene='took'] h2,
+.farkle-pad.won .words h2 {
   color: var(--one) !important;
 }
 
@@ -1180,8 +1188,8 @@
   margin-bottom: 12px;
 }
 
-[data-scene='wait'] .actions,
-[data-scene='over'] .actions {
+.farkle-pad[data-scene='wait'] .actions,
+.farkle-pad[data-scene='over'] .actions {
   min-height: 0;
 }
 
@@ -1345,8 +1353,8 @@
     margin-top: 6px;
   }
 
-  [data-scene='air'] .words,
-  [data-scene='took'] .words {
+  .farkle-pad[data-scene='air'] .words,
+  .farkle-pad[data-scene='took'] .words {
     top: 0;
   }
 }

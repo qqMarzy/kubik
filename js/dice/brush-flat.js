@@ -1,11 +1,12 @@
 // Запасная кисть: обычный 2D-холст. Для телевизоров без WebGL 2 и совсем слабых.
 //
 // Кубик — это силуэт со скруглёнными углами, поверх него до трёх видимых граней и
-// точки. Свет считается теми же числами, что в shaders.js, только один раз на грань.
+// точки. Свет считается теми же числами, что в shaders.js, только один раз на грань. Фишка —
+// подошва, бока и круглая голова, закрашенные плавным переходом.
 
 import { HALF, ROUND } from './physics.js';
+import { BALLS, HEAD, outline } from './pawn.js';
 import { AXES, FACES } from './throw.js';
-import { SIN, COS } from './camera.js';
 
 const CORE = HALF - ROUND;
 const SPREAD = 0.232; // от середины грани до точек, как в shaders.js
@@ -47,8 +48,9 @@ function hull(points) {
 
 export function createFlatBrush(canvas, camera, colors) {
   const pen = canvas.getContext('2d');
+  let sides = null; // бока фишки: [радиус, высота], снизу вверх
   const paint = { body: linear(colors.body), pip: linear(colors.pip), one: linear(colors.one), table: linear(colors.table) };
-  const eye = () => [0, HALF + camera.far * SIN, camera.far * COS];
+  const eye = () => [0, HALF + camera.far * camera.sin, camera.far * camera.cos];
 
   const css = (c, a = 1) => `rgba(${c.map((v) => Math.round(Math.min(1, Math.max(0, v)) * 255)).join(',')},${a})`;
   const spot = (p) => {
@@ -101,21 +103,21 @@ export function createFlatBrush(canvas, camera, colors) {
     return color.map((v, i) => Math.pow(v * light[i] * dull[i], 1 / 2.2));
   }
 
-  function drawShadow(die) {
-    const lamp = camera.lamp;
-    const fallen = CORNERS.map((c) => {
-      const p = world(die, c);
-      const k = lamp[1] / (lamp[1] - p[1]);
-      return spot([lamp[0] + (p[0] - lamp[0]) * k, 0, lamp[2] + (p[2] - lamp[2]) * k]);
-    });
-    const outline = hull(fallen);
-    const scale = outline.reduce((sum, p) => sum + p.scale, 0) / outline.length;
+  /** Куда на стол падает тень точки p. */
+  function fall(p) {
+    const lamp = camera.lamp, k = lamp[1] / (lamp[1] - p[1]);
+    return spot([lamp[0] + (p[0] - lamp[0]) * k, 0, lamp[2] + (p[2] - lamp[2]) * k]);
+  }
+
+  /** Тень вещи: points — её точки в мире, lift — на сколько она поднята над столом, power — насколько темна. */
+  function drawShadow(points, size, lift, power = 0.062) {
+    const shade = hull(points.map(fall));
+    const scale = shade.reduce((sum, p) => sum + p.scale, 0) / shade.length;
     // Мягкий край: несколько контуров разной толщины один на другом.
-    const lift = Math.min(1.4, Math.max(0, die.y - HALF * die.size));
-    const soft = (0.42 + lift * 1.2) * die.size * scale;
+    const soft = (0.42 + lift * 1.2) * size * scale;
     pen.lineJoin = 'round';
-    pen.strokeStyle = pen.fillStyle = css(colors.shade, 0.062 / (1 + lift * 0.4));
-    trace(outline);
+    pen.strokeStyle = pen.fillStyle = css(colors.shade, power / (1 + lift * 0.4));
+    trace(shade);
     for (let i = 0; i < LAYERS; i++) {
       pen.lineWidth = Math.max(0.5, soft * (i / (LAYERS - 1)));
       pen.stroke();
@@ -199,18 +201,63 @@ export function createFlatBrush(canvas, camera, colors) {
     }
   }
 
+  const raised = (y) => Math.min(1.4, Math.max(0, y));
+  const ring = (r, y) => Array.from({ length: 16 }, (_, i) => [r * Math.cos((i * Math.PI) / 8), y, r * Math.sin((i * Math.PI) / 8)]);
+
+  function drawPawn(pawn) {
+    if (!sides) {
+      const { lines, crease } = outline();
+      sides = lines.slice(crease + 1).map(([r, y]) => [r, y]).reverse();
+    }
+    const { rot } = pawn, axis = [rot[3], rot[4], rot[5]];
+    const top = spot(world(pawn, [0, HEAD.y, 0])), foot = spot(world(pawn, [0, 0, 0]));
+    const color = paint[pawn.color] || (paint[pawn.color] = linear(colors[pawn.color]));
+    // Бока — слева и справа от оси, если смотреть от камеры.
+    const from = eye(), ray = [pawn.x - from[0], pawn.y - from[1], pawn.z - from[2]];
+    const u = [axis[1] * ray[2] - axis[2] * ray[1], axis[2] * ray[0] - axis[0] * ray[2], axis[0] * ray[1] - axis[1] * ray[0]];
+    const far = Math.hypot(u[0], u[1], u[2]) || 1;
+    const flank = (k) => sides.map(([r, y]) => {
+      const p = world(pawn, [0, y, 0]), wide = (k * r * pawn.size) / Math.sqrt(pawn.squash) / far;
+      return spot([p[0] + u[0] * wide, p[1] + u[1] * wide, p[2] + u[2] * wide]);
+    });
+    const wide = 0.5 * foot.scale * pawn.size;
+    const body = pen.createLinearGradient(foot.x - wide, foot.y, foot.x + wide, foot.y);
+    body.addColorStop(0, css(lit(color, [-0.75, 0.45, 0.48], pawn)));
+    body.addColorStop(0.35, css(lit(color, [-0.3, 0.6, 0.74], pawn)));
+    body.addColorStop(1, css(lit(color, [0.8, 0.1, 0.59], pawn).map((v) => v * 0.8)));
+    pen.fillStyle = css(lit(color, [0, -0.2, 0.98], pawn).map((v) => v * 0.7));
+    trace(hull(ring(0.5, 0).concat(ring(0.5, 0.075)).map((p) => spot(world(pawn, p)))));
+    pen.fill();
+    pen.fillStyle = body;
+    trace(hull(ring(0.5, 0.075).map((p) => spot(world(pawn, p)))));
+    pen.fill();
+    trace(flank(-1).concat(flank(1).reverse()));
+    pen.fill();
+    const r = HEAD.r * pawn.size * top.scale;
+    const head = pen.createRadialGradient(top.x - r * 0.25, top.y - r * 0.4, r * 0.1, top.x, top.y, r);
+    head.addColorStop(0, css(lit(color, [-0.3, 0.95, 0], pawn).map((v) => v * 0.8 + 0.2)));
+    head.addColorStop(0.35, css(lit(color, [-0.2, 0.9, 0.4], pawn)));
+    head.addColorStop(1, css(lit(color, [0.5, -0.1, 0.86], pawn).map((v) => v * 0.85)));
+    pen.fillStyle = head;
+    pen.beginPath();
+    pen.arc(top.x, top.y, r, 0, 7);
+    pen.fill();
+  }
+
   return {
-    draw({ dice, waves, marks }) {
+    draw({ dice, pawns, waves, marks }) {
       pen.setTransform(1, 0, 0, 1, 0, 0);
       pen.clearRect(0, 0, camera.width, camera.height);
       waves.forEach(drawLine);
-      dice.forEach(drawShadow);
+      dice.forEach((die) => drawShadow(CORNERS.map((c) => world(die, c)), die.size, raised(die.y - HALF * die.size)));
+      pawns.forEach((pawn) => drawShadow([].concat(...BALLS.map(([y, r]) => ring(r * 0.8, y).map((p) => world(pawn, p)))), pawn.size, raised(pawn.y), 0.036));
       marks.forEach(drawLine);
       dice
-        .map((die) => ({ die, depth: camera.project(die.x, die.y, die.z).depth }))
-        .filter(({ die, depth }) => depth > die.size + 0.4)
+        .map((die) => ({ depth: camera.project(die.x, die.y, die.z).depth, size: die.size, show: () => drawDie(die) }))
+        .concat(pawns.map((pawn) => ({ depth: camera.project(pawn.x, pawn.y + 0.6 * pawn.size, pawn.z).depth, size: pawn.size, show: () => drawPawn(pawn) })))
+        .filter(({ size, depth }) => depth > size + 0.4)
         .sort((a, b) => b.depth - a.depth)
-        .forEach(({ die }) => drawDie(die));
+        .forEach(({ show }) => show());
     },
   };
 }

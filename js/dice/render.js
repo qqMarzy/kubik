@@ -151,7 +151,7 @@ export function createRenderer(canvas, palette, { tv = false, onMove = () => {} 
 
   // ---------- Картинка ----------
 
-  let scene = { dice: [], waves: [], marks: [] };
+  let scene = { dice: [], pawns: [], waves: [], marks: [] };
   let later = 0;
   let moving = 0;
 
@@ -167,7 +167,14 @@ export function createRenderer(canvas, palette, { tv = false, onMove = () => {} 
 
   /** Нарисовать; если кисть ещё не закончила наводить красоту, она продолжит в следующих кадрах. */
   function show() {
-    later = brush.draw(scene) ? requestAnimationFrame(show) : 0;
+    let more = false;
+    try {
+      more = brush.draw(scene);
+    } catch (error) {
+      if (level >= FLAT) throw error;
+      onBack(error); // видеокарта не поняла то, что понадобилось впервые: рисуем проще
+    }
+    later = more ? requestAnimationFrame(show) : 0;
   }
 
   take();
@@ -185,15 +192,15 @@ export function createRenderer(canvas, palette, { tv = false, onMove = () => {} 
 
     /**
      * dice — кубики { x, y, z, rot, size, squash, dim, blur }, blur — что кубик
-     * сделал за время кадра { x, y, z, axis, angle };
+     * сделал за время кадра { x, y, z, axis, angle }; pawns — фишки, см. pawns.js;
      * waves и marks — светлые линии под тенью и поверх неё:
      * { x, z, radius, width, color, power, square, angle };
      * fresh — это первый кадр нового движения.
      */
-    draw({ dice, waves = [], marks = [], fresh = false }) {
+    draw({ dice, pawns = [], waves = [], marks = [], fresh = false }) {
       watch(fresh);
       stir();
-      scene = { dice, waves, marks };
+      scene = { dice, pawns, waves, marks };
       cancelAnimationFrame(later);
       show();
     },

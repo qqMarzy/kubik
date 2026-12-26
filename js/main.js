@@ -1,12 +1,15 @@
 // Запуск и переключение экранов:
 //   #        главный: один кубик и вход в игры
 //   #farkle  Фаркл на одном телефоне
+//   #ludo    Лудо на одном телефоне
 //   #tv      приставка, большой экран
 //   #pad     телефон-джойстик: ввести код; #123456 — сразу войти в комнату
 
 import { createRenderer } from './dice/render.js';
 import { createHome } from './home.js';
 import { createFarkle } from './farkle/screen.js';
+import { createLudo } from './ludo/screen.js';
+import { COLORS } from './ludo/board.js';
 import { createTv } from './party/tv.js';
 import { createPad } from './party/pad.js';
 import { settings } from './settings.js';
@@ -24,16 +27,12 @@ const TV = /SMART-TV|SmartTV|Web0S|webOS\.TV|NetCast|HbbTV|BRAVIA|Android TV|Goo
 
 function start() {
   mixPaints();
-  const view = createRenderer(document.getElementById('dice'), {
-    table: color('table'),
-    shade: color('shade'),
-    wave: color('wave'),
-    body: color('die'),
-    pip: color('pip'),
-    one: color('one'),
-  }, { tv: TV.test(navigator.userAgent), onMove: shade });
+  const palette = { table: color('table'), shade: color('shade'), wave: color('wave'), body: color('die'), pip: color('pip'), one: color('one') };
+  COLORS.forEach((name) => (palette[name] = color(name))); // фишки
+  const view = createRenderer(document.getElementById('dice'), palette, { tv: TV.test(navigator.userAgent), onMove: shade });
   const home = createHome({ view, calm });
   const farkle = createFarkle({ view, calm });
+  const ludo = createLudo({ view, calm });
   const tv = createTv({ view, calm });
   const pad = createPad({ view, calm });
   let current = null;
@@ -47,6 +46,7 @@ function start() {
   function pick() {
     const { hash } = location;
     if (hash === '#farkle') return farkle;
+    if (hash === '#ludo') return ludo;
     if (hash === '#tv') return tv;
     if (hash === '#pad' || /^#\d{6}$/.test(hash)) return pad;
     return home;

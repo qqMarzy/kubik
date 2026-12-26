@@ -20,6 +20,7 @@
   <link rel="stylesheet" href="css/style.css">
   <link rel="stylesheet" href="css/farkle.css">
   <link rel="stylesheet" href="css/party.css">
+  <link rel="stylesheet" href="css/ludo.css">
   <script>
     // Браузер Samsung на телефоне сам перекрашивает страницы в тёмное: как от этого
     // уберечься, написано в css/repaint.css
@@ -57,6 +58,9 @@
   <link rel="modulepreload" href="js/dice/brush-gl.js">
   <link rel="modulepreload" href="js/dice/brush-quick.js">
   <link rel="modulepreload" href="js/dice/stage.js">
+  <link rel="modulepreload" href="js/dice/sheet.js">
+  <link rel="modulepreload" href="js/dice/pawn.js">
+  <link rel="modulepreload" href="js/dice/pawns.js">
   <link rel="modulepreload" href="js/dice/brush-flat.js">
   <link rel="modulepreload" href="js/dice/shaders.js">
   <link rel="modulepreload" href="js/farkle/screen.js">
@@ -69,10 +73,21 @@
   <link rel="modulepreload" href="js/farkle/rules.js">
   <link rel="modulepreload" href="js/farkle/words.js">
   <link rel="modulepreload" href="js/farkle/rulebook.js">
+  <link rel="modulepreload" href="js/ludo/screen.js">
+  <link rel="modulepreload" href="js/ludo/table.js">
+  <link rel="modulepreload" href="js/ludo/board.js">
+  <link rel="modulepreload" href="js/ludo/crew.js">
+  <link rel="modulepreload" href="js/ludo/tv.js">
+  <link rel="modulepreload" href="js/ludo/pad.js">
+  <link rel="modulepreload" href="js/ludo/game.js">
+  <link rel="modulepreload" href="js/ludo/field.js">
+  <link rel="modulepreload" href="js/ludo/words.js">
+  <link rel="modulepreload" href="js/ludo/rulebook.js">
   <link rel="modulepreload" href="js/party/tv.js">
   <link rel="modulepreload" href="js/party/pad.js">
   <link rel="modulepreload" href="js/party/cheers.js">
   <link rel="modulepreload" href="js/party/shake.js">
+  <link rel="modulepreload" href="js/party/fist.js">
   <link rel="modulepreload" href="js/party/room.js">
   <link rel="modulepreload" href="js/party/guest.js">
   <link rel="modulepreload" href="js/party/link.js">
@@ -107,6 +122,10 @@
       <a class="tile game" href="#farkle">
         <b data-t>Фаркл</b>
         <span id="farkle-note">2–6 игроков</span>
+      </a>
+      <a class="tile game" href="#ludo">
+        <b data-t>Лудо</b>
+        <span id="ludo-note">2–4 игрока</span>
       </a>
       <a class="tile game" id="party" href="#pad">
         <b>Телевизор</b>
@@ -143,6 +162,9 @@
       </div>
     </footer>
   </main>
+
+  <!-- Лудо на одном телефоне. Внутри всё рисует js/ludo/screen.js -->
+  <main id="ludo" class="screen ludo away" hidden></main>
 
   <!-- Приставка: игра на телевизоре, управление с телефонов. Внутри всё рисует js/party -->
   <main id="tv" class="screen tv away" hidden></main>

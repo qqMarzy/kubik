@@ -285,7 +285,46 @@
   filter: url(#paint-on-olive);
 }
 
-/* ---------- Картинки из js/art.js ---------- */
+/* ---------- Лудо ---------- */
+
+.repaint .seat.tile.red { --paint: url(#paint-red); }
+.repaint .seat.tile.green { --paint: url(#paint-green); }
+.repaint .seat.tile.blue { --paint: url(#paint-blue); }
+.repaint .seat.tile.yellow { --paint: url(#paint-yellow); }
+
+.repaint .seat.tile.yellow > .name,
+.repaint .seat.tile.yellow > .pegs {
+  filter: url(#paint-on-yellow);
+}
+
+.repaint .seat.tile:not(.yellow)[class*='at-'] > .name,
+.repaint .seat.tile:not(.yellow)[class*='at-'] > .pegs,
+.repaint .ludo-pad .seat.me:not(.yellow) > .name,
+.repaint .seat.me.tile:not(.yellow) > .pegs {
+  filter: none;
+}
+
+.repaint .seat:not(.yellow) .pegs .on,
+.repaint .seat[class*='at-']::after,
+.repaint .rings .ring,
+.repaint .rings .disc {
+  filter: url(#paint-die);
+}
+
+.repaint .rings .red { filter: url(#paint-red); }
+.repaint .rings .green { filter: url(#paint-green); }
+.repaint .rings .blue { filter: url(#paint-blue); }
+.repaint .rings .yellow { filter: url(#paint-yellow); }
+
+.repaint .board .ways {
+  filter: url(#paint-die-side);
+}
+
+.repaint .board .under {
+  filter: url(#paint-board-side) drop-shadow(0 6px 9px rgba(23, 15, 48, 0.36));
+}
+
+/* ---------- Картинки из js/art.js и доска Лудо ---------- */
 
 .repaint svg [fill='var(--die)'] { filter: url(#paint-die); }
 .repaint svg [fill='var(--die-side)'] { filter: url(#paint-die-side); }
@@ -298,6 +337,17 @@
 .repaint svg [fill='var(--tomato)'] { filter: url(#paint-tomato); }
 .repaint svg [fill='var(--tomato-side)'] { filter: url(#paint-tomato-side); }
 .repaint svg [fill='var(--wave)'] { filter: url(#paint-wave); }
+.repaint svg [fill='var(--board)'] { filter: url(#paint-board); }
+.repaint svg [fill='var(--plum)'] { filter: url(#paint-plum); }
+.repaint svg [fill='var(--plum-side)'] { filter: url(#paint-plum-side); }
+.repaint svg [fill='var(--red)'] { filter: url(#paint-red); }
+.repaint svg [fill='var(--red-side)'] { filter: url(#paint-red-side); }
+.repaint svg [fill='var(--green)'] { filter: url(#paint-green); }
+.repaint svg [fill='var(--green-side)'] { filter: url(#paint-green-side); }
+.repaint svg [fill='var(--blue)'] { filter: url(#paint-blue); }
+.repaint svg [fill='var(--blue-side)'] { filter: url(#paint-blue-side); }
+.repaint svg [fill='var(--yellow)'] { filter: url(#paint-yellow); }
+.repaint svg [fill='var(--yellow-side)'] { filter: url(#paint-yellow-side); }
 .repaint svg [stroke='var(--die)'] { filter: url(#line-die); }
 .repaint svg [stroke='var(--pip)'] { filter: url(#line-pip); }
 .repaint svg [stroke='var(--olive)'] { filter: url(#line-olive); }

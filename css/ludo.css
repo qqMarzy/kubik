@@ -1,0 +1,613 @@
+/* Лудо: доска, плитки игроков в цвете их фишек и три экрана — общий телефон, телевизор и
+   джойстик. Телевизор старый, поэтому в его части нет inset, min(), gap у flex и :has(). */
+
+/* ---------- Доска ---------- */
+
+.board,
+.board svg,
+.board .rings {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.board {
+  pointer-events: none;
+}
+
+.board svg {
+  overflow: visible;
+}
+
+.board .under {
+  filter: drop-shadow(0 6px 9px rgba(23, 15, 48, 0.36));
+}
+
+/* Чем можно пойти: под фишкой расходится кольцо, а там, куда она встанет, — мишень её цвета. */
+.rings i {
+  position: absolute;
+  border-radius: 50%;
+}
+
+.rings .disc {
+  --face: var(--die);
+  background: var(--face);
+}
+
+.rings .ring {
+  border: 0.085em solid var(--die);
+  animation: ring 1.15s ease-out infinite;
+}
+
+@keyframes ring {
+  0% {
+    transform: scale(0.8);
+    opacity: 0;
+  }
+
+  25% {
+    opacity: 1;
+  }
+
+  100% {
+    transform: scale(1.5);
+    opacity: 0;
+  }
+}
+
+/* ---------- Плитки игроков ---------- */
+
+.rings .red,
+.seat.tile.red {
+  --face: var(--red);
+  --side: var(--red-side);
+}
+
+.rings .green,
+.seat.tile.green {
+  --face: var(--green);
+  --side: var(--green-side);
+}
+
+.rings .blue,
+.seat.tile.blue {
+  --face: var(--blue);
+  --side: var(--blue-side);
+}
+
+.rings .yellow,
+.seat.tile.yellow {
+  --face: var(--yellow);
+  --side: var(--yellow-side);
+}
+
+.seat.tile.red,
+.seat.tile.green,
+.seat.tile.blue {
+  color: var(--die);
+}
+
+.seat.tile.yellow {
+  color: var(--on-yellow);
+}
+
+/* Чей ход, видно по светлой рамке, а цвет у плитки всегда свой. */
+
+.seat[class*='at-']::after {
+  content: '';
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  bottom: -9px;
+  left: -4px;
+  border: 3px solid var(--die);
+  border-radius: 17px;
+  opacity: 0;
+}
+
+.seat[class*='at-'].turn::after {
+  opacity: 1;
+}
+
+.pegs {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 18px;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.pegs i {
+  width: 11px;
+  height: 11px;
+  margin: 0 3px;
+  border-radius: 50%;
+  background: rgba(23, 15, 48, 0.3);
+}
+
+.pegs .on {
+  background: var(--die);
+}
+
+.seat.yellow .pegs .on {
+  background: var(--on-yellow);
+}
+
+/* ---------- Один телефон на всех ---------- */
+
+.ludo {
+  --die-width: 60px;
+  display: flex;
+  flex-direction: column;
+  max-width: 560px;
+  margin: 0 auto;
+  padding: 0 0 16px;
+  padding: env(safe-area-inset-top) 0 max(16px, calc(env(safe-area-inset-bottom) + 4px));
+}
+
+.ludo .bar {
+  flex: none;
+  color: var(--flash);
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.ludo .bar .icon {
+  color: var(--ink);
+}
+
+.ludo .bar p {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.duo {
+  display: flex;
+  flex: none;
+  justify-content: space-between;
+  height: 66px;
+  padding: 6px 12px 0;
+}
+
+.duo .seat {
+  flex: 0 0 38%;
+  max-width: 170px;
+  height: 48px;
+  padding-top: 4px;
+}
+
+.duo .at-1,
+.duo .at-2 {
+  margin-left: auto;
+}
+
+.duo .seat .name {
+  color: inherit;
+  font-weight: 600;
+}
+
+.duo .crown {
+  top: -16px;
+  left: -12px;
+  width: 42px;
+}
+
+.ludo.setup .seat {
+  display: grid;
+  align-content: center;
+  padding-top: 0;
+}
+
+.ludo.setup .seat .name {
+  height: 36px;
+  pointer-events: auto;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.ludo.setup .pegs,
+.ludo.setup .tray,
+.ludo:not(.setup) .ask {
+  display: none;
+}
+
+.ludo .ground {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  margin: 0 9px;
+  pointer-events: auto;
+}
+
+.ludo .tray {
+  position: relative;
+  flex: none;
+  height: 112px;
+}
+
+.ask {
+  display: grid;
+  grid-template-columns: auto auto;
+  align-items: center;
+  justify-content: center;
+  gap: 12px 16px;
+  flex: none;
+  padding: 4px 14px 8px;
+  color: var(--flash);
+  font-size: 17px;
+  font-weight: 500;
+}
+
+.ask .choice {
+  gap: 9px;
+  margin: 0 0 4px;
+}
+
+.ask .choice .key {
+  min-width: 52px;
+  min-height: 50px;
+  padding: 0 10px;
+}
+
+.ludo .panel .tally {
+  height: 34px;
+  color: var(--flash);
+  font-size: 18px;
+  font-weight: 600;
+  text-align: center;
+}
+
+/* ---------- Телевизор ---------- */
+
+.ludo-tv .seat {
+  position: absolute;
+  max-width: none;
+  width: calc(var(--u) * 31.5);
+  height: calc(var(--u) * 14);
+  padding: calc(var(--u) * 1.6) calc(var(--u) * 1) 0;
+}
+
+.ludo-tv .at-0,
+.ludo-tv .at-1 {
+  top: calc(50% - var(--u) * 38);
+}
+
+.ludo-tv .at-2,
+.ludo-tv .at-3 {
+  bottom: calc(50% - var(--u) * 38);
+}
+
+.ludo-tv .at-0,
+.ludo-tv .at-3 {
+  left: calc(var(--u) * 3);
+}
+
+.ludo-tv .at-1,
+.ludo-tv .at-2 {
+  right: calc(var(--u) * 3);
+}
+
+.ludo-tv .seat::after {
+  top: calc(var(--u) * -0.9);
+  right: calc(var(--u) * -0.9);
+  bottom: calc(var(--u) * -1.8);
+  left: calc(var(--u) * -0.9);
+  border-width: calc(var(--u) * 0.5);
+  border-radius: calc(var(--u) * 3.2);
+}
+
+.ludo-tv .seat .name {
+  font-size: calc(var(--u) * 4.4);
+}
+
+.ludo-tv .pegs {
+  height: calc(var(--u) * 4.6);
+  font-size: calc(var(--u) * 3.2);
+}
+
+.ludo-tv .pegs i {
+  width: calc(var(--u) * 2.3);
+  height: calc(var(--u) * 2.3);
+  margin: 0 calc(var(--u) * 0.6);
+}
+
+.ludo-tv .crown {
+  left: calc(var(--u) * -1.4);
+}
+
+/* Что делает тот, чей ход: у верхних игроков под плиткой, у нижних — над ней. */
+.ludo-tv .status {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: calc(var(--u) * 33.5);
+  height: calc(var(--u) * 10);
+  color: var(--flash);
+  text-align: center;
+  font-size: calc(var(--u) * 3.3);
+  font-weight: 500;
+  line-height: 1.25;
+}
+
+.ludo-tv .status.at-0,
+.ludo-tv .status.at-1 {
+  top: calc(50% - var(--u) * 21.6);
+}
+
+.ludo-tv .status.at-2,
+.ludo-tv .status.at-3 {
+  bottom: calc(50% - var(--u) * 22.6);
+}
+
+.ludo-tv .status.at-0,
+.ludo-tv .status.at-3 {
+  left: calc(var(--u) * 1.6);
+}
+
+.ludo-tv .status.at-1,
+.ludo-tv .status.at-2 {
+  right: calc(var(--u) * 1.6);
+}
+
+.ludo-tv .status.big {
+  font-size: calc(var(--u) * 7);
+  font-weight: 700;
+}
+
+/* ---------- Джойстик ---------- */
+
+.ludo-pad {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  min-height: 0;
+}
+
+.ludo-pad .words {
+  flex: none;
+  width: 100%;
+  height: 66px;
+  padding: 0 16px;
+  text-align: center;
+}
+
+.ludo-pad .words h2 {
+  overflow: hidden;
+  color: var(--flash);
+  font-size: 29px;
+  font-weight: 700;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ludo-pad .words p {
+  margin-top: 2px;
+  font-size: 16px;
+  font-weight: 500;
+}
+
+.ludo-pad .ground {
+  position: relative;
+  flex: 1;
+  width: calc(100% - 10px);
+  min-height: 0;
+}
+
+.ludo-pad .tray {
+  position: relative;
+  flex: none;
+  width: 100%;
+  height: 128px;
+  touch-action: none;
+}
+
+.ludo-pad .call {
+  touch-action: none;
+}
+
+.ludo-pad .seat.me {
+  position: absolute;
+  bottom: 14px;
+  left: 14px;
+  width: 104px;
+  height: 46px;
+  padding-top: 4px;
+}
+
+.ludo-pad .seat.me .name {
+  overflow: hidden;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.ludo-pad .seat.me.turn {
+  transform: none;
+}
+
+.ludo-pad .panel {
+  flex: none;
+  width: 100%;
+}
+
+.ludo-pad .panel .cheers {
+  margin-bottom: 6px;
+}
+
+.ludo-pad .tally {
+  min-height: 0;
+  text-align: center;
+}
+
+.ludo-pad .actions {
+  min-height: 60px;
+}
+
+.ludo-pad[data-scene='wait'] .actions,
+.ludo-pad[data-scene='over'] .actions {
+  min-height: 0;
+}
+
+.ludo-pad[data-scene='over'] .tray,
+.ludo-pad:not([data-scene='over']) .deeds {
+  display: none;
+}
+
+.ludo-pad .deeds {
+  margin: 10px 0 8px;
+}
+
+.ludo-pad.won .words h2 {
+  color: var(--one);
+}
+
+@media (max-height: 660px) {
+  .duo {
+    height: 54px;
+    padding-top: 3px;
+  }
+
+  .duo .seat {
+    height: 42px;
+    padding-top: 2px;
+  }
+
+  .ludo .tray {
+    height: 88px;
+  }
+
+  .ask {
+    gap: 6px 14px;
+    font-size: 16px;
+  }
+
+  .ask .choice .key {
+    min-height: 40px;
+  }
+
+  .ludo .panel .tally {
+    height: 26px;
+  }
+
+  .ludo-pad .words {
+    height: 52px;
+  }
+
+  .ludo-pad .words h2 {
+    font-size: 24px;
+  }
+
+  .ludo-pad .words p {
+    margin-top: 0;
+    font-size: 15px;
+  }
+
+  .ludo-pad .tray {
+    height: 100px;
+  }
+
+  .ludo-pad .actions {
+    min-height: 54px;
+  }
+}
+
+@media (max-width: 370px) {
+  .ludo .bar {
+    font-size: 16px;
+  }
+
+  .ask .choice .key {
+    min-width: 46px;
+  }
+}
+
+/* ---------- Телефон на боку: доска слева, остальное справа ---------- */
+
+@media (max-height: 540px) and (min-aspect-ratio: 1/1) {
+  .ludo,
+  .ludo-pad {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 280px;
+    max-width: 900px;
+  }
+
+  .ludo {
+    grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+    padding-bottom: 8px;
+  }
+
+  .ludo > *,
+  .ludo-pad > * {
+    grid-column: 2;
+  }
+
+  .ludo .ground,
+  .ludo-pad .ground {
+    grid-column: 1;
+    grid-row: 1 / 6;
+    width: auto;
+    margin: 6px 0;
+  }
+
+  .ludo .tray,
+  .ludo-pad .tray {
+    height: auto;
+    min-height: 84px;
+  }
+
+  .ludo .panel {
+    grid-row: 5;
+  }
+
+  .ask {
+    align-content: center;
+    padding: 0 12px;
+    font-size: 15px;
+  }
+
+  .ask .choice .key {
+    min-width: 44px;
+  }
+
+  .ludo .panel .tally {
+    height: auto;
+    min-height: 26px;
+    font-size: 16px;
+  }
+
+  .ludo-pad {
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    justify-items: center;
+  }
+
+  .ludo-pad .ground {
+    align-self: stretch;
+    justify-self: stretch;
+  }
+
+  .ludo-pad .panel {
+    grid-row: 3;
+    align-self: end;
+  }
+
+  .ludo-pad .deeds {
+    align-self: center;
+    padding: 0;
+  }
+
+  .ludo-pad .deeds p {
+    min-width: 0;
+    margin: 0 3px;
+  }
+
+  .ludo-pad .deeds span {
+    font-size: 11px;
+  }
+}

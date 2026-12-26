@@ -1,6 +1,6 @@
 // Телефон в комнате: рассказывает телевизору, кто он и что нажато, и слушает ответ.
 
-import { createLink } from './link.js';
+import { EDITION, createLink } from './link.js';
 import { lang } from '../lang.js';
 
 const BEAT = 4000; // как часто напоминаем о себе
@@ -31,7 +31,7 @@ export function createGuest({ code, id, name, onState, onQuiet, onLink }) {
     },
   });
 
-  const send = () => link.send({ id, name, lang: lang.id, got: last, acts });
+  const send = () => link.send({ id, name, v: EDITION, lang: lang.id, got: last, acts });
 
   function receive(state) {
     if (!state || !state.s) return;

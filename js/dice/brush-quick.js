@@ -1,19 +1,18 @@
 // Быстрая кисть: картинка та же, что у главной, но рисовать её в десять с лишним раз легче.
 // Она для телевизоров: экран у них большой, а видеокарта слабее, чем в телефоне.
 //
-// Кубики рисуются сеткой на отдельный лист, каждый в свою клетку, и остаются там: пока
-// кубик лежит, его готовую картинку только переносят на экран. Тени мягкие, поэтому
-// считаются на листе в несколько раз мельче экрана и растягиваются.
+// Кубики рисуются сеткой на отдельный лист, см. sheet.js: пока кубик лежит, его готовую
+// картинку только переносят на экран. Тени мягкие, поэтому считаются на листе в несколько
+// раз мельче экрана и растягиваются.
 
 import { HALF, ROUND } from './physics.js';
 import { REACH, STILL } from './brush-gl.js';
 import { createStage, crowdOf } from './stage.js';
+import { RESTING, createSheet, paper } from './sheet.js';
+import { PAWN_SOURCES, createPawns, lookOf } from './pawns.js';
 import { TABLE_VERT, SOFT_FRAG, SPREAD_FRAG, DIE_VERT, MOVE_VERT, MOVE_FRAG, REST_VERT, REST_FRAG, STAMP_FRAG } from './shaders.js';
 
 const SOFT = 4; // во столько раз лист с тенями мельче экрана
-const MOVING = 4, MOST = 6; // столько раз рисуется кубик, пока движется: из этого выходит смаз…
-const RESTING = 16; // …а столько — лежащий: у него гладкие края
-const TOUCHES = 1; // лежащих кубиков за кадр, которым наводим гладкие края
 
 const CORE = HALF - ROUND;
 const ARC = 5; // отрезков на половине скругления
@@ -54,10 +53,10 @@ function mesh() {
 /** Не вышло — бросает ошибку; events — см. stage.js. */
 export function createQuickBrush(canvas, camera, colors, events) {
   const shape = mesh();
-  let sheet = null; // лист с кубиками: сторона клетки, сколько их в ряду и всего
+  let sheet = null; // лист с кубиками и фишками
+  let crew = null;
   let soft = null; // лист с тенями
-  let cells = []; // что в какой клетке: { die, now, copies, x, y, w, h }
-  let shaded = []; // для каких кубиков посчитаны тени
+  let shaded = []; // для чего посчитаны тени
 
   const stage = createStage(canvas, camera, colors, events, {
     soft: [TABLE_VERT, SOFT_FRAG],
@@ -65,8 +64,8 @@ export function createQuickBrush(canvas, camera, colors, events) {
     move: [MOVE_VERT, MOVE_FRAG],
     rest: [REST_VERT, REST_FRAG],
     stamp: [DIE_VERT, STAMP_FRAG],
-  }, (gl) => {
-    sheet = soft = null;
+  }, PAWN_SOURCES, (gl) => {
+    soft = sheet = crew = null;
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
     gl.bufferData(gl.ARRAY_BUFFER, shape.spots, gl.STATIC_DRAW);
     gl.enableVertexAttribArray(0);
@@ -75,39 +74,24 @@ export function createQuickBrush(canvas, camera, colors, events) {
     gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, shape.order, gl.STATIC_DRAW);
   });
 
-  /** Картинка в видеопамяти, на которой можно рисовать. */
-  function paper(old, width, height, format) {
-    const { gl } = stage;
-    if (old) {
-      gl.deleteTexture(old.texture);
-      gl.deleteFramebuffer(old.frame);
-    }
-    const texture = gl.createTexture(), frame = gl.createFramebuffer();
-    gl.bindTexture(gl.TEXTURE_2D, texture);
-    gl.texStorage2D(gl.TEXTURE_2D, 1, format, width, height);
-    [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T].forEach((side) => gl.texParameteri(gl.TEXTURE_2D, side, gl.CLAMP_TO_EDGE));
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, frame);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
-    return { texture, frame, width, height };
-  }
-
   const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
   const poseOf = ({ x, y, z, size, squash, rot }) => [x, y, z, size, squash, rot[0], rot[1], rot[2], rot[3], rot[4], rot[5]];
+  const lens = () => [camera.cx, camera.cy, camera.focus, camera.far, camera.sin];
 
   // ---------- Тени ----------
 
-  /** Посчитать тени, если кубики сдвинулись. */
-  function shade(dice) {
+  /** Посчитать тени, если что-то сдвинулось. */
+  function shade(dice, pawns) {
     const { gl } = stage;
     const width = Math.ceil(camera.width / SOFT), height = Math.ceil(camera.height / SOFT);
-    const now = [].concat([camera.cx, camera.cy, camera.focus, camera.far], ...dice.map(poseOf));
+    const now = lens().concat(...dice.map(poseOf), ...pawns.map(lookOf));
     if (soft && soft.width === width && soft.height === height && same(now, shaded)) return;
-    if (!soft || soft.width !== width || soft.height !== height) soft = paper(soft, width, height, gl.R8);
+    if (!soft || soft.width !== width || soft.height !== height) soft = paper(gl, soft, width, height, gl.R8);
     shaded = now;
     gl.bindFramebuffer(gl.FRAMEBUFFER, soft.frame);
     gl.viewport(0, 0, width, height);
     gl.clear(gl.COLOR_BUFFER_BIT);
+    if (pawns.length) crew.shade(pawns, true);
     const at = stage.use('soft');
     for (const die of dice) {
       stage.place(at, die);
@@ -117,12 +101,11 @@ export function createQuickBrush(canvas, camera, colors, events) {
   }
 
   /** Растянуть их на стол: только там, где они есть. */
-  function spread(dice) {
-    if (!dice.length) return;
+  function spread(patches) {
+    if (!patches.length) return;
     const { gl } = stage;
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-    for (const die of dice) {
-      const [a, b, c, d] = stage.shadeOf(die);
+    for (const [a, b, c, d] of patches) {
       for (const [x, z] of [[a, b], [c, b], [a, d], [c, d]]) {
         const spot = camera.project(x, 0, z);
         x0 = Math.min(x0, spot.x);
@@ -140,7 +123,7 @@ export function createQuickBrush(canvas, camera, colors, events) {
 
   // ---------- Кубики ----------
 
-  /** Разложить кубики по клеткам листа. Возвращает, что куда рисовать, дальние раньше. */
+  /** Кубики как вещи для листа. */
   function lay(dice) {
     const list = [];
     dice.forEach((die, i) => {
@@ -153,112 +136,55 @@ export function createQuickBrush(canvas, camera, colors, events) {
       const x = Math.floor(Math.min(spot.x, was.x) - r), y = Math.floor(Math.min(spot.y, was.y) - r);
       const others = crowdOf(dice, i);
       list.push({
-        die, blur, others, x, y,
+        key: die, x, y,
         w: Math.ceil(Math.max(spot.x, was.x) + r) - x,
         h: Math.ceil(Math.max(spot.y, was.y) + r) - y,
         depth: spot.depth,
-        pixel: spot.depth / camera.focus / die.size,
-        rush: Math.hypot(spot.x - was.x, spot.y - was.y) + (Math.abs(blur.angle) * ball * camera.focus) / close, // на сколько точек сдвинулся за кадр
-        now: [camera.cx, camera.cy, camera.focus, camera.far, die.dim, blur.x, blur.y, blur.z, blur.angle].concat(poseOf(die), ...others.map(poseOf)),
+        rush: Math.hypot(spot.x - was.x, spot.y - was.y) + (Math.abs(blur.angle) * ball * camera.focus) / close,
+        now: lens().concat([die.dim, blur.x, blur.y, blur.z, blur.angle], poseOf(die), ...others.map(poseOf)),
+        draw: (copies, side) => draw(die, blur, others, x, y, copies, side),
       });
     });
-    return list.sort((a, b) => b.depth - a.depth);
+    return list;
   }
 
-  /** Лист, на котором хватит места всем. */
-  function unfold(list) {
+  function draw(die, blur, others, x, y, copies, side) {
     const { gl } = stage;
-    const side = Math.max(...list.map(({ w, h }) => Math.max(w, h)));
-    if (sheet && side <= sheet.side && list.length <= sheet.total) return;
-    const total = list.length > 1 ? Math.max(list.length, 6) : 1, row = Math.ceil(Math.sqrt(total * 1.4));
-    const most = Math.floor(gl.getParameter(gl.MAX_TEXTURE_SIZE) / row);
-    const room = Math.min(Math.max(Math.ceil((side * 1.25) / 16) * 16, sheet ? sheet.side : 0), most);
-    sheet = Object.assign(paper(sheet, room * row, room * Math.ceil(total / row), gl.RGBA8), { side: room, row, total });
-    gl.bindFramebuffer(gl.FRAMEBUFFER, sheet.frame);
-    gl.clear(gl.COLOR_BUFFER_BIT);
-    cells = Array.from({ length: total }, () => null);
+    const at = stage.use(copies < RESTING ? 'move' : 'rest');
+    stage.place(at, die);
+    stage.dress(at, die, others);
+    gl.uniform3f(at.uMove, blur.x, blur.y, blur.z);
+    gl.uniform4f(at.uTurn, blur.axis[0], blur.axis[1], blur.axis[2], blur.angle);
+    gl.uniform3f(at.uCell, x, y, side);
+    gl.uniform1f(at.uCopies, copies);
+    gl.uniform1f(at.uPixel, camera.project(die.x, die.y, die.z).depth / camera.focus / die.size);
+    gl.drawElementsInstanced(gl.TRIANGLES, shape.order.length, gl.UNSIGNED_SHORT, 0, copies);
   }
 
-  /** Нарисовать на листе всех, кто сдвинулся. Возвращает true, если лежащим ещё наводить края. */
-  function paint(list) {
-    const { gl } = stage;
-    const dice = list.map(({ die }) => die);
-    const todo = [];
-    let rough = [];
-    for (const one of list) {
-      let k = cells.findIndex((cell) => cell && cell.die === one.die);
-      if (k < 0) k = cells.findIndex((cell) => !cell || !dice.includes(cell.die));
-      const old = cells[k];
-      one.cell = k;
-      if (old && old.die === one.die && same(old.now, one.now)) {
-        one.copies = old.copies;
-        if (old.copies < RESTING) rough.push(one);
-      } else {
-        one.copies = Math.min(MOST, Math.max(MOVING, Math.ceil(one.rush / 6)));
-        todo.push(one);
-      }
-      cells[k] = one;
-    }
-    rough.slice(0, todo.length ? 0 : TOUCHES).forEach((one) => {
-      one.copies = RESTING;
-      todo.push(one);
-    });
-    rough = list.filter(({ copies }) => copies < RESTING);
-    if (!todo.length) return rough.length > 0;
-
-    gl.bindFramebuffer(gl.FRAMEBUFFER, sheet.frame);
-    gl.blendFunc(gl.ONE, gl.ONE);
-    gl.enable(gl.CULL_FACE);
-    gl.enable(gl.SCISSOR_TEST);
-    for (const { die, blur, others, x, y, cell, copies, pixel } of todo) {
-      const at = stage.use(copies < RESTING ? 'move' : 'rest');
-      const { side } = sheet, left = (cell % sheet.row) * side, low = Math.floor(cell / sheet.row) * side;
-      gl.viewport(left, low, side, side);
-      gl.scissor(left, low, side, side);
-      gl.clear(gl.COLOR_BUFFER_BIT);
-      stage.place(at, die);
-      stage.dress(at, die, others);
-      gl.uniform3f(at.uMove, blur.x, blur.y, blur.z);
-      gl.uniform4f(at.uTurn, blur.axis[0], blur.axis[1], blur.axis[2], blur.angle);
-      gl.uniform3f(at.uCell, x, y, side);
-      gl.uniform1f(at.uCopies, copies);
-      gl.uniform1f(at.uPixel, pixel);
-      gl.drawElementsInstanced(gl.TRIANGLES, shape.order.length, gl.UNSIGNED_SHORT, 0, copies);
-    }
-    gl.disable(gl.SCISSOR_TEST);
-    gl.disable(gl.CULL_FACE);
-    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    return rough.length > 0;
-  }
-
-  /** Перенести готовые картинки на экран. */
-  function stamp(list) {
-    if (!list.length) return;
-    const { gl } = stage, at = stage.use('stamp');
-    gl.bindTexture(gl.TEXTURE_2D, sheet.texture);
-    for (const { x, y, w, h, cell } of list) {
-      gl.uniform2i(at.uFrom, (cell % sheet.row) * sheet.side - x, Math.floor(cell / sheet.row) * sheet.side - y);
-      gl.uniform4f(at.uRect, x, y, x + Math.min(w, sheet.side), y + Math.min(h, sheet.side));
-      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-    }
+  /** У листа есть место и для фишек, если они бывают: тогда он ещё и помнит, что ближе. */
+  function prepare(solid) {
+    if (sheet && (!solid || crew)) return;
+    if (solid) crew = createPawns(stage, camera);
+    if (sheet) sheet.close();
+    sheet = createSheet(stage, solid);
   }
 
   return {
     /** Возвращает true, если картинку ещё есть куда улучшить: тогда её стоит нарисовать снова. */
-    draw({ dice, waves, marks }) {
+    draw({ dice, pawns, waves, marks }) {
       const { gl } = stage;
       if (gl.isContextLost()) return false;
-      const list = lay(dice);
-      if (list.length) unfold(list);
-      const more = paint(list);
-      if (dice.length) shade(dice);
+      prepare(pawns.length > 0);
+      const list = lay(dice).concat(pawns.length ? crew.lay(pawns) : []).sort((a, b) => b.depth - a.depth); // дальние раньше
+      const more = sheet.paint(list);
+      if (dice.length || pawns.length) shade(dice, pawns);
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.viewport(0, 0, camera.width, camera.height);
       gl.clear(gl.COLOR_BUFFER_BIT);
       stage.glows(waves);
-      spread(dice);
+      spread(dice.map(stage.shadeOf).concat(pawns.map((pawn) => crew.shadeOf(pawn))));
       stage.glows(marks);
-      stamp(list);
+      sheet.stamp(list);
       return more;
     },
 

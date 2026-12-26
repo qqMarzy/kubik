@@ -4,9 +4,11 @@
 // Здесь общие формулы, тень на столе, светлые линии на столе (волны и отметки) и сам
 // кубик — в двух видах. Главная кисть (brush-gl.js) для каждой точки экрана ищет, где луч
 // встретит кубик. Быстрая (brush-quick.js) рисует готовую сетку скруглённого куба, а
-// освещает его теми же формулами, поэтому выглядят они одинаково.
+// освещает его теми же формулами, поэтому выглядят они одинаково. Фишки настольных игр обе
+// кисти рисуют сеткой, см. pawn.js.
 
 import { HALF, ROUND } from './physics.js';
+import { BALLS, HEAD } from './pawn.js';
 
 const SAMPLES = 4; // столько раз за кадр рисуется кубик: сглаживание краёв и смаз в полёте
 export const NEAR = 5; // от стольких соседей кубик принимает тень
@@ -123,6 +125,37 @@ ${soft ? '  color = vec4(dark);' : `  dark = clamp(dark + grain(gl_FragCoord.xy)
 
 export const SHADOW_FRAG = shadow(13, false);
 export const SOFT_FRAG = shadow(9, true);
+
+/** Тень фишки: для неё фишка — это несколько шаров, один над другим. */
+const pawnShadow = (soft) => `${COMMON}
+in vec2 vSpot;
+out vec4 color;
+uniform vec4 uPatch;
+uniform vec3 uShade;
+const vec2 BALLS[${BALLS.length}] = vec2[${BALLS.length}](${BALLS.map(([y, r]) => `vec2(${f(y)}, ${f(r)})`).join(', ')});
+
+void main() {
+  vec3 g = vec3(vSpot.x, 0.0, vSpot.y), l = normalize(uLamp - g);
+  float key = 1.0, sky = 1.0;
+  for (int i = 0; i < ${BALLS.length}; i++) {
+    vec3 d = uPos + (uRot * vec3(0.0, BALLS[i].x, 0.0)) * uGrow - g;
+    float r = BALLS[i].y * uGrow.x, far = length(d), t = dot(d, l);
+    if (t > 0.0) {
+      float s = clamp((length(d - l * t) - r) / (LAMP_SIZE * t + 0.02), -1.0, 1.0);
+      key = min(key, 0.25 * (1.0 + s) * (1.0 + s) * (2.0 - s));
+    }
+    sky *= 1.0 - clamp(d.y / far + 0.12, 0.0, 1.0) * min(r * r / (far * far), 1.0) * 0.8;
+  }
+  float dark = 1.0 - pow(clamp(0.46 * key + 0.54 * sky * sky, 0.0, 1.0), 0.4545);
+
+  vec2 rim = min(vSpot - uPatch.xy, uPatch.zw - vSpot);
+  dark *= smoothstep(0.0, 0.4 * uGrow.x, min(rim.x, rim.y));
+${soft ? '  color = vec4(dark);' : `  dark = clamp(dark + grain(gl_FragCoord.xy) * 0.0135 * smoothstep(0.0, 0.004, dark), 0.0, 1.0);
+  color = vec4(uShade * dark, dark);`}
+}`;
+
+export const PAWN_SHADOW_FRAG = pawnShadow(false);
+export const PAWN_SOFT_FRAG = pawnShadow(true);
 
 // Быстрая кисть считает тени на маленькой картинке, а здесь растягивает её на стол.
 export const SPREAD_FRAG = `${COMMON}
@@ -469,4 +502,60 @@ uniform ivec2 uFrom; // насколько картинка сдвинута о�
 
 void main() {
   color = texelFetch(uAtlas, ivec2(gl_FragCoord.xy) + uFrom, 0);
+}`;
+
+// ---------- Фишка ----------
+
+// Фишка закрывает сама себя: голова — тело. Поэтому у каждого снимка свой слой глубины,
+// следующий ближе предыдущего, а внутри слоя видно только то, что впереди.
+export const PAWN_VERT = `${COMMON}
+layout(location = 0) in vec3 aSpot;
+layout(location = 1) in vec4 aSide; // наклон поверхности и сколько видно неба
+uniform vec3 uMove;
+uniform vec3 uCell;
+uniform float uCopies;
+out vec3 vSpot;
+out vec3 vWorld;
+out vec3 vSide;
+out float vSky;
+flat out float vCopy;
+
+void main() {
+  vCopy = float(gl_InstanceID);
+  vSpot = aSpot;
+  vSky = aSide.w;
+  vSide = uRot * aSide.xyz / uGrow;
+  vWorld = (uRot * aSpot) * uGrow + uPos - uMove * (vCopy + 0.5) / uCopies;
+
+  vec3 d = vWorld - vec3(0.0, H, 0.0);
+  float up = d.y * uTilt.y - d.z * uTilt.x;
+  float w = uView.w - (d.y * uTilt.x + d.z * uTilt.y);
+  vec2 shift = fract(vCopy * vec2(0.7548777, 0.5698403) + 0.5 / uCopies) - 0.5;
+  float middle = uView.w - ((uPos.y + ${f(HEAD.y / 2)} * uGrow.y - H) * uTilt.x + uPos.z * uTilt.y);
+  float deep = clamp((w - middle) / (3.2 * uGrow.y) + 0.5, 0.0, 1.0);
+  gl_Position = vec4((2.0 * (uView.xy + shift - uCell.xy) / uCell.z - 1.0) * w + 2.0 * vec2(d.x, up) * uView.z / uCell.z,
+    (1.0 - 2.0 * (vCopy + 1.0 - deep) / uCopies) * w, w);
+}`;
+
+export const PAWN_FRAG = `${COMMON}${FACE}
+in vec3 vSpot;
+in vec3 vWorld;
+in vec3 vSide;
+in float vSky;
+flat in float vCopy;
+out vec4 color;
+uniform float uCopies;
+
+void main() {
+  vec3 n = normalize(vSide), l = normalize(uLamp - vWorld);
+  vec2 seen = vec2(vSky, 1.0);
+  // Тень от головы на теле.
+  if (vSpot.y < ${f(HEAD.y - HEAD.r * 0.7)}) {
+    vec3 d = uPos + (uRot * vec3(0.0, ${f(HEAD.y)}, 0.0)) * uGrow - vWorld;
+    float t = dot(d, l), s = clamp((length(d - l * t) - ${f(HEAD.r)} * uGrow.x) / (LAMP_SIZE * max(t, 0.0) + 0.04), -1.0, 1.0);
+    seen.y = 0.25 * (1.0 + s) * (1.0 + s) * (2.0 - s);
+  }
+  vec3 ray = normalize(vWorld - vec3(0.0, H + uTilt.x * uView.w, uTilt.y * uView.w));
+  vec3 c = shine(vWorld, n, n, ray, seen, false, 0.0);
+  color = vec4(clamp(c / uCopies + grain(gl_FragCoord.xy + vCopy * vec2(5.3, 9.7)) / 255.0, 0.0, 1.0), 1.0 / uCopies);
 }`;

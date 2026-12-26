@@ -7,7 +7,7 @@ import { cheatSheet } from './rulebook.js';
 import { eventPhrase, fillNote, goalPhrase, sumUp, winPhrase } from './words.js';
 import { format, t, translate } from '../lang.js';
 import { fx } from '../fx.js';
-import { center } from '../motion.js';
+import { center, squeeze } from '../motion.js';
 import { panAt, sound } from '../sound/sound.js';
 
 /** root — место на экране; changed() — разослать телефонам новое состояние. */
@@ -162,7 +162,10 @@ export function createFarkleTv({ view, calm, root, changed }) {
     },
 
     save: () => table.game && { game: table.game, event: table.event, ids },
-    layout: table.relayout,
+    layout() {
+      ring.querySelectorAll('.seat .name').forEach(squeeze);
+      table.relayout();
+    },
 
     /** Телевизор заговорил на другом языке. */
     relabel() {

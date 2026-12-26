@@ -11,6 +11,7 @@
 // 8. Звуки без перегруза и щелчков по краям, музыка играет без пропусков и не вылезает из нот.
 // 9. Все надписи переведены на все языки, а лишних переводов и непереводимых надписей нет.
 // 10. Для каждого цвета из картинок есть краска, которую не испортит браузер Samsung.
+// 11. Лудо: поле как на настоящей доске, ходы по правилам, партии на 2–4 игроков заканчиваются.
 
 import { readFileSync, readdirSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
@@ -22,6 +23,8 @@ import { toss } from '../js/dice/toss.js';
 import { yaw } from '../js/dice/math.js';
 import { BUSTS, bestPick, score } from '../js/farkle/rules.js';
 import { diceLeft, endTurn, leaders, newGame, pot, rank, roll } from '../js/farkle/game.js';
+import { HOUSES, LAST, TRAIL, YARD, YARDS, cellOf, spotOf } from '../js/ludo/field.js';
+import * as ludo from '../js/ludo/game.js';
 import { qrCells } from '../js/party/qr.js';
 import * as tones from '../js/sound/tones.js';
 import { MOODS, SCALE, createTune } from '../js/sound/tune.js';
@@ -98,6 +101,12 @@ console.log(`Таблица: ${THROWS.length} бросков, отпечаток
       times.push(Math.max(...paths.map((p) => p.length)));
       dice = paths.map((p) => p.rest);
     }
+  }
+  // Один кубик в тесном месте под доской Лудо.
+  const narrow = { x0: -3, x1: 3, z0: -0.875, z1: 0.875 };
+  for (let round = 0; round < 60; round++) {
+    const value = fairValue(), { good, paths: [{ rest }] } = toss([{ x: random(-2, 2), z: 0, q: yaw(random(-0.4, 0.4)) }], [value], narrow);
+    if (!good || topValue(rest.q) !== value) fail('кубик в тесном месте лёг криво или не тем числом');
   }
   if (clean / tries < 0.97) fail(`горсть: чисто легли только ${clean} из ${tries}`);
   console.log(`Горсть: ${tries} бросков, чисто легли ${clean}; обычно ${middle(times)} с, расчёт ${middle(costs)} мс`);
@@ -290,7 +299,7 @@ console.log(`Таблица: ${THROWS.length} бросков, отпечаток
 {
   const { CRISP, WARM } = tones;
   const all = {
-    knock: () => tones.knock(CRISP, Math.random(), random(1, 2.2)), clack: () => tones.clack(CRISP), tap: () => tones.tap(CRISP),
+    knock: () => tones.knock(CRISP, Math.random(), random(1, 2.2)), clack: () => tones.clack(CRISP), tap: () => tones.tap(CRISP), peg: () => tones.peg(CRISP, 72),
     whoosh: () => tones.whoosh(CRISP), drop: () => tones.drop(CRISP, 76), boom: () => tones.boom(WARM), splat: () => tones.splat(CRISP), firework: () => tones.firework(CRISP), sigh: () => tones.sigh(WARM, 60, 0.6, 2),
     bell: () => tones.bell(WARM, 77), keys: () => tones.keys(WARM, 60), pad: () => tones.pad(WARM, 60), bass: () => tones.bass(WARM, 38),
     kick: () => tones.kick(CRISP), brush: () => tones.brush(CRISP), hat: () => tones.hat(CRISP), shaker: () => tones.shaker(CRISP), snap: () => tones.snap(CRISP),
@@ -387,9 +396,67 @@ console.log(`Таблица: ${THROWS.length} бросков, отпечаток
   for (const [mark] of read('js/art.js').matchAll(/(fill|stroke)="var\(--[\w-]+\)"/g)) {
     if (!layer.includes(`[${mark.replace(/"/g, "'")}]`)) fail(`css/repaint.css: нет краски для ${mark} из js/art.js`);
   }
+  for (const color of ['green', 'blue', 'yellow', 'red', 'plum']) {
+    for (const name of [color, `${color}-side`]) if (!layer.includes(`[fill='var(--${name})']`)) fail(`css/repaint.css: нет краски --${name} для доски Лудо`);
+  }
   for (const [, name] of layer.matchAll(/url\(#(?:paint|line|fill)-([\w-]+)\)/g)) {
     if (!new RegExp(`--${name}: #[\\da-f]{6};`).test(colours)) fail(`css/repaint.css: цвета --${name} нет в :root`);
   }
+}
+
+// ---------- 11 ----------
+{
+  const apart = (a, b) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]);
+  const taken = new Set(TRAIL.concat(...HOUSES).map(String));
+  if (TRAIL.length !== 40 || taken.size !== 56) fail('Лудо: клетки повторяются');
+  TRAIL.forEach((spot, i) => apart(spot, TRAIL[(i + 1) % 40]) !== 1 && fail(`Лудо: дорожка рвётся после клетки ${i}`));
+  HOUSES.forEach((house, corner) => {
+    const way = [TRAIL[cellOf(corner, LAST)], ...house, [5, 5]];
+    way.slice(1).forEach((spot, i) => apart(spot, way[i]) !== 1 && fail(`Лудо: дом ${corner} не на месте`));
+    if (YARDS[corner].some((a) => TRAIL.some((b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.95))) fail(`Лудо: угол ${corner} налезает на дорожку`);
+  });
+  if (String(TRAIL[0]) !== '0,3' || String(TRAIL[10]) !== '7,0') fail('Лудо: старт не на своей клетке');
+
+  let games = 0, rolls = 0;
+  for (let round = 0; round < 1800; round++) {
+    const n = 2 + (round % 3), count = 2 + (Math.floor(round / 3) % 3);
+    const game = ludo.newGame(Array.from({ length: n }, (_, i) => `Игрок ${i + 1}`), count, round % n);
+    let tries = 0;
+    for (let left = 6000; game.phase !== 'over'; left--) {
+      if (!left) fail('Лудо: партия не заканчивается');
+      const who = game.turn, { pieces } = game.players[who], before = JSON.stringify(game.players);
+      if (game.phase === 'ready') {
+        const value = fairValue();
+        ludo.roll(game, value);
+        rolls++;
+        tries++;
+        continue;
+      }
+      const list = ludo.moves(game), six = game.roll === 6;
+      if (game.phase === 'stuck') {
+        if (list.length) fail('Лудо: ход есть, а его не дают');
+        const alone = !pieces.some((place) => place >= 0 && place <= LAST);
+        ludo.skip(game);
+        if ((game.turn === who) !== (six || (alone && tries < ludo.TRIES))) fail('Лудо: попыток не столько, сколько положено');
+        if (game.turn !== who || six) tries = 0;
+        if (JSON.stringify(game.players) !== before) fail('Лудо: фишки сдвинулись без хода');
+        continue;
+      }
+      const { piece, to } = list[Math.floor(random(0, list.length))], from = pieces[piece];
+      if (from === YARD ? !six || to !== 0 : to - from !== game.roll) fail(`Лудо: с ${from} на ${to} при ${game.roll}`);
+      const done = ludo.move(game, piece);
+      if (done.eaten && game.players[done.eaten[0]].pieces[done.eaten[1]] !== YARD) fail('Лудо: съеденная фишка осталась на поле');
+      const spots = [].concat(...game.players.map(({ corner, pieces: places }) => places.map((place, k) => String(spotOf(corner, place, k)))));
+      if (new Set(spots).size !== n * count) fail('Лудо: две фишки на одной клетке');
+      if (game.phase !== 'over' && game.turn !== (six ? who : (who + 1) % n)) fail('Лудо: ход перешёл не туда');
+      tries = 0;
+    }
+    const best = ludo.winner(game), sum = (key) => game.players.reduce((all, one) => all + one[key], 0);
+    if (best !== game.turn || ludo.rank(game, best) !== 1 || ludo.passed(game.players[best]) < 90) fail('Лудо: победил не тот');
+    if (sum('ate') !== sum('lost')) fail('Лудо: съеденных и потерянных фишек не поровну');
+    games++;
+  }
+  console.log(`Лудо: ${games} партий на 2–4 игроков, в среднем ${Math.round(rolls / games)} бросков`);
 }
 
 if (!process.exitCode) console.log('✓ всё сходится');
