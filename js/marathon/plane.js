@@ -24,7 +24,7 @@ export const ring = (x, z, r, steps = 36) => Array.from({ length: steps }, (_, i
 });
 
 /** Как растянуть прямоугольник w × h, чтобы его углы (по кругу, с левого верхнего) встали в точки p. */
-function warp(w, h, p) {
+export function warp(w, h, p) {
   const [a, b, c, d] = p;
   const dx1 = b.x - c.x, dx2 = d.x - c.x, dx3 = a.x - b.x + c.x - d.x;
   const dy1 = b.y - c.y, dy2 = d.y - c.y, dy3 = a.y - b.y + c.y - d.y;

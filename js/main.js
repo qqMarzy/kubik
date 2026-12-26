@@ -2,6 +2,7 @@
 //   #        главный: один кубик и вход в игры
 //   #farkle  Фаркл на одном телефоне
 //   #ludo    Лудо на одном телефоне
+//   #tycoon  «Магнат» на одном телефоне
 //   #tv      приставка, большой экран
 //   #pad     телефон-джойстик: ввести код; #123456 — сразу войти в комнату
 
@@ -12,6 +13,7 @@ import { createLudo } from './ludo/screen.js';
 import { HUES } from './marathon/hues.js';
 import { createTv } from './party/tv.js';
 import { createPad } from './party/pad.js';
+import { renew } from './games.js';
 import { settings } from './settings.js';
 import { shade } from './awake.js';
 import { lang, t } from './lang.js';
@@ -36,6 +38,7 @@ function start() {
   const tv = createTv({ view, calm });
   const pad = createPad({ view, calm });
   let current = null;
+  let tycoon = null; // «Магнат» большой и нужен не всем: он загрузится, когда его откроют
 
   // Телевизор сразу открывает приставку: набирать адрес подлиннее на пульте — мука.
   if (TV.test(navigator.userAgent)) {
@@ -47,9 +50,20 @@ function start() {
     const { hash } = location;
     if (hash === '#farkle') return farkle;
     if (hash === '#ludo') return ludo;
+    if (hash === '#tycoon') return tycoon || openTycoon;
     if (hash === '#tv') return tv;
     if (hash === '#pad' || /^#\d{6}$/.test(hash)) return pad;
     return home;
+  }
+
+  /** Загрузить «Магнат». Не вышло — остаёмся на главном экране. */
+  async function openTycoon() {
+    try {
+      const { createTycoon } = await import('./tycoon/screen.js');
+      tycoon = createTycoon({ view, calm });
+    } catch (e) {
+      if (!renew()) location.hash = '';
+    }
   }
 
   function resize() {
@@ -69,7 +83,12 @@ function start() {
   let queue = Promise.resolve();
   function route() {
     queue = queue.then(async () => {
-      const next = pick();
+      let next = pick();
+      if (next === openTycoon) {
+        await openTycoon();
+        next = pick();
+        if (next === openTycoon) return;
+      }
       if (next === current) {
         if (next.follow) next.follow();
         return;

@@ -68,7 +68,7 @@ export function createHome({ view, calm }) {
   function label() {
     note.textContent = throws ? t('Бросок {n}', { n: throws }) : t('Нажми, чтобы бросить');
     $('farkle-note').textContent = memory.read('farkle') ? t('Продолжить партию') : t('2–6 игроков');
-    $('ludo-note').textContent = memory.read('ludo') ? t('Продолжить партию') : t('2–8 игроков');
+    ['ludo', 'tycoon'].forEach((id) => ($(`${id}-note`).textContent = memory.read(id) ? t('Продолжить партию') : t('2–8 игроков')));
     // Большой экран — это телевизор, маленький — джойстик к нему.
     const big = matchMedia('(min-width: 900px) and (min-height: 440px)').matches;
     const party = $('party');

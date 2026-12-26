@@ -11,6 +11,7 @@ import { passed } from './ludo/game.js';
 import { choices, timePhrase, usual } from './ludo/words.js';
 import { rulebook as marathonRules } from './marathon/rulebook.js';
 import { minutesOf } from './evening/words.js';
+import { kinds } from './tycoon/words.js';
 import { format, percent, plural, t } from './lang.js';
 
 export const GAMES = [
@@ -52,6 +53,27 @@ export const GAMES = [
     // Вместо счёта — какая часть пути пройдена.
     board: ({ game, ids }) => (game.phase === 'over' ? null : game.players.map((player, i) => ({ id: ids[i], name: player.name, score: passed(game, i) }))),
     print: (score) => percent(score / 100),
+  },
+  {
+    id: 'tycoon',
+    title: () => t('Магнат'),
+    players: () => t('2–8 игроков'),
+    min: 2,
+    max: 8,
+    options: [{
+      key: 'kind',
+      title: () => t('Какая партия'),
+      values: [1, 2, 3],
+      usual: 2,
+      print: (kind) => kinds(4)[kind - 1].name,
+      named: true,
+      hint: (kind, players) => kinds(players)[kind - 1].time,
+    }],
+    about: ({ kind }) => [t('Магнат, быстрая партия'), t('Магнат'), t('Магнат до последнего')][kind - 1],
+    load: () => import('./tycoon/index.js'),
+    rules: () => `<p>${t('Загружаю игру…')}</p>`,
+    board: ({ game, ids }) => (!game || game.phase === 'over' ? null : game.players.map(({ name, cash }, i) => ({ id: ids[i], name, score: cash }))),
+    print: format,
   },
   {
     id: 'marathon',

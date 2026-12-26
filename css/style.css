@@ -344,7 +344,7 @@ a {
   }
 }
 
-/* На телефоне игры в ряд, а под ними — широкая плитка приставки. */
+/* На телефоне плитки в два ряда по две. */
 @media (max-width: 600px) and (min-height: 481px) {
   .games {
     flex-wrap: wrap;
@@ -354,11 +354,6 @@ a {
   .tile.game {
     flex: 1 1 36%;
     margin: 0 6px 16px;
-  }
-
-  #party {
-    flex-basis: 90%;
-    max-width: 392px;
   }
 }
 

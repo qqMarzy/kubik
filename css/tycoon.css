@@ -1,0 +1,1916 @@
+/* «Магнат»: город на столе, дома, фигурки и всё, что вокруг. Цвета игроков — .hue-… из marathon.css. */
+
+/* ---------- Город ---------- */
+
+.city,
+.streets {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* Свой слой: фигурки в нём лежат по порядку, от дальних к ближним, и не вылезают поверх карточек. */
+.city {
+  z-index: 0;
+}
+
+.city > canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+}
+
+.halo {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  fill: none;
+  stroke: var(--flash);
+  stroke-linejoin: round;
+}
+
+.halo.hue-red,
+.halo.hue-blue,
+.halo.hue-yellow,
+.halo.hue-green,
+.halo.hue-pink,
+.halo.hue-teal,
+.halo.hue-orange {
+  stroke: var(--face);
+}
+
+/* ---------- Середина кольца: кто ходит, кубики и плитки игроков. 1 --k — примерно сотая доля её высоты ---------- */
+
+.plaza {
+  position: absolute;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  color: var(--ink);
+  text-align: center;
+  pointer-events: none;
+}
+
+.news {
+  flex: none;
+  height: calc(var(--k) * 11);
+}
+
+.news.away {
+  opacity: 0;
+}
+
+.news b {
+  display: inline-block;
+  overflow: hidden;
+  max-width: 100%;
+  padding: 0 calc(var(--k) * 2);
+  border-radius: calc(var(--k) * 1.6);
+  color: var(--flash);
+  font-size: calc(var(--k) * 4.4);
+  font-weight: 700;
+  line-height: 1.32;
+  white-space: nowrap;
+}
+
+.news[class*='hue-'] b {
+  background: var(--face);
+  color: var(--on);
+}
+
+.news span {
+  display: block;
+  margin-top: calc(var(--k) * 0.6);
+  color: var(--flash);
+  font-size: calc(var(--k) * 3.2);
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+/* Победа. */
+.news.grand span {
+  margin-top: calc(var(--k) * 0.2);
+  color: var(--citron);
+  font-size: calc(var(--k) * 3.7);
+  font-weight: 700;
+}
+
+.felt {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.felt .call {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+
+.wire {
+  position: absolute;
+  bottom: calc(var(--k) * 1);
+  left: 0;
+  width: 100%;
+  font-size: calc(var(--k) * 2.8);
+  font-weight: 500;
+  line-height: 1.25;
+  transition: opacity 0.25s;
+}
+
+.wire.away {
+  opacity: 0;
+}
+
+/* Плитки игроков: на телевизоре в ряд, на телефоне — по две. */
+.rich {
+  display: flex;
+  flex: none;
+  justify-content: center;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.magnate {
+  position: relative;
+  flex: 0 1 calc(var(--k) * 24);
+  min-width: 0;
+  height: calc(var(--k) * 10.6);
+  margin: 0 calc(var(--k) * 0.6) calc(var(--k) * 1);
+  padding: calc(var(--k) * 0.9) calc(var(--k) * 1) 0;
+  border-radius: calc(var(--k) * 1.8);
+  background: var(--face);
+  color: var(--on);
+}
+
+.magnate .name {
+  display: block;
+  overflow: hidden;
+  width: 100%;
+  font-size: calc(var(--k) * 3.1);
+  font-weight: 500;
+  line-height: 1.3;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.magnate .cash {
+  display: block;
+  font-size: calc(var(--k) * 3.9);
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.magnate .coin,
+.ticket ~ .price .coin,
+.swap .coin,
+.owner .coin,
+.leaf.is-over .coin {
+  width: 0.8em;
+  height: 0.8em;
+  margin-right: 0.22em;
+  vertical-align: -0.06em;
+}
+
+/* Семь и восемь плиток в ряд: на монету рядом с числом места уже нет. */
+.plaza:not(.tall) .of-7 .cash,
+.plaza:not(.tall) .of-8 .cash {
+  font-size: calc(var(--k) * 3.6);
+}
+
+.plaza:not(.tall) .of-7 .coin,
+.plaza:not(.tall) .of-8 .coin {
+  display: none;
+}
+
+.magnate .things {
+  position: absolute;
+  top: calc(var(--k) * -1.6);
+  right: calc(var(--k) * -0.6);
+}
+
+.magnate .things svg {
+  width: calc(var(--k) * 4);
+  height: calc(var(--k) * 4);
+}
+
+.magnate .crown {
+  display: none;
+}
+
+.magnate.won .crown {
+  display: block;
+  position: absolute;
+  top: calc(var(--k) * -3);
+  left: calc(var(--k) * -1.6);
+  width: calc(var(--k) * 7);
+  transform: rotate(-14deg);
+}
+
+/* Чей ход, видно по светлой рамке. */
+.magnate.turn::after,
+.magnate.won::after {
+  content: '';
+  position: absolute;
+  top: calc(var(--k) * -0.7);
+  right: calc(var(--k) * -0.7);
+  bottom: calc(var(--k) * -1.3);
+  left: calc(var(--k) * -0.7);
+  border: calc(var(--k) * 0.45) solid var(--flash);
+  border-radius: calc(var(--k) * 2.4);
+}
+
+.magnate.gone {
+  opacity: 0.35;
+}
+
+/* ---------- Карточка посередине: место, сюрприз, торги, итоги ---------- */
+
+.leaf {
+  position: absolute;
+  top: calc(var(--k) * 11);
+  bottom: calc(var(--k) * 13.4);
+  left: 50%;
+  width: calc(var(--k) * 96);
+  margin-left: calc(var(--k) * -48);
+  padding: calc(var(--k) * 1.6) calc(var(--k) * 2.4);
+  border-radius: calc(var(--k) * 2.6);
+  background: var(--board);
+  box-shadow: 0 calc(var(--k) * 0.8) 0 var(--board-side), 0 calc(var(--k) * 1.8) calc(var(--k) * 3) rgba(23, 15, 48, 0.34);
+  color: var(--on-sheet);
+}
+
+.leaf.away {
+  visibility: hidden;
+  opacity: 0;
+}
+
+.emblem {
+  display: inline-block;
+}
+
+.emblem svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.ticket {
+  position: relative;
+  min-height: 100%;
+  text-align: left;
+}
+
+.ticket .emblem {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: calc(var(--k) * 15);
+  height: calc(var(--k) * 15);
+}
+
+.ticket .about {
+  position: absolute;
+  top: calc(var(--k) * 1);
+  left: calc(var(--k) * 17.5);
+  width: calc(var(--k) * 36);
+}
+
+.ticket .about b {
+  display: block;
+  color: var(--flash);
+  font-size: calc(var(--k) * 4.4);
+  font-weight: 700;
+  line-height: 1.12;
+}
+
+.ticket .about span {
+  display: block;
+  margin-top: calc(var(--k) * 0.5);
+  font-size: calc(var(--k) * 2.9);
+  font-weight: 500;
+}
+
+.fees {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: calc(var(--k) * 35);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.fees li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  height: calc(var(--k) * 4.3);
+  padding: 0 calc(var(--k) * 1.2);
+  border-radius: calc(var(--k) * 1);
+  font-size: calc(var(--k) * 2.9);
+  font-weight: 500;
+}
+
+.fees b {
+  color: var(--flash);
+  font-weight: 700;
+}
+
+.fees .on {
+  background: var(--pip);
+  color: var(--flash);
+}
+
+.fees svg {
+  width: calc(var(--k) * 3.3);
+  height: calc(var(--k) * 3.3);
+  margin-right: calc(var(--k) * 0.2);
+  vertical-align: middle;
+}
+
+.ticket .tip {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  width: calc(var(--k) * 52);
+  font-size: calc(var(--k) * 2.4);
+  font-weight: 500;
+  line-height: 1.25;
+}
+
+.leaf .price {
+  position: absolute;
+  top: calc(var(--k) * 12.5);
+  left: calc(var(--k) * 19.9);
+  color: var(--flash);
+  font-size: calc(var(--k) * 5.4);
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.leaf.is-lot .fees,
+.leaf.is-lot .tip {
+  display: none;
+}
+
+.leaf .leader {
+  position: absolute;
+  top: calc(var(--k) * 6);
+  right: calc(var(--k) * 4);
+  width: calc(var(--k) * 34);
+  overflow: hidden;
+  padding: calc(var(--k) * 1) calc(var(--k) * 2);
+  border-radius: calc(var(--k) * 1.8);
+  background: var(--face);
+  color: var(--on);
+  font-size: calc(var(--k) * 5);
+  text-align: center;
+  white-space: nowrap;
+}
+
+.leaf .leader:not([class*='hue-']) {
+  display: none;
+}
+
+.leaf .sand {
+  position: absolute;
+  bottom: calc(var(--k) * 2.4);
+  left: calc(var(--k) * 4);
+  right: calc(var(--k) * 4);
+  overflow: hidden;
+  height: calc(var(--k) * 1.4);
+  border-radius: calc(var(--k) * 0.7);
+  background: var(--board-side);
+}
+
+.leaf .sand i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--citron);
+  transform-origin: 0 50%;
+}
+
+.leaf.is-what {
+  width: calc(var(--k) * 78);
+  margin-left: calc(var(--k) * -39);
+  border: calc(var(--k) * 0.5) solid var(--citron);
+}
+
+.leaf.is-what .emblem {
+  float: left;
+  width: calc(var(--k) * 24);
+  height: calc(var(--k) * 24);
+  margin: calc(var(--k) * 0.8) calc(var(--k) * 3) 0 0;
+}
+
+.leaf.is-what h2 {
+  overflow: hidden;
+  padding-top: calc(var(--k) * 4);
+  color: var(--flash);
+  font-size: calc(var(--k) * 5);
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: left;
+}
+
+.leaf.is-what p {
+  margin-top: calc(var(--k) * 1);
+  font-size: calc(var(--k) * 3.4);
+  font-weight: 500;
+  line-height: 1.3;
+  text-align: left;
+}
+
+.leaf.is-over {
+  display: flex;
+  align-items: center;
+}
+
+.leaf.is-over ol {
+  display: flex;
+  flex-wrap: wrap;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.leaf.is-over li {
+  display: flex;
+  align-items: center;
+  width: calc(50% - var(--k) * 1.2);
+  height: calc(var(--k) * 6.4);
+  margin: calc(var(--k) * 0.5) calc(var(--k) * 0.6);
+  padding: 0 calc(var(--k) * 1.8);
+  border-radius: calc(var(--k) * 1.6);
+  background: var(--face);
+  color: var(--on);
+  font-size: calc(var(--k) * 3.4);
+  font-weight: 600;
+}
+
+.leaf.is-over .few li {
+  height: calc(var(--k) * 9.8);
+  margin: calc(var(--k) * 0.9) calc(var(--k) * 0.6);
+  border-radius: calc(var(--k) * 2);
+  font-size: calc(var(--k) * 4.8);
+}
+
+.leaf.is-over .name {
+  overflow: hidden;
+  flex: 1;
+  margin: 0 calc(var(--k) * 1.4);
+  text-align: left;
+  white-space: nowrap;
+}
+
+/* ---------- Высокое кольцо на телефоне ---------- */
+
+.tall .rich {
+  flex-wrap: wrap;
+  order: -1;
+}
+
+.tall .magnate {
+  flex: 0 0 calc(50% - var(--k) * 1.2);
+  height: calc(var(--k) * 11);
+  margin: 0 calc(var(--k) * 0.6) calc(var(--k) * 1.8);
+}
+
+.tall .rich.of-7 .magnate,
+.tall .rich.of-8 .magnate {
+  height: calc(var(--k) * 9.4);
+  margin-bottom: calc(var(--k) * 1.2);
+  padding-top: calc(var(--k) * 0.4);
+}
+
+.tall .rich.of-7 .cash,
+.tall .rich.of-8 .cash {
+  font-size: calc(var(--k) * 3.6);
+}
+
+.tall .news {
+  height: calc(var(--k) * 15);
+  margin-top: calc(var(--k) * 1);
+}
+
+.tall .news b {
+  font-size: calc(var(--k) * 5);
+}
+
+.tall .news span {
+  font-size: calc(var(--k) * 3.4);
+}
+
+.tall .wire {
+  font-size: calc(var(--k) * 3.1);
+}
+
+.tall .leaf {
+  top: auto;
+  bottom: 0;
+  left: 0;
+  width: 100%;
+  height: calc(var(--k) * 62);
+  margin: 0;
+  padding: calc(var(--k) * 2);
+}
+
+.tall .ticket .emblem {
+  width: calc(var(--k) * 13);
+  height: calc(var(--k) * 13);
+}
+
+.tall .ticket .about {
+  top: calc(var(--k) * 0.6);
+  left: calc(var(--k) * 15);
+  width: auto;
+  right: 0;
+}
+
+.tall .ticket .about b {
+  font-size: calc(var(--k) * 4);
+}
+
+.tall .ticket .about span {
+  font-size: calc(var(--k) * 3);
+}
+
+.tall .fees {
+  top: calc(var(--k) * 15);
+  left: 0;
+  width: 100%;
+}
+
+.tall .fees li {
+  height: calc(var(--k) * 4.9);
+  font-size: calc(var(--k) * 3.3);
+}
+
+.tall .fees svg {
+  width: calc(var(--k) * 3.6);
+  height: calc(var(--k) * 3.6);
+}
+
+.tall .ticket .tip {
+  width: 100%;
+  font-size: calc(var(--k) * 2.8);
+  text-align: center;
+}
+
+.tall .leaf.is-offer .price {
+  display: none;
+}
+
+.tall .leaf.is-lot .ticket {
+  min-height: 0;
+  height: calc(var(--k) * 14);
+}
+
+.tall .leaf.is-lot .price {
+  position: static;
+  margin-top: calc(var(--k) * 1);
+  font-size: calc(var(--k) * 7);
+}
+
+.tall .leaf .leader {
+  position: static;
+  width: auto;
+  margin: 0 auto;
+  font-size: calc(var(--k) * 3.8);
+}
+
+.tall .leaf .sand {
+  position: static;
+  margin: calc(var(--k) * 1) 0 0;
+}
+
+.tall .leaf.is-what {
+  height: calc(var(--k) * 56);
+  margin: 0;
+  width: 100%;
+}
+
+.tall .leaf.is-what .emblem {
+  float: none;
+  width: calc(var(--k) * 20);
+  height: calc(var(--k) * 20);
+  margin: 0;
+}
+
+.tall .leaf.is-what h2 {
+  padding-top: calc(var(--k) * 1);
+  font-size: calc(var(--k) * 4.8);
+  text-align: center;
+}
+
+.tall .leaf.is-what p {
+  font-size: calc(var(--k) * 3.8);
+  text-align: center;
+}
+
+.tall .leaf.is-over li {
+  width: 100%;
+  height: calc(var(--k) * 6);
+  margin: 0 0 calc(var(--k) * 0.9);
+}
+
+.tall .leaf.is-over .few li {
+  height: calc(var(--k) * 9);
+  margin: calc(var(--k) * 0.8) 0;
+  font-size: calc(var(--k) * 4.2);
+}
+
+/* ---------- Один телефон на всех ---------- */
+
+.tycoon {
+  display: flex;
+  flex-direction: column;
+}
+
+.tycoon .ground {
+  flex: 1;
+  min-height: 0;
+}
+
+.tycoon .bar,
+.tycoon .panel {
+  position: relative;
+  z-index: 2;
+}
+
+.tycoon .plaza .call,
+.tycoon .bids,
+.tycoon .leaf.is-ask,
+.tycoon.setup .rich {
+  pointer-events: auto;
+}
+
+.tycoon .actions {
+  gap: 10px;
+}
+
+.tycoon .actions .key b {
+  font-size: 19px;
+}
+
+/* Торги: у каждого своя кнопка, жмут все сразу. */
+.bids {
+  display: flex;
+  flex-wrap: wrap;
+  margin: calc(var(--k) * 1.4) calc(var(--k) * -0.8) 0;
+}
+
+.bids .key {
+  flex: 1 1 30%;
+  min-height: calc(var(--k) * 12);
+  margin: calc(var(--k) * 0.8);
+  padding: calc(var(--k) * 0.6) calc(var(--k) * 0.6) calc(var(--k) * 1.4);
+  touch-action: none;
+}
+
+.bids .key .name {
+  overflow: hidden;
+  max-width: 100%;
+  font-size: calc(var(--k) * 3.2);
+  font-weight: 500;
+}
+
+.bids .key span {
+  font-size: calc(var(--k) * 4.4);
+  font-weight: 700;
+  opacity: 1;
+}
+
+/* Кнопки цвета игрока. */
+.bids .key,
+.tabs .key,
+.mates .key,
+.deed .gavel {
+  color: var(--on);
+}
+
+/* Перед игрой: сколько игроков и какая партия. */
+.tall .leaf.is-ask,
+.leaf.is-ask {
+  height: auto;
+  background: none;
+  box-shadow: none;
+  font-size: calc(var(--k) * 3.8);
+  font-weight: 500;
+}
+
+.leaf.is-ask p {
+  margin: 0 0 calc(var(--k) * 1.4);
+}
+
+.leaf.is-ask .counter {
+  margin-bottom: calc(var(--k) * 2.4);
+}
+
+.counter {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.counter > b {
+  width: calc(var(--k) * 14);
+  color: var(--flash);
+  font-size: calc(var(--k) * 8);
+  line-height: 1;
+}
+
+.counter .key {
+  width: calc(var(--k) * 12);
+  min-height: calc(var(--k) * 10.6);
+  padding: 0;
+}
+
+.counter .key b {
+  font-size: calc(var(--k) * 6);
+}
+
+.kinds .key {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: calc(var(--k) * 9.4);
+  margin-bottom: calc(var(--k) * 1.8);
+  padding: 0 calc(var(--k) * 3) calc(var(--k) * 0.8);
+}
+
+.kinds .key b {
+  font-size: calc(var(--k) * 4);
+}
+
+.kinds .key span {
+  font-size: calc(var(--k) * 3.3);
+}
+
+.kinds .key[aria-pressed='true'] {
+  --face: var(--citron);
+  --side: var(--citron-side);
+  color: var(--on-citron);
+}
+
+.tycoon.setup .magnate {
+  height: calc(var(--k) * 9);
+  padding-top: calc(var(--k) * 1.6);
+}
+
+.tycoon.setup .magnate .name {
+  font-size: calc(var(--k) * 4);
+  font-weight: 600;
+}
+
+.tycoon.setup .magnate .name::placeholder {
+  color: inherit;
+  opacity: 0.85;
+}
+
+.tycoon.setup .news {
+  display: none;
+}
+
+/* ---------- Дела: весь город списком, стройка, залог и обмен ---------- */
+
+.covered #dice {
+  opacity: 0;
+}
+
+.office {
+  position: absolute;
+  z-index: 3;
+  top: 44px;
+  top: calc(env(safe-area-inset-top) + 44px);
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 0 12px 12px;
+  background: var(--table);
+}
+
+.office .tabs {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  margin: 0 -4px 6px;
+}
+
+.office .tabs .key {
+  flex: 1 1 22%;
+  min-width: 0;
+  min-height: 44px;
+  margin: 4px;
+  padding: 2px 4px 7px;
+  opacity: 0.55;
+}
+
+.office .tabs .key[aria-pressed='true'] {
+  opacity: 1;
+}
+
+.office .tabs .key b {
+  overflow: hidden;
+  max-width: 100%;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.office .tabs .key span {
+  font-size: 14px;
+}
+
+.office .yard {
+  flex: 1;
+  min-height: 0;
+}
+
+.office .parting {
+  flex: none;
+  min-height: 52px;
+  margin-top: 8px;
+}
+
+.office.dealing .tabs,
+.office.dealing .parting {
+  display: none;
+}
+
+.desk {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.town {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-content: space-evenly;
+  overflow-y: auto;
+  min-height: 0;
+  margin: 0 -4px;
+}
+
+.ward {
+  flex: 1 1 calc(50% - 8px);
+  min-width: 0;
+  margin: 3px 4px;
+  padding: 4px 5px 6px;
+  border-radius: 14px;
+  background: var(--board);
+}
+
+.ward.united {
+  box-shadow: 0 0 0 3px var(--face);
+}
+
+.ward h4 {
+  overflow: hidden;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.35;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.ward div {
+  display: flex;
+  justify-content: center;
+}
+
+.stall:not([class*='hue-']) {
+  --face: var(--plum);
+  --side: var(--plum-side);
+  --on: var(--flash);
+}
+
+.stall {
+  position: relative;
+  flex: 0 1 58px;
+  min-width: 0;
+  margin: 2px 2px 4px;
+  padding: 3px 0 2px;
+  border-radius: 10px;
+  background: var(--face);
+  box-shadow: 0 4px 0 var(--side);
+  color: var(--on);
+  text-align: center;
+}
+
+.stall .emblem {
+  width: 30px;
+  height: 30px;
+  padding: 3px;
+  border-radius: 8px;
+}
+
+.stall[class*='hue-'] .emblem {
+  background: var(--board);
+}
+
+.stall b {
+  display: block;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.stall em {
+  position: absolute;
+  top: -5px;
+  left: 0;
+  width: 100%;
+  line-height: 0;
+}
+
+.stall em svg {
+  width: 12px;
+  height: 12px;
+}
+
+.stall .lock {
+  width: 13px;
+  height: 13px;
+  vertical-align: -1px;
+}
+
+.stall.pawned .emblem {
+  opacity: 0.45;
+}
+
+.stall:disabled {
+  opacity: 0.35;
+}
+
+.stall[aria-pressed='true'] {
+  outline: 3px solid var(--flash);
+  outline-offset: 1px;
+}
+
+/* Карточка выбранного места или обмен. */
+.slip {
+  --k: 4px;
+  position: relative;
+  flex: none;
+  margin-top: 8px;
+  padding: 12px 14px;
+  border-radius: 18px;
+  background: var(--sheet);
+  color: var(--on-sheet);
+  text-align: center;
+}
+
+.slip.away {
+  display: none;
+}
+
+.slip .ticket {
+  min-height: 116px;
+  margin-right: 22px;
+}
+
+.slip .ticket .emblem {
+  width: 52px;
+  height: 52px;
+}
+
+.slip .ticket .about {
+  top: 2px;
+  left: 62px;
+  width: calc(50% - 60px);
+}
+
+.slip .ticket .about b {
+  font-size: 17px;
+}
+
+.slip .ticket .about span {
+  font-size: 13px;
+}
+
+.slip .fees {
+  width: 46%;
+}
+
+.slip .fees li {
+  height: 19px;
+  padding: 0 8px;
+  border-radius: 6px;
+  font-size: 13px;
+}
+
+.slip .fees svg {
+  width: 14px;
+  height: 14px;
+}
+
+.slip .ticket .tip {
+  width: 50%;
+  font-size: 12px;
+}
+
+.slip .owner {
+  display: inline-block;
+  margin: 8px 0 0;
+  padding: 3px 14px;
+  border-radius: 10px;
+  color: var(--flash);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.slip .owner[class*='hue-'] {
+  background: var(--face);
+  color: var(--on);
+}
+
+.slip .remark {
+  margin-top: 8px;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.slip .remark:empty {
+  display: none;
+}
+
+.slip .keys {
+  display: flex;
+  margin: 10px -5px 0;
+}
+
+.slip .keys .key {
+  flex: 1;
+  min-width: 0;
+  min-height: 54px;
+  margin: 0 5px;
+  padding: 4px 6px 9px;
+}
+
+.slip .keys .key b {
+  font-size: 16px;
+  line-height: 1.15;
+}
+
+.slip .keys .key span {
+  font-size: 14px;
+}
+
+.slip .keys .key span:empty {
+  display: none;
+}
+
+.slip .keys svg {
+  width: 17px;
+  height: 17px;
+  vertical-align: -3px;
+}
+
+.slip .shut {
+  position: absolute;
+  z-index: 1;
+  top: -12px;
+  right: -4px;
+  width: 44px;
+  height: 44px;
+}
+
+.slip .shut::before {
+  content: '×';
+  display: block;
+  width: 28px;
+  height: 28px;
+  margin: 2px auto 0;
+  border-radius: 50%;
+  background: var(--die);
+  color: var(--pip);
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 27px;
+}
+
+.mates {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 0 -4px 8px;
+}
+
+.mates .key {
+  flex: 1 1 22%;
+  min-width: 0;
+  min-height: 40px;
+  margin: 4px;
+  padding: 2px 6px 7px;
+  opacity: 0.5;
+}
+
+.mates .key[aria-pressed='true'] {
+  opacity: 1;
+}
+
+.mates .key b {
+  overflow: hidden;
+  max-width: 100%;
+  font-size: 15px;
+  white-space: nowrap;
+}
+
+/* Обмен: слева — что отдаёшь, справа — что получаешь. */
+.swap {
+  display: flex;
+  margin: 0 -5px;
+}
+
+.swap > div {
+  flex: 1;
+  min-width: 0;
+  margin: 0 5px;
+  padding: 7px 8px 9px;
+  border-radius: 14px;
+  background: var(--pip);
+}
+
+.swap h3 {
+  margin: 0 0 4px;
+  color: var(--on-sheet);
+  font-size: 14px;
+  font-weight: 500;
+  text-align: center;
+}
+
+.swap .goods {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  min-height: 38px;
+  margin: 0;
+  color: var(--flash);
+}
+
+.swap .emblem {
+  width: 32px;
+  height: 32px;
+  margin: 2px 4px;
+}
+
+.swap em {
+  margin: 0 5px;
+  font-size: 19px;
+  font-weight: 700;
+}
+
+.swap small {
+  display: block;
+  text-align: center;
+  font-size: 12px;
+  line-height: 1.25;
+}
+
+.bonus {
+  display: flex;
+  align-items: center;
+  margin: 10px -3px 0;
+}
+
+.bonus .key {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  margin: 0 3px;
+  padding: 2px 2px 7px;
+}
+
+.bonus .key b {
+  font-size: 16px;
+}
+
+.bonus p {
+  flex: 1.9;
+  margin: 0;
+}
+
+.bonus p b {
+  display: block;
+  color: var(--flash);
+  font-size: 21px;
+  line-height: 1.1;
+}
+
+.bonus p span {
+  display: block;
+  font-size: 12px;
+  line-height: 1.2;
+}
+
+.sheet .pass-to {
+  color: var(--flash);
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.sheet .cells .emblem {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  margin-right: 10px;
+}
+
+.sheet .cells .wonder {
+  color: var(--citron);
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 30px;
+  text-align: center;
+}
+
+/* ---------- Телевизор ---------- */
+
+.tycoon-tv .magnate.lost {
+  opacity: 0.45;
+}
+
+/* Код комнаты — в правом верхнем углу: там доска уже. */
+.tycoon-tv ~ .reminder {
+  top: calc(var(--u) * 1.3);
+  right: calc(var(--u) * 3);
+  bottom: auto;
+  width: calc(var(--u) * 60);
+  font-size: calc(var(--u) * 2.3);
+  text-align: right;
+}
+
+.tycoon-tv.away ~ .reminder {
+  top: auto;
+  right: calc(var(--u) * 5);
+  bottom: calc(var(--u) * 4);
+  width: calc(var(--u) * 42);
+  font-size: calc(var(--u) * 2.7);
+  text-align: center;
+}
+
+/* ---------- Джойстик ---------- */
+
+.tycoon-pad {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.tycoon-pad .words {
+  flex: none;
+  min-height: 66px;
+  padding: 0 18px;
+  text-align: center;
+}
+
+.tycoon-pad .words h2 {
+  overflow: hidden;
+  color: var(--flash);
+  font-size: 30px;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.tycoon-pad .words p {
+  min-height: 23px;
+  margin-top: 1px;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+.tycoon-pad .yard {
+  flex: 1;
+  min-height: 0;
+  margin: 4px 12px 0;
+}
+
+.tycoon-pad .deed,
+.tycoon-pad .fling {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 0;
+  margin: 0 14px;
+}
+
+.tycoon-pad .fling .call {
+  flex: 1;
+  touch-action: none;
+}
+
+.tycoon-pad .fling .call[hidden] {
+  display: block !important;
+  visibility: hidden;
+}
+
+/* На экране что-нибудь одно: город, карточка или кубики. */
+.tycoon-pad[data-view='city'] .deed,
+.tycoon-pad[data-view='city'] .fling,
+.tycoon-pad[data-view='deed'] .yard,
+.tycoon-pad[data-view='deed'] .fling,
+.tycoon-pad[data-view='dice'] .yard,
+.tycoon-pad[data-view='dice'] .deed {
+  display: none;
+}
+
+.tycoon-pad .magnate.me {
+  --k: 4px;
+  display: flex;
+  flex: none;
+  align-items: center;
+  align-self: center;
+  width: auto;
+  min-width: 190px;
+  max-width: calc(100% - 28px);
+  height: 44px;
+  margin: 8px 14px 10px;
+  padding: 0 18px;
+}
+
+.tycoon-pad .magnate.me .name {
+  flex: 1;
+  margin-right: 14px;
+  font-size: 18px;
+  font-weight: 600;
+  text-align: left;
+}
+
+.tycoon-pad .magnate.me .cash {
+  font-size: 21px;
+}
+
+.tycoon-pad .magnate.me .things {
+  top: -12px;
+  right: -6px;
+}
+
+.tycoon-pad .magnate.me .things svg {
+  width: 24px;
+  height: 24px;
+}
+
+.tycoon-pad.dealing[data-view='city'] .magnate.me,
+.tycoon-pad.dealing[data-view='city'] .panel,
+.tycoon-pad.dealing[data-view='city'] .words {
+  display: none;
+}
+
+.tycoon-pad.dealing[data-view='city'] .yard {
+  margin-bottom: 12px;
+}
+
+.drift {
+  position: absolute;
+  bottom: 100%;
+  left: 50%;
+  width: 160px;
+  margin-left: -80px;
+  color: var(--citron);
+  font-size: 26px;
+  font-weight: 700;
+  text-align: center;
+  pointer-events: none;
+  animation: drift 1.3s ease-out forwards;
+}
+
+.drift.bad {
+  color: var(--flash);
+}
+
+@keyframes drift {
+  0% {
+    transform: translateY(16px) scale(0.6);
+    opacity: 0;
+  }
+
+  20% {
+    transform: translateY(-2px) scale(1.1);
+    opacity: 1;
+  }
+
+  70% {
+    transform: translateY(-10px);
+    opacity: 1;
+  }
+
+  100% {
+    transform: translateY(-26px);
+    opacity: 0;
+  }
+}
+
+.tycoon-pad .panel {
+  flex: none;
+}
+
+.tycoon-pad .tally {
+  margin-bottom: 8px;
+  text-align: center;
+}
+
+.tycoon-pad .tally:empty {
+  display: none;
+}
+
+.tycoon-pad .actions {
+  gap: 10px;
+}
+
+.tycoon-pad[data-scene='wait'] .actions,
+.tycoon-pad[data-scene='air'] .actions {
+  min-height: 0;
+}
+
+/* Под кнопками ещё и ряд реакций. */
+.tycoon-pad[data-scene='wait'] .actions .key,
+.tycoon-pad[data-scene='over'] .actions .key {
+  margin-bottom: 13px;
+}
+
+.tycoon-pad .actions .key b {
+  font-size: 19px;
+}
+
+/* Карточка места во весь экран: купить или торговаться. */
+.deed .ticket {
+  --k: 6.2px;
+  flex: none;
+  min-height: 330px;
+  padding: 0;
+  border-radius: 24px;
+  background: var(--board);
+  box-shadow: 0 7px 0 var(--board-side);
+  color: var(--on-sheet);
+}
+
+.deed .ticket .emblem {
+  top: 18px;
+  left: 20px;
+  width: 92px;
+  height: 92px;
+}
+
+.deed .ticket .about {
+  top: 26px;
+  right: 14px;
+  left: 130px;
+  width: auto;
+}
+
+.deed .ticket .about b {
+  font-size: 25px;
+}
+
+.deed .ticket .about span {
+  font-size: 17px;
+}
+
+.deed .fees {
+  top: 128px;
+  right: 18px;
+  left: 18px;
+  width: auto;
+}
+
+.deed .fees li {
+  height: 25px;
+  border-radius: 8px;
+  font-size: 17px;
+}
+
+.deed .fees svg {
+  width: 20px;
+  height: 20px;
+}
+
+.deed .ticket .tip {
+  bottom: 12px;
+  left: 18px;
+  right: 18px;
+  width: auto;
+  font-size: 13px;
+  text-align: center;
+}
+
+.deed.is-lot .ticket {
+  min-height: 128px;
+}
+
+.deed.is-lot .fees,
+.deed.is-lot .tip {
+  display: none;
+}
+
+.bidder {
+  align-self: center;
+  margin: 24px 0 14px;
+  padding: 6px 20px;
+  border-radius: 14px;
+  color: var(--flash);
+  font-size: 23px;
+  font-weight: 700;
+}
+
+.bidder[class*='hue-'] {
+  background: var(--face);
+  color: var(--on);
+}
+
+.deed .gavel {
+  --deep: 9px;
+  flex: 0 1 230px;
+  min-height: 120px;
+  border-radius: 28px;
+  touch-action: none;
+}
+
+.deed .gavel b {
+  font-size: 44px;
+}
+
+.deed .gavel span {
+  font-size: 17px;
+}
+
+.deed .gavel:disabled {
+  opacity: 0.55;
+}
+
+.deed .gavel:disabled b {
+  font-size: 26px;
+}
+
+.deed.is-deal .swap .emblem {
+  width: 54px;
+  height: 54px;
+}
+
+.deed.is-deal .swap > div {
+  padding: 14px 10px 16px;
+}
+
+.deed.is-deal .swap h3 {
+  font-size: 17px;
+}
+
+.deed.is-deal .swap small {
+  margin-top: 6px;
+  font-size: 14px;
+}
+
+.deed.is-deal .swap em {
+  font-size: 25px;
+}
+
+.deed .wealth {
+  margin: 0 0 26px;
+  color: var(--flash);
+  font-size: 64px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.deed .wealth .coin {
+  width: 0.7em;
+  height: 0.7em;
+  margin-right: 0.18em;
+  vertical-align: -0.04em;
+}
+
+.recall {
+  display: flex;
+}
+
+.recall div {
+  flex: 1;
+  padding: 0 6px;
+  text-align: center;
+}
+
+.recall b {
+  display: block;
+  color: var(--flash);
+  font-size: 26px;
+}
+
+.recall span {
+  display: block;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.25;
+}
+
+.tycoon-pad.won .words h2 {
+  color: var(--one);
+}
+
+/* ---------- Экраны поменьше ---------- */
+
+@media (max-height: 680px) {
+  .town {
+    align-content: flex-start;
+  }
+
+  .tycoon-pad .words {
+    min-height: 58px;
+  }
+
+  .tycoon-pad .words h2 {
+    font-size: 27px;
+  }
+
+  .tycoon-pad .words p {
+    font-size: 15px;
+  }
+
+  .tycoon-pad .magnate.me {
+    height: 38px;
+    margin: 6px 14px 8px;
+  }
+
+  .deed .ticket {
+    min-height: 262px;
+  }
+
+  .deed .ticket .emblem {
+    top: 12px;
+    left: 16px;
+    width: 68px;
+    height: 68px;
+  }
+
+  .deed .ticket .about {
+    top: 16px;
+    left: 98px;
+  }
+
+  .deed .ticket .about b {
+    font-size: 22px;
+  }
+
+  .deed .ticket .about span {
+    font-size: 15px;
+  }
+
+  .deed .fees {
+    top: 88px;
+  }
+
+  .deed .fees li {
+    height: 22px;
+    font-size: 15px;
+  }
+
+  .deed .ticket .tip {
+    bottom: 9px;
+    font-size: 12px;
+  }
+
+  .deed.is-lot .ticket {
+    min-height: 92px;
+  }
+
+  .bidder {
+    margin: 14px 0 10px;
+    font-size: 20px;
+  }
+
+  .deed .gavel {
+    flex-basis: 150px;
+    min-height: 84px;
+  }
+
+  .deed .wealth {
+    margin-bottom: 14px;
+    font-size: 52px;
+  }
+
+  .slip {
+    padding: 9px 12px;
+  }
+
+  .slip .keys .key {
+    min-height: 46px;
+  }
+
+  .slip.trade .swap small,
+  .slip.trade .remark {
+    display: none;
+  }
+
+  .slip.trade .swap .goods {
+    min-height: 34px;
+  }
+
+  .slip.trade .bonus {
+    margin-top: 7px;
+  }
+
+  .slip.trade .bonus .key,
+  .slip.trade .mates .key {
+    min-height: 36px;
+  }
+
+  .slip.trade .mates {
+    margin-bottom: 4px;
+  }
+
+  .office .parting {
+    min-height: 46px;
+  }
+}
+
+@media (max-width: 385px) {
+  .slip .ticket .about b {
+    font-size: 15px;
+  }
+
+  .slip .ticket .tip {
+    font-size: 11px;
+  }
+
+  .stall .emblem {
+    width: 27px;
+    height: 27px;
+  }
+
+  .tycoon .actions .key b,
+  .tycoon-pad .actions .key b {
+    font-size: 17px;
+  }
+}
+
+@media (max-width: 345px) {
+  .tycoon .actions .key b,
+  .tycoon-pad .actions .key b {
+    font-size: 14px;
+  }
+}
+
+/* Телефон на боку: слева город или карточка, справа надписи и кнопки. */
+@media (max-height: 540px) and (min-aspect-ratio: 1/1) {
+  .tycoon {
+    display: grid;
+    grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) 216px;
+  }
+
+  .tycoon .bar {
+    grid-template-columns: 44px 1fr 44px 44px;
+  }
+
+  .tycoon .bar p {
+    font-size: 15px;
+  }
+
+  /* Перед игрой партии в ряд: столбиком они закрыли бы имена. */
+  .plaza:not(.tall) .leaf.is-ask {
+    top: calc(var(--k) * 3);
+    width: calc(var(--k) * 112);
+    margin-left: calc(var(--k) * -56);
+  }
+
+  .is-ask .kinds {
+    display: flex;
+  }
+
+  .plaza:not(.tall) .rich.of-7 .magnate .name,
+  .plaza:not(.tall) .rich.of-8 .magnate .name {
+    font-size: calc(var(--k) * 3);
+  }
+
+  .is-ask .kinds .key {
+    flex: 1 1 0;
+    flex-direction: column;
+    justify-content: center;
+    min-height: calc(var(--k) * 12);
+    margin: 0 calc(var(--k) * 0.8);
+    padding: 0 calc(var(--k) * 1) calc(var(--k) * 1.4);
+  }
+
+  .tycoon .ground {
+    grid-column: 1;
+    grid-row: 1 / 3;
+    margin: 5px 0 7px 6px;
+  }
+
+  .tycoon .panel {
+    grid-column: 2;
+    grid-row: 2;
+    align-self: end;
+    padding-bottom: 10px;
+  }
+
+  .tycoon .panel .actions {
+    grid-auto-flow: row;
+  }
+
+  .tycoon-pad {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 290px;
+    grid-template-rows: auto minmax(0, 1fr) auto auto;
+  }
+
+  .tycoon-pad > * {
+    grid-column: 2;
+  }
+
+  .tycoon-pad > .yard,
+  .tycoon-pad > .deed,
+  .tycoon-pad > .fling {
+    grid-row: 1 / 5;
+    grid-column: 1;
+    margin: 0 6px 8px 12px;
+  }
+
+  .tycoon-pad > .words {
+    grid-row: 1;
+  }
+
+  .tycoon-pad > .magnate.me {
+    grid-row: 3;
+    justify-self: center;
+  }
+
+  .tycoon-pad > .panel {
+    grid-row: 4;
+  }
+
+  .tycoon-pad .panel .actions .key b {
+    font-size: 15px;
+  }
+
+  .tycoon-pad.dealing[data-view='city'] .words {
+    display: block;
+  }
+
+  .tycoon-pad.dealing[data-view='city'] .magnate.me {
+    display: flex;
+  }
+
+  /* Город слева, карточка места справа от него: районам остаётся один столбик. */
+  .desk {
+    flex-direction: row;
+  }
+
+  .desk.split .ward {
+    flex-basis: calc(100% - 8px);
+  }
+
+  .slip {
+    align-self: stretch;
+    overflow-y: auto;
+    width: 300px;
+    margin: 0 0 0 10px;
+  }
+
+  .slip .shut {
+    top: 0;
+    right: 0;
+  }
+
+  .ward {
+    flex-basis: calc(33% - 8px);
+  }
+
+  .deed.is-lot .gavel {
+    flex-basis: 110px;
+  }
+
+  .slip .remark {
+    display: none;
+  }
+
+  .office {
+    top: 0;
+    padding: 5px 12px 8px;
+  }
+}

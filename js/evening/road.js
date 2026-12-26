@@ -6,6 +6,7 @@
 // поверх страницы, и его камера совпадает с нашей, когда та стоит над столом на обычной высоте.
 
 import { createFigure } from '../marathon/plane.js';
+import { pawnOf } from '../dice/shapes.js';
 import { paintMap } from './paint.js';
 
 const TILT = 50; // наклон камеры в градусах
@@ -21,7 +22,7 @@ const ease = (k) => (k < 0.5 ? 4 * k * k * k : 1 - (2 - 2 * k) ** 3 / 2);
 const clamp = (v, a, b) => Math.min(Math.max(v, a), b);
 
 /** Из чего сложена фигурка игрока. */
-export const figure = (shape, hue) => [{ shape: 'stand', color: hue, size: SIZE }, { shape, color: hue, size: SIZE * 0.87, y: 0.12 * SIZE }];
+export const figure = (shape, hue) => pawnOf(shape, hue, SIZE);
 
 /**
  * root — слой под холстом с кубиками; frame() — куда смотрит камера: { x, y, unit, rect } — середина и

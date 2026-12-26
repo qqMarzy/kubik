@@ -24,6 +24,7 @@
   <link rel="stylesheet" href="css/marathon.css">
   <link rel="stylesheet" href="css/marathon-games.css">
   <link rel="stylesheet" href="css/evening.css">
+  <link rel="stylesheet" href="css/tycoon.css">
   <script>
     // Браузер Samsung на телефоне сам перекрашивает страницы в тёмное: как от этого
     // уберечься, написано в css/repaint.css
@@ -93,6 +94,7 @@
   <link rel="modulepreload" href="js/marathon/hues.js">
   <link rel="modulepreload" href="js/marathon/rulebook.js">
   <link rel="modulepreload" href="js/evening/words.js">
+  <link rel="modulepreload" href="js/tycoon/words.js">
   <link rel="modulepreload" href="js/party/tv.js">
   <link rel="modulepreload" href="js/party/pad.js">
   <link rel="modulepreload" href="js/party/cheers.js">
@@ -138,6 +140,10 @@
         <b data-t>Лудо</b>
         <span id="ludo-note">2–8 игроков</span>
       </a>
+      <a class="tile game" href="#tycoon">
+        <b data-t>Магнат</b>
+        <span id="tycoon-note">2–8 игроков</span>
+      </a>
       <a class="tile game" id="party" href="#pad">
         <b>Телевизор</b>
         <span>телефон — джойстик</span>
@@ -176,6 +182,9 @@
 
   <!-- Лудо на одном телефоне. Внутри всё рисует js/ludo/screen.js -->
   <main id="ludo" class="screen ludo away" hidden></main>
+
+  <!-- «Магнат» на одном телефоне. Внутри всё рисует js/tycoon/screen.js -->
+  <main id="tycoon" class="screen tycoon away" hidden></main>
 
   <!-- Приставка: игра на телевизоре, управление с телефонов. Внутри всё рисует js/party -->
   <main id="tv" class="screen tv away" hidden></main>

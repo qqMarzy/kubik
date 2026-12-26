@@ -244,8 +244,11 @@ export const SHAPES = {
   saucer: { draw: saucer, tall: 1.11, middle: 0.6, flat: 1, head: [0.66, 0.5], balls: [[0.12, 0.3], [0.64, 0.42], [0.9, 0.24]], ends: [[0.15, 0.36], [0.68, 0.62], [0.88, 0.27]] },
 };
 
-/** Фигурки, которые выбирают себе игроки перед вечером игр. */
+/** Фигурки, которые выбирают себе игроки: в вечере игр и в «Магнате». */
 export const FIGURES = ['rocket', 'mushroom', 'snowman', 'lighthouse', 'pin', 'cupcake', 'balloon', 'saucer'];
+
+/** Из чего сложена такая фигурка: подставка и сама она. size — ширина подставки в клетках. */
+export const pawnOf = (shape, color, size) => [{ shape: 'stand', color, size }, { shape, color, size: size * 0.87, y: size * 0.12 }];
 
 export const MOST_BALLS = 4;
 export const TALL = SHAPES.pawn.tall; // высота фишки

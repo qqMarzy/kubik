@@ -490,6 +490,179 @@
 .repaint .dot.mine::before { filter: url(#paint-flash); }
 .repaint .dot::after { filter: var(--hue); }
 
+/* ---------- «Магнат» ---------- */
+
+.repaint .magnate,
+.repaint .bids .key,
+.repaint .tabs .key,
+.repaint .mates .key,
+.repaint .deed .gavel {
+  --paint: var(--hue);
+}
+
+.repaint .kinds .key[aria-pressed='true'] {
+  --paint: url(#paint-citron);
+}
+
+/* Всё, что не плитка и не кнопка, но тоже с цветным лицом: оно лежит отдельным слоем под надписью. */
+.repaint .stall,
+.repaint .stall[class*='hue-'] .emblem,
+.repaint .ward,
+.repaint .slip,
+.repaint .swap > div,
+.repaint .deed .ticket,
+.repaint .office,
+.repaint .leaf:not(.is-ask),
+.repaint .leaf .sand,
+.repaint .leaf .leader,
+.repaint .leaf.is-over li,
+.repaint .bidder[class*='hue-'],
+.repaint .slip .owner[class*='hue-'],
+.repaint .news[class*='hue-'] b,
+.repaint .fees .on {
+  --deep: 0px;
+  isolation: isolate;
+  background: none;
+  box-shadow: none;
+}
+
+.repaint .leaf.is-over li,
+.repaint .bidder,
+.repaint .slip .owner,
+.repaint .news b,
+.repaint .fees .on,
+.repaint .stall .emblem,
+.repaint .swap > div {
+  position: relative;
+}
+
+.repaint .stall::before,
+.repaint .stall[class*='hue-'] .emblem::before,
+.repaint .ward::before,
+.repaint .slip::before,
+.repaint .swap > div::before,
+.repaint .deed .ticket::before,
+.repaint .office::before,
+.repaint .leaf:not(.is-ask)::before,
+.repaint .leaf .sand::before,
+.repaint .leaf .leader::before,
+.repaint .leaf.is-over li::before,
+.repaint .bidder[class*='hue-']::before,
+.repaint .slip .owner[class*='hue-']::before,
+.repaint .news[class*='hue-'] b::before,
+.repaint .fees .on::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  border-radius: inherit;
+  background: var(--face, var(--board));
+  filter: var(--paint) drop-shadow(0 var(--deep) 0 var(--side, transparent));
+}
+
+.repaint .stall {
+  --deep: 4px;
+  --paint: url(#paint-plum);
+}
+
+.repaint .stall[class*='hue-'],
+.repaint .leaf .leader,
+.repaint .leaf.is-over li,
+.repaint .bidder,
+.repaint .slip .owner,
+.repaint .news b {
+  --paint: var(--hue);
+}
+
+.repaint .ward,
+.repaint .stall .emblem,
+.repaint .deed .ticket,
+.repaint .leaf {
+  --paint: url(#paint-board);
+}
+
+.repaint .deed .ticket {
+  --deep: 7px;
+  --side: var(--board-side);
+}
+
+.repaint .slip { --paint: url(#paint-sheet); }
+.repaint .office { --paint: url(#paint-table); }
+.repaint .leaf .sand { --paint: url(#paint-board-side); }
+.repaint .leaf .sand i { filter: url(#paint-citron); }
+.repaint .fees .on,
+.repaint .swap > div { --paint: url(#paint-pip); }
+
+/* Рамка выбранного места. */
+.repaint .stall[aria-pressed='true'] {
+  outline: none;
+}
+
+.repaint .stall[aria-pressed='true']::after {
+  content: '';
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  bottom: -4px;
+  left: -4px;
+  border: 3px solid var(--flash);
+  border-radius: 14px;
+  filter: url(#paint-flash);
+  pointer-events: none;
+}
+
+/* Рамка вокруг района, который целиком у одного хозяина. */
+.repaint .ward.united::after {
+  content: '';
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  bottom: -3px;
+  left: -3px;
+  border: 3px solid var(--face);
+  border-radius: 17px;
+  filter: var(--hue);
+  pointer-events: none;
+}
+
+.repaint .ward {
+  position: relative;
+}
+
+.repaint .slip .shut::before {
+  background: none;
+  color: var(--flash);
+  font-size: 28px;
+}
+
+.repaint .halo[class*='hue-'] { filter: var(--hue); }
+.repaint .drift.good { filter: url(#paint-citron); }
+.repaint .tycoon-pad.won .words h2 { filter: url(#paint-one); }
+.repaint .sheet .cells .wonder { filter: url(#paint-citron); }
+
+/* Тёмные надписи на жёлтом, оранжевом и белом. */
+.repaint .hue-yellow > .name,
+.repaint .hue-yellow > .cash b,
+.repaint .hue-yellow > b,
+.repaint .hue-yellow > span:not(.cash),
+.repaint .news.hue-yellow b i,
+.repaint li.hue-yellow > em > b { filter: url(#paint-on-yellow); }
+.repaint .hue-orange > .name,
+.repaint .hue-orange > .cash b,
+.repaint .hue-orange > b,
+.repaint .hue-orange > span:not(.cash),
+.repaint .news.hue-orange b i,
+.repaint li.hue-orange > em > b { filter: url(#paint-on-orange); }
+.repaint .hue-snow > .name,
+.repaint .hue-snow > .cash b,
+.repaint .hue-snow > b,
+.repaint .hue-snow > span:not(.cash),
+.repaint .news.hue-snow b i,
+.repaint li.hue-snow > em > b { filter: url(#paint-pip); }
+
 /* ---------- Картинки из js/art.js, доска Лудо и цвета марафона ---------- */
 
 .repaint svg [fill='var(--die)'] { filter: url(#paint-die); }

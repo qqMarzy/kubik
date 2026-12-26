@@ -17,6 +17,8 @@
 //     поровну слов на всех языках.
 // 13. Вечер игр: на картах клеткам не тесно и все дороги ведут к финишу, вечера заканчиваются вовремя.
 // 14. Правила одной игры в css не задевают другую.
+// 15. «Магнат»: монеты и дома не берутся из ниоткуда, партии на 2–8 игроков заканчиваются, у каждого места и
+//     сюрприза есть название и картинка.
 
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
@@ -728,7 +730,149 @@ console.log(`Таблица: ${THROWS.length} бросков, отпечаток
       if (first) (bare[first[1]] = bare[first[1]] || new Set()).add(file);
     }));
   });
-  for (const name of Object.keys(bare)) if (names[name].size > 1 && !SHARED.includes(name)) fail(`css: правило «.${name}» из ${Array.from(bare[name]).join(', ')} задевает ${Array.from(names[name]).join(', ')}`);
+  for (const name of Object.keys(bare)) if (names[name].size > 1 && !SHARED.includes(name) && !name.startsWith('hue-')) fail(`css: правило «.${name}» из ${Array.from(bare[name]).join(', ')} задевает ${Array.from(names[name]).join(', ')}`);
+}
+
+// ---------- 15 ----------
+{
+  const { CELLS, DISTRICTS, FLOORS, FOUNTAIN, LIFT, LOTS, SETS, TRAP, setOf } = await import('../js/tycoon/city.js');
+  const bank = await import('../js/tycoon/game.js');
+  const { CARD_TEXTS, pictureFor } = await import('../js/tycoon/cards.js');
+  const { sign } = await import('../js/tycoon/signs.js');
+  const { DISTRICT_NAMES, PLACE_NAMES, kinds, optionsOf } = await import('../js/tycoon/words.js');
+  const any = (n) => Math.floor(Math.random() * n), pick = (list) => list[any(list.length)];
+
+  // Город: сорок клеток, у каждой есть имя и картинка, а чем дороже место, тем дороже в нём гостить.
+  if (CELLS.length !== 40 || LOTS.length !== 28 || SETS.length !== 10 || DISTRICTS.length !== DISTRICT_NAMES.length) fail('«Магнат»: город не такой');
+  if (CELLS[LIFT].kind !== 'lift' || CELLS[TRAP].kind !== 'trap' || CELLS[FOUNTAIN].kind !== 'fountain') fail('«Магнат»: лифт или фонтан не на своём месте');
+  CELLS.forEach(({ id, kind, price }, i) => ((price && !PLACE_NAMES[id]) || (kind !== 'what' && !/<(path|circle|rect)/.test(sign(id)))) && fail(`«Магнат»: у клетки ${i} нет имени или картинки`));
+  LOTS.filter((cell) => CELLS[cell].kind === 'shop').forEach((cell, i, list) => {
+    const { price, rents, floor } = CELLS[cell], before = i ? CELLS[list[i - 1]] : null;
+    if (rents.length !== FLOORS + 1 || rents.some((n, k) => k && n <= rents[k - 1]) || (before && (before.price > price || before.rents.some((n, k) => n > rents[k])))) fail(`«Магнат»: плата на клетке ${cell} не такая`);
+    if (floor % 2 || price % 2) fail(`«Магнат»: полцены клетки ${cell} — не целое число`);
+  });
+  for (let n = 2; n <= 8; n++) for (const kind of [1, 2, 3]) if (kinds(n).length !== 3 || (optionsOf(n, kind).laps === 0) !== (kind === 3)) fail('«Магнат»: партия не та');
+
+  const cards = {}, seenDo = {};
+  let parties = 0, turns = 0, full = 0, fullTurns = 0, wins = 0;
+  for (let round = 0; round < 420; round++) {
+    const n = 2 + (round % 7), kind = 1 + (round % 3), options = Object.assign(optionsOf(n, kind), { first: round % n });
+    let game = bank.newGame(Array.from({ length: n }, (_, i) => `Игрок ${i + 1}`), options), mine = 0;
+    const { rentOf, whole } = bank;
+
+    /** Всё ли в порядке после события; из банка и фонтана пришло ровно столько, сколько сказано. */
+    let had = game.players.reduce((sum, { cash }) => sum + cash, 0) + game.pool;
+    const total = () => game.players.reduce((sum, { cash }) => sum + cash, 0) + game.pool;
+    const look = (fresh = 0) => {
+      if (Math.abs(total() - had - fresh) > 0.01) fail(`«Магнат»: монет стало больше на ${total() - had} вместо ${fresh}`);
+      had = total();
+      game.players.forEach(({ cash, at, out }, i) => (cash < 0 || !Number.isInteger(cash) || !CELLS[at] || (out && (cash || game.own.includes(i)))) && fail('«Магнат»: у игрока не то'));
+      for (const cell of LOTS) {
+        const level = game.level[cell], near = setOf(cell).map((one) => game.level[one]);
+        if (level && (!whole(game, cell) || setOf(cell).some((one) => game.pawned[one]) || level > FLOORS || Math.max(...near) - Math.min(...near) > 1)) fail(`«Магнат»: дома на клетке ${cell} стоят не так`);
+        if (game.own[cell] < 0 && (level || game.pawned[cell] || rentOf(game, cell))) fail(`«Магнат»: ничья клетка ${cell} не пустая`);
+      }
+    };
+    const spent = (act, ...args) => {
+      const before = total(), done = act(game, ...args);
+      had += total() - before; // стройка, залог и торги — с банком, их цену проверяем отдельно
+      return done;
+    };
+
+    /** Между ходами каждый строит, выкупает и меняется. */
+    const deal = () => bank.alive(game).forEach((i) => {
+      for (let left = 12; left; left--) {
+        const cell = pick(LOTS), { cash } = game.players[i], wall = bank.barrier(game, i, cell), able = !wall && cash > 250;
+        if (wall && spent(bank.build, i, cell)) fail('«Магнат»: дом построен там, где нельзя');
+        if (able && (!spent(bank.build, i, cell) || game.players[i].cash !== cash - CELLS[cell].floor)) fail('«Магнат»: дом стоит не столько');
+        if (game.pawned[cell] && game.own[cell] === i && cash > 500 && (!spent(bank.redeem, i, cell) || game.players[i].cash !== cash - bank.ransom(cell))) fail('«Магнат»: выкуп не такой');
+      }
+      const to = pick(bank.alive(game)), give = LOTS.filter((cell) => game.own[cell] === i && any(5) === 0), take = LOTS.filter((cell) => game.own[cell] === to && any(5) === 0), sum = (any(5) - 2) * 40;
+      const id = any(4) ? null : bank.propose(game, { from: i, to, give, take, sum });
+      if (!id) return;
+      if (any(4) === 0) bank.refuse(game, id);
+      else if (bank.accept(game, id) && (give.some((cell) => game.own[cell] !== to) || take.some((cell) => game.own[cell] !== i))) fail('«Магнат»: обмен прошёл не так');
+      look();
+    });
+
+    for (let left = 60000; game.phase !== 'over'; left--) {
+      if (!left) {
+        fail('«Магнат»: партия не заканчивается');
+        break;
+      }
+      const { phase, turn } = game, man = game.players[turn];
+      if (phase === 'ready') {
+        mine++;
+        deal();
+        if (any(40) === 0) bank.skip(game); // игрок пропал
+        else {
+          const key = man.keys > 0, before = man.cash;
+          if (man.stuck && any(3) === 0 && bank.leaveLift(game, key) && man.cash !== before - (key ? 0 : bank.FEE)) fail('«Магнат»: мастер берёт не столько');
+          bank.roll(game, [fairValue(), fairValue()]);
+        }
+        look();
+        if (any(6) === 0) game = JSON.parse(JSON.stringify(game)); // страницу открыли заново
+      } else if (phase === 'busy') {
+        const event = bank.step(game);
+        if (!event) fail('«Магнат»: дел нет, а игра ждёт');
+        seenDo[event.do] = 1;
+        if (event.do === 'card') cards[event.id] = (cards[event.id] || 0) + 1;
+        // Монеты приходят от банка за старт и по карточкам, а из фонтана — всё, кроме того, что там лежит всегда.
+        look(event.do === 'walk' ? event.salary : event.do === 'gain' ? (event.from === bank.POOL ? 100 : event.sum * event.who.length) : event.do === 'pay' && event.to === bank.BANK ? -event.sum : 0);
+      } else if (phase === 'offer') {
+        const cell = man.at, before = man.cash;
+        if (any(3) && man.cash >= CELLS[cell].price) {
+          if (!spent(bank.buy) || man.cash !== before - CELLS[cell].price || game.own[cell] !== turn) fail('«Магнат»: место куплено не так');
+        } else bank.decline(game);
+      } else if (phase === 'lot') {
+        for (let k = any(14); k; k--) {
+          const i = pick(bank.alive(game)), next = bank.raiseOf(game.lot.price), good = game.lot.who !== i && game.players[i].cash >= next;
+          if (bank.bid(game, i, next) !== good || bank.bid(game, i, next)) fail('«Магнат»: ставка принята не так');
+        }
+        const { cell, price, who } = game.lot, before = who >= 0 ? game.players[who].cash : 0;
+        const event = spent(bank.sold);
+        if ((event.do === 'bought') !== (who >= 0) || (who >= 0 && (game.own[cell] !== who || game.players[who].cash !== before - price))) fail('«Магнат»: торги закончились не так');
+      } else {
+        const { from, sum } = game.debt, able = man.cash + bank.reserve(game, from) >= sum;
+        if (from !== turn || man.cash >= sum) fail('«Магнат»: долг не у того');
+        if (spent(bank.raise, from, sum) !== able) fail('«Магнат»: собрать на долг получилось не так, как обещали');
+        if (able) bank.settle(game);
+        else {
+          const event = spent(bank.quit);
+          seenDo.broke = 1;
+          if (event.do !== 'broke' || !man.out) fail('«Магнат»: банкрот остался в игре');
+        }
+        look();
+      }
+    }
+    const order = bank.ranks(game), best = order[0], left = bank.alive(game);
+    if (game.players[best].out || left.some((i) => bank.worth(game, i) > bank.worth(game, best)) || bank.rankOf(game, best) !== 1) fail('«Магнат»: победил не тот');
+    if (!game.laps && left.length !== 1) fail('«Магнат»: полная партия кончилась раньше времени');
+    if (game.laps && game.lap > game.laps + 1) fail('«Магнат»: кругов больше, чем договорились');
+    wins += best === game.first;
+    parties++;
+    turns += mine;
+    if (!game.laps) {
+      full++;
+      fullTurns += mine;
+    }
+  }
+  for (const id of Object.keys(bank.CARDS)) {
+    if (!cards[id]) fail(`«Магнат»: сюрприз ${id} ни разу не выпал`);
+    if (!CARD_TEXTS[id] || !/<(path|circle|rect)/.test(pictureFor(id)) || pictureFor(id).includes('undefined')) fail(`«Магнат»: у сюрприза ${id} нет слов или картинки`);
+  }
+  for (const what of ['free', 'stay', 'walk', 'lift', 'land', 'offer', 'pay', 'gain', 'card', 'house', 'debt', 'turn', 'over', 'broke']) if (!seenDo[what]) fail(`«Магнат»: событие ${what} ни разу не случилось`);
+
+  // Плата: весь район — вдвое, транспорт и станции — по числу, заложенное — бесплатно.
+  const probe = bank.newGame(['а', 'б']), [one] = SETS[1], [ride, next] = SETS[8], [power, water] = SETS[9], own = (cells) => cells.forEach((cell) => (probe.own[cell] = 0));
+  own([one, ride, power]);
+  const rent = [bank.rentOf(probe, one), bank.rentOf(probe, ride), bank.rentOf(probe, power, 9)];
+  own(SETS[1].concat(next, water));
+  rent.push(bank.rentOf(probe, one), bank.rentOf(probe, ride), bank.rentOf(probe, power, 9));
+  probe.pawned[one] = true;
+  rent.push(bank.rentOf(probe, one), bank.barrier(probe, 0, SETS[1][1]));
+  if (rent.join() !== '10,30,45,20,60,108,0,pawn') fail(`«Магнат»: плата не такая: ${rent}`);
+  console.log(`«Магнат»: партий ${parties}, ходов ${Math.round(turns / parties)}, в полной — ${Math.round(fullTurns / full)}, первый побеждает в ${Math.round((wins / parties) * 100)}%`);
 }
 
 if (!process.exitCode) console.log('✓ всё сходится');
