@@ -3,7 +3,7 @@
 
 import { HUES } from './hues.js';
 import { MINIS, SHORTS, findMini } from './list.js';
-import { makePlan, points, standing } from './plan.js';
+import { another, makePlan, points, standing } from './plan.js';
 import { createScene } from './scene.js';
 import { format, plural, t } from '../lang.js';
 import { CROWN, face } from '../art.js';
@@ -24,7 +24,7 @@ export function createMarathonTv({ view, calm, root, changed, tell }) {
   root.innerHTML = '<div class="scene"></div><div class="fuse away"><i></i></div><section class="card away"></section><ol class="folk"></ol>';
   const [stageRoot, fuse, card, folk] = root.children;
 
-  let party = null; // { ids, names, hues, plan, round, totals, wins }
+  let party = null; // { ids, names, hues, plan, passed, round, totals, wins }
   let people = []; // кто в комнате и на связи ли
   let stage = 'rest'; // 'intro' — правила, 'count' — отсчёт, 'play' — игра, 'board' — таблица, 'over' — конец
   let life = 0; // меняется, когда череда начинается заново: старая дальше не идёт
@@ -300,7 +300,7 @@ export function createMarathonTv({ view, calm, root, changed, tell }) {
     party = {
       ids, names, hues: ids.map((id, i) => HUES[i % HUES.length]), count,
       plan: makePlan(count, MINIS.map(({ id }) => id), SHORTS.map(({ id }) => id)),
-      round: 0, totals: ids.map(() => 0), wins: ids.map(() => 0),
+      passed: [], round: 0, totals: ids.map(() => 0), wins: ids.map(() => 0),
     };
   }
 
@@ -313,6 +313,7 @@ export function createMarathonTv({ view, calm, root, changed, tell }) {
       if (saved) party = JSON.parse(JSON.stringify(saved.party));
       else begin(players.map((one) => one.id), players.map((one) => one.name), options.rounds);
       party.plan = party.plan.map((id) => (findMini(id) ? id : MINIS[0].id)); // такой мини-игры больше нет
+      party.passed = party.passed || [];
       seatPlayers();
       run();
     },
@@ -416,11 +417,8 @@ export function createMarathonTv({ view, calm, root, changed, tell }) {
 
   /** Ведущий не хочет эту игру: берём другую такого же вида. */
   function swap() {
-    const id = party.plan[party.round], same = (findMini(id).short ? SHORTS : MINIS).filter((one) => one.id !== id);
-    if (!same.length) return;
-    const unseen = same.filter((one) => !party.plan.slice(0, party.round).includes(one.id));
-    const from = unseen.length ? unseen : same;
-    party.plan[party.round] = from[Math.floor(Math.random() * from.length)].id;
+    const kind = findMini(party.plan[party.round]).short ? SHORTS : MINIS;
+    another(party.plan, party.round, kind.map(({ id }) => id), party.passed);
     if (hurry) hurry();
     run();
   }

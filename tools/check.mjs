@@ -29,7 +29,7 @@ import { HOUSES, LAST, TRAIL, YARD, YARDS, cellOf, spotOf } from '../js/ludo/fie
 import * as ludo from '../js/ludo/game.js';
 import { HUES } from '../js/marathon/hues.js';
 import { NOUNS } from '../js/marathon/nouns.js';
-import { makePlan, points, ranking, standing } from '../js/marathon/plan.js';
+import { another, makePlan, points, ranking, standing } from '../js/marathon/plan.js';
 import { qrCells } from '../js/party/qr.js';
 import * as tones from '../js/sound/tones.js';
 import { MOODS, SCALE, createTune } from '../js/sound/tune.js';
@@ -498,6 +498,24 @@ console.log(`Таблица: ${THROWS.length} бросков, отпечаток
       breaks += plan.filter((id) => short.has(id)).length / count;
       evenings++;
     }
+  }
+  // «Другая игра»: вид тот же, подряд не повторяется, а отвергнутая за вечер больше не приходит.
+  for (let n = 0; n < 2000; n++) {
+    const count = [5, 10, 30][n % 3], plan = makePlan(count, MINIS.map(({ id }) => id), SHORTS.map(({ id }) => id)), kinds = plan.map((id) => short.has(id));
+    const passed = [], at = Math.floor(Math.random() * plan.length), kind = (kinds[at] ? SHORTS : MINIS).map(({ id }) => id), shown = [plan[at]];
+    for (let press = 1; press < kind.length; press++) {
+      another(plan, at, kind, passed);
+      if (plan.slice(at).some((id) => shown.includes(id))) fail('отвергнутая мини-игра вернулась');
+      shown.push(plan[at]);
+    }
+    another(plan, at, kind, passed);
+    if (plan[at] === shown[shown.length - 1]) fail('«Другая игра» дала ту же самую');
+    if (plan.some((id, i) => short.has(id) !== kinds[i])) fail('«Другая игра» дала игру другого вида');
+    if (n % 3 < 2) continue;
+    // На длинном вечере одна замена не должна поставить одинаковые рядом.
+    const long = makePlan(30, MINIS.map(({ id }) => id), SHORTS.map(({ id }) => id)), spot = Math.floor(Math.random() * long.length);
+    another(long, spot, (short.has(long[spot]) ? SHORTS : MINIS).map(({ id }) => id), []);
+    for (const mine of [true, false]) if (long.filter((id) => short.has(id) === mine).some((id, i, list) => id === list[i + 1])) fail('после замены одинаковые мини-игры подряд');
   }
   if (breaks / evenings < 0.8 || breaks / evenings > 1.2) fail(`перебивок на мини-игру ${breaks / evenings}`);
   for (const list of [MINIS, SHORTS]) {

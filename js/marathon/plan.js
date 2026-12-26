@@ -48,5 +48,30 @@ export function makePlan(count, minis, shorts, random = Math.random) {
   return plan;
 }
 
+/**
+ * Ведущему игра на месте at не по душе: ставим вместо неё другую из kind — это все игры того же вида.
+ * Отвергнутая за вечер больше не вернётся (passed — список таких), пока ведущий не перебрал все.
+ */
+export function another(plan, at, kind, passed, random = Math.random) {
+  const id = plan[at];
+  let left = kind.filter((one) => one !== id && !passed.includes(one));
+  if (!left.length) {
+    for (let i = passed.length - 1; i >= 0; i--) if (kind.includes(passed[i])) passed.splice(i, 1);
+    left = kind.filter((one) => one !== id);
+  }
+  if (!left.length) return;
+  passed.push(id);
+  const ours = (one) => kind.includes(one);
+  const times = (one) => plan.filter((other) => other === one).length;
+  for (let k = at; k < plan.length; k++) {
+    if (plan[k] !== id) continue;
+    // Лучше всего та, что сегодня реже остальных, и не та же, что прямо перед ней или сразу после.
+    const near = [plan.slice(0, k).reverse().find(ours), plan.slice(k + 1).find(ours)];
+    const free = left.filter((one) => !near.includes(one)), from = free.length ? free : left;
+    const least = Math.min(...from.map(times)), rare = from.filter((one) => times(one) === least);
+    plan[k] = rare[Math.floor(random() * rare.length)];
+  }
+}
+
 /** Игроки по порядку: у кого больше очков, тот раньше; при равных — кто раньше вошёл. */
 export const standing = (totals) => totals.map((total, i) => i).sort((a, b) => totals[b] - totals[a] || a - b);
