@@ -1,8 +1,10 @@
 // Кубики рисуются без моделей и картинок: форма, точки, свет и тень заданы
 // формулами прямо в шейдере. Поэтому края гладкие при любом увеличении.
 //
-// Здесь четыре куска: общие формулы, тень на столе, светлые линии на столе
-// (волны и отметки) и сам кубик.
+// Здесь общие формулы, тень на столе, светлые линии на столе (волны и отметки) и сам
+// кубик — в двух видах. Главная кисть (brush-gl.js) для каждой точки экрана ищет, где луч
+// встретит кубик. Быстрая (brush-quick.js) рисует готовую сетку скруглённого куба, а
+// освещает его теми же формулами, поэтому выглядят они одинаково.
 
 import { HALF, ROUND } from './physics.js';
 
@@ -50,7 +52,8 @@ void main() {
   gl_Position = vec4((2.0 * uView.xy / uSize - 1.0) * w + 2.0 * vec2(d.x, up) * uView.z / uSize, 0.0, w);
 }`;
 
-export const SHADOW_FRAG = `${COMMON}
+/** steps — сколько раз уточняем, где луч к лампе ближе всего к кубику; soft — для быстрой кисти: только сила тени. */
+const shadow = (steps, soft) => `${COMMON}
 in vec2 vSpot;
 out vec4 color;
 uniform vec4 uPatch;
@@ -68,7 +71,7 @@ float lampSeen(vec3 ro, vec3 rd) {
   const float G = 0.61803399;
   float c = b - G * (b - a), d = a + G * (b - a);
   float fc = box(ro + rd * c) / c, fd = box(ro + rd * d) / d;
-  for (int i = 0; i < 13; i++) {
+  for (int i = 0; i < ${steps}; i++) {
     if (fc < fd) { b = d; d = c; fd = fc; c = b - G * (b - a); fc = box(ro + rd * c) / c; }
     else         { a = c; c = d; fc = fd; d = a + G * (b - a); fd = box(ro + rd * d) / d; }
   }
@@ -113,8 +116,23 @@ void main() {
   // К краям участка тень сходит на нет, а зерно в долю оттенка прячет ступеньки.
   vec2 rim = min(vSpot - uPatch.xy, uPatch.zw - vSpot);
   dark *= smoothstep(0.0, 1.0, min(rim.x, rim.y));
-  dark = clamp(dark + grain(gl_FragCoord.xy) * 0.0135 * smoothstep(0.0, 0.004, dark), 0.0, 1.0);
+${soft ? '  color = vec4(dark);' : `  dark = clamp(dark + grain(gl_FragCoord.xy) * 0.0135 * smoothstep(0.0, 0.004, dark), 0.0, 1.0);
 
+  color = vec4(uShade * dark, dark);`}
+}`;
+
+export const SHADOW_FRAG = shadow(13, false);
+export const SOFT_FRAG = shadow(9, true);
+
+// Быстрая кисть считает тени на маленькой картинке, а здесь растягивает её на стол.
+export const SPREAD_FRAG = `${COMMON}
+out vec4 color;
+uniform sampler2D uSoft;
+uniform vec3 uShade;
+
+void main() {
+  float dark = texture(uSoft, gl_FragCoord.xy / uSize).r;
+  dark = clamp(dark + grain(gl_FragCoord.xy) * 0.0135 * smoothstep(0.0, 0.004, dark), 0.0, 1.0);
   color = vec4(uShade * dark, dark);
 }`;
 
@@ -141,26 +159,37 @@ void main() {
 
 // ---------- Кубик ----------
 
-export const DIE_VERT = `${COMMON}
-uniform vec4 uRect; // прямоугольник на экране: x0 y0 x1 y1
-
-void main() {
-  vec2 k = vec2(gl_VertexID & 1, gl_VertexID >> 1);
-  gl_Position = vec4(2.0 * mix(uRect.xy, uRect.zw, k) / uSize - 1.0, 0.0, 1.0);
-}`;
-
-export const DIE_FRAG = `${COMMON}
-out vec4 color;
-uniform vec3 uMove;  // насколько кубик сдвинулся за время кадра
-uniform vec4 uTurn;  // и насколько повернулся: ось и угол
-uniform vec3 uTable; // цвет стола
-uniform vec3 uBody;  // цвет кубика
-uniform vec3 uPip;   // цвет точек
-uniform vec3 uOne;   // цвет единицы
-uniform float uDim;  // 1 — погашенный кубик
-uniform int uCount;  // соседи: сколько их, где, какого размера и как повёрнуты
+// Соседи: сколько их, где, какого размера и как повёрнуты.
+const CROWD = `
+uniform int uCount;
 uniform vec4 uNear[${NEAR}];
 uniform mat3 uNearRot[${NEAR}];
+
+// Сосед закрывает часть неба и, если стоит на пути, лампу. Сколько видно неба и лампы.
+vec2 crowd(vec3 w, vec3 n, vec3 l) {
+  vec2 seen = vec2(1.0);
+  for (int i = 0; i < uCount; i++) {
+    vec3 d = (uNear[i].xyz - w) / uNear[i].w;
+    float far = length(d);
+    float hide = clamp(dot(n, d) / far + 0.15, 0.0, 1.0) * min(0.40 / (far * far), 1.0);
+    seen.x *= 1.0 - 0.6 * hide;
+    float t = dot(d, l);
+    if (t > 0.0) {
+      float s = clamp(box((l * t - d) * uNearRot[i]) / (LAMP_SIZE * t + 0.02), -1.0, 1.0);
+      seen.y *= 0.25 * (1.0 + s) * (1.0 + s) * (2.0 - s);
+    }
+  }
+  return seen;
+}
+`;
+
+const FACE = `
+// Цвета стола, кубика, точек и единицы — уже в линейной яркости, как складывается свет.
+uniform vec3 uTable;
+uniform vec3 uBody;
+uniform vec3 uPip;
+uniform vec3 uOne;
+uniform float uDim;  // 1 — погашенный кубик
 
 const float SPREAD = 0.232; // от середины грани до точек
 const float RIM = 0.016;    // мягкая кромка точки
@@ -191,17 +220,60 @@ vec3 lift(vec2 c, float h, float n) {
   return vec3(c, n == 2.0 ? h : -h);
 }
 
-vec3 toLinear(vec3 c) { return pow(c, vec3(2.2)); }
-
-vec3 spin(vec3 v, vec2 a) {
-  return v * a.x + cross(uTurn.xyz, v) * a.y + uTurn.xyz * dot(uTurn.xyz, v) * (1.0 - a.x);
-}
-
 // Что отражается в глянце: стол снизу, светлая комната и лампа сверху.
 vec3 room(vec3 r, vec3 table, float blur) {
   vec3 sky = mix(vec3(0.44, 0.38, 0.54), vec3(0.82, 0.79, 0.88), clamp(r.y, 0.0, 1.0));
   float lamp = smoothstep(0.84 - blur, 0.985, dot(r, normalize(uLamp)));
   return mix(table, sky, smoothstep(-0.25, 0.35, r.y)) + (2.4 - 2.0 * blur) * lamp;
+}
+
+// Цвет точки кубика: w — где она, n — куда смотрит поверхность, flatN — куда смотрит вся
+// грань, ray — откуда глядим, seen — сколько видно неба и лампы, one — единица ли это,
+// inside — насколько точка внутри ямки.
+vec3 shine(vec3 w, vec3 n, vec3 flatN, vec3 ray, vec2 seen, bool one, float inside) {
+  vec3 paint = mix(uBody, one ? uOne : uPip, inside);
+
+  // Свет: лампа, небо и отсвет от стола.
+  vec3 l = normalize(uLamp - w);
+  float key = clamp((dot(n, l) + 0.2) / 1.2, 0.0, 1.0);
+  key *= key * (3.0 - 2.0 * key) * seen.y;
+  float sky = (0.5 + 0.5 * n.y) * seen.x;
+  float open = mix(0.42, 1.0, smoothstep(0.0, 1.0, w.y / uGrow.y)) * seen.x; // у самого стола темнее
+  float fill = clamp(dot(n, vec3(0.538, 0.244, 0.806)), 0.0, 1.0);
+  vec3 light = vec3(0.60, 0.585, 0.565) * key
+             + vec3(0.455, 0.430, 0.515) * sky
+             + (uTable * 2.6 + 0.02) * (1.0 - sky) * open
+             + vec3(0.115, 0.098, 0.150) * fill;
+  // В ямке: ближний к лампе край в тени, дальний ловит свет.
+  float slope = dot(n - flatN, l);
+  float cave = mix(1.0, clamp(0.78 + 0.75 * slope, 0.25, 1.35), inside);
+
+  // Блеск.
+  float fres = 0.04 + 0.96 * pow(1.0 - clamp(-dot(n, ray), 0.0, 1.0), 5.0);
+  vec3 gloss = room(reflect(ray, n), uTable * open, inside * 0.9) * fres * mix(0.75, 0.35, inside);
+
+  vec3 c = paint * light * cave + gloss;
+  c *= mix(vec3(1.0), vec3(0.40, 0.34, 0.47), uDim);
+  c = c / (1.0 + max(c - 0.72, 0.0) * 0.5); // мягкий потолок яркости
+  return pow(c, vec3(1.0 / 2.2));
+}
+`;
+
+export const DIE_VERT = `${COMMON}
+uniform vec4 uRect; // прямоугольник на экране: x0 y0 x1 y1
+
+void main() {
+  vec2 k = vec2(gl_VertexID & 1, gl_VertexID >> 1);
+  gl_Position = vec4(2.0 * mix(uRect.xy, uRect.zw, k) / uSize - 1.0, 0.0, 1.0);
+}`;
+
+export const DIE_FRAG = `${COMMON}${CROWD}${FACE}
+out vec4 color;
+uniform vec3 uMove;  // насколько кубик сдвинулся за время кадра
+uniform vec4 uTurn;  // и насколько повернулся: ось и угол
+
+vec3 spin(vec3 v, vec2 a) {
+  return v * a.x + cross(uTurn.xyz, v) * a.y + uTurn.xyz * dot(uTurn.xyz, v) * (1.0 - a.x);
 }
 
 // Один снимок кубика: цвет, умноженный на прозрачность, и прозрачность.
@@ -265,7 +337,6 @@ vec4 look(vec3 eye, vec3 ray, float ago, float pixel) {
   past.y = -past.y;
   n = normalize(spin(uRot * n, past) / uGrow);
   vec3 w = spin(uRot * p, past) * uGrow + pos;
-  float nv = clamp(-dot(n, ray), 0.0, 1.0);
 
   // Краска в точках.
   vec3 axis = lift(vec2(0.0), 1.0, pip.w);
@@ -275,45 +346,9 @@ vec4 look(vec3 eye, vec3 ray, float ago, float pixel) {
   float face = clamp(-dot(flatN, ray), 0.0, 1.0);
   float soft = clamp(0.8 * pixel * t / max(face, 0.12), 0.0, 0.05);
   float inside = 1.0 - smoothstep(-soft, soft, off - radius * 1.01);
-  vec3 table = toLinear(uTable);
-  vec3 paint = mix(toLinear(uBody), toLinear(pip.w == 1.0 ? uOne : uPip), inside);
 
-  // Свет: лампа, небо и отсвет от стола.
-  vec3 l = normalize(uLamp - w);
-  float key = clamp((dot(n, l) + 0.2) / 1.2, 0.0, 1.0);
-  key *= key * (3.0 - 2.0 * key);
-  float sky = 0.5 + 0.5 * n.y;
-  float open = mix(0.42, 1.0, smoothstep(0.0, 1.0, w.y / uGrow.y)); // у самого стола темнее
-  for (int i = 0; i < uCount; i++) {
-    // Сосед закрывает часть неба и, если стоит на пути, лампу.
-    vec3 d = (uNear[i].xyz - w) / uNear[i].w;
-    float far = length(d);
-    float hide = clamp(dot(n, d) / far + 0.15, 0.0, 1.0) * min(0.40 / (far * far), 1.0);
-    sky *= 1.0 - 0.6 * hide;
-    open *= 1.0 - 0.6 * hide;
-    float t = dot(d, l);
-    if (t > 0.0) {
-      float s = clamp(box((l * t - d) * uNearRot[i]) / (LAMP_SIZE * t + 0.02), -1.0, 1.0);
-      key *= 0.25 * (1.0 + s) * (1.0 + s) * (2.0 - s);
-    }
-  }
-  float fill = clamp(dot(n, vec3(0.538, 0.244, 0.806)), 0.0, 1.0);
-  vec3 light = vec3(0.60, 0.585, 0.565) * key
-             + vec3(0.455, 0.430, 0.515) * sky
-             + (table * 2.6 + 0.02) * (1.0 - sky) * open
-             + vec3(0.115, 0.098, 0.150) * fill;
-  // В ямке: ближний к лампе край в тени, дальний ловит свет.
-  float slope = dot(n - flatN, l);
-  float cave = mix(1.0, clamp(0.78 + 0.75 * slope, 0.25, 1.35), inside);
-
-  // Блеск.
-  float fres = 0.04 + 0.96 * pow(1.0 - nv, 5.0);
-  vec3 gloss = room(reflect(ray, n), table * open, inside * 0.9) * fres * mix(0.75, 0.35, inside);
-
-  vec3 c = paint * light * cave + gloss;
-  c *= mix(vec3(1.0), vec3(0.40, 0.34, 0.47), uDim);
-  c = c / (1.0 + max(c - 0.72, 0.0) * 0.5); // мягкий потолок яркости
-  return vec4(pow(c, vec3(1.0 / 2.2)) * cover, cover);
+  vec2 seen = crowd(w, n, normalize(uLamp - w));
+  return vec4(shine(w, n, flatN, ray, seen, pip.w == 1.0, inside) * cover, cover);
 }
 
 void main() {
@@ -330,4 +365,108 @@ void main() {
   sum /= float(${SAMPLES});
   if (sum.a <= 0.0) discard;
   color = vec4(clamp(sum.rgb + grain(gl_FragCoord.xy) * sum.a / 255.0, 0.0, 1.0), sum.a);
+}`;
+
+// ---------- Кубик для быстрой кисти ----------
+
+// Кубик рисуется сеткой по нескольку раз со сдвигом меньше точки экрана: так выходят и
+// гладкие края, и смаз в полёте. Соседей хватает посчитать в узлах сетки. Пока кубик
+// движется (flying), в узлах считается и весь цвет граней, а по точкам — только ямки.
+const quickVert = (flying) => `${COMMON}${CROWD}${flying ? FACE : ''}
+layout(location = 0) in vec3 aSpot; // точка на поверхности кубика
+uniform vec3 uMove;    // насколько кубик сдвинулся за время кадра
+uniform vec4 uTurn;    // и насколько повернулся: ось и угол
+uniform vec3 uCell;    // участок экрана, который рисуем: левый нижний угол и сторона
+uniform float uCopies; // сколько раз рисуется кубик
+out vec3 vSpot;
+out vec3 vWorld;
+out vec2 vSeen;
+${flying ? 'out vec3 vTint;' : ''}
+flat out mat3 vRot;
+flat out float vCopy;
+
+void main() {
+  vCopy = float(gl_InstanceID);
+  float ago = (vCopy + 0.5) / uCopies, turn = -uTurn.w * ago;
+  float c = cos(turn), s = sin(turn);
+  vec3 a = uTurn.xyz, b = a * (1.0 - c);
+  vRot = mat3(b * a.x + vec3(c, a.z * s, -a.y * s), b * a.y + vec3(-a.z * s, c, a.x * s), b * a.z + vec3(a.y * s, -a.x * s, c)) * uRot;
+
+  vSpot = aSpot;
+  vWorld = (vRot * aSpot) * uGrow + uPos - uMove * ago;
+  vec3 n = normalize(vRot * (aSpot - clamp(aSpot, -CORE, CORE)) / uGrow);
+  vSeen = crowd(vWorld, n, normalize(uLamp - vWorld));
+${flying ? '  vTint = shine(vWorld, n, n, normalize(vWorld - vec3(0.0, H + uTilt.x * uView.w, uTilt.y * uView.w)), vSeen, false, 0.0);' : ''}
+
+  vec3 d = vWorld - vec3(0.0, H, 0.0); // от точки, куда смотрит камера
+  float up = d.y * uTilt.y - d.z * uTilt.x;
+  float w = uView.w - (d.y * uTilt.x + d.z * uTilt.y);
+  vec2 shift = fract(vCopy * vec2(0.7548777, 0.5698403) + 0.5 / uCopies) - 0.5;
+  gl_Position = vec4((2.0 * (uView.xy + shift - uCell.xy) / uCell.z - 1.0) * w + 2.0 * vec2(d.x, up) * uView.z / uCell.z, 0.0, w);
+}`;
+
+const quickFrag = (flying) => `${COMMON}${FACE}
+in vec3 vSpot;
+in vec3 vWorld;
+in vec2 vSeen;
+${flying ? 'in vec3 vTint;' : ''}
+flat in mat3 vRot;
+flat in float vCopy;
+out vec4 color;
+uniform float uCopies;
+uniform float uPixel; // ширина точки экрана в мире
+
+// Снимки складываются в восьми битах: зерно не даёт округлению накопиться.
+void add(vec3 c) {
+  color = vec4(clamp(c / uCopies + grain(gl_FragCoord.xy + vCopy * vec2(5.3, 9.7)) / 255.0, 0.0, 1.0), 1.0 / uCopies);
+}
+
+void main() {
+  vec4 pip = pips(vSpot);
+  float radius = pip.z;
+  vec3 mid = lift(pip.xy, H, pip.w);
+${flying ? '  if (dot(vSpot - mid, vSpot - mid) > radius * radius * 1.7) { add(vTint); return; }' : ''}
+
+  // На скруглениях сетка чуть срезает углы: возвращаемся на поверхность.
+  vec3 core = clamp(vSpot, -CORE, CORE);
+  vec3 n = normalize(vSpot - core), p = core + n * ROUND;
+  float depth = radius * 0.44;
+  float ball = (radius * radius + depth * depth) / (2.0 * depth);
+  vec3 center = lift(pip.xy, H + ball - depth, pip.w);
+  vec3 eye = vec3(0.0, H + uTilt.x * uView.w, uTilt.y * uView.w), ray = normalize(vWorld - eye);
+
+  // Попали в точку — луч идёт дальше, до дна ямки. Кромка у неё мягкая.
+  float gap = ball - length(p - center);
+  if (gap > 0.0) {
+    vec3 rd = normalize((ray / uGrow) * vRot), oc = p - center;
+    float along = dot(oc, rd);
+    p += rd * (sqrt(max(along * along - dot(oc, oc) + ball * ball, 0.0)) - along);
+    n = normalize(mix(n, (center - p) / ball, 1.0 - 0.5 * max(RIM + box(p), 0.0) / RIM));
+  } else if (gap > -RIM) {
+    n = normalize(mix(n, (center - p) / ball, 0.5 * (RIM + gap) / RIM));
+  }
+
+  vec3 axis = lift(vec2(0.0), 1.0, pip.w);
+  vec3 fromPip = p - mid;
+  float off = length(fromPip - axis * dot(fromPip, axis));
+  vec3 flatN = vRot * axis;
+  float soft = clamp(0.8 * uPixel / max(-dot(flatN, ray), 0.12), 0.0, 0.05);
+  float inside = 1.0 - smoothstep(-soft, soft, off - radius * 1.01);
+
+  add(shine(vWorld, normalize(vRot * n / uGrow), flatN, ray, vSeen, pip.w == 1.0, inside));
+}`;
+
+export const REST_VERT = quickVert(false);
+export const REST_FRAG = quickFrag(false);
+export const MOVE_VERT = quickVert(true);
+export const MOVE_FRAG = quickFrag(true);
+
+// Готовая картинка кубика переносится на экран точка в точку.
+export const STAMP_FRAG = `${COMMON}
+out vec4 color;
+uniform sampler2D uAtlas;
+uniform ivec2 uFrom; // насколько картинка сдвинута от своего места на экране
+
+void main() {
+  color = texelFetch(uAtlas, ivec2(gl_FragCoord.xy) + uFrom, 0);
 }`;

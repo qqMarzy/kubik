@@ -6,6 +6,7 @@
 import { HALF } from '../dice/physics.js';
 import { createHandful } from '../dice/handful.js';
 import { fairValue } from '../dice/throw.js';
+import { smooth } from '../dice/math.js';
 import { match } from '../dice/toss.js';
 import { DICE, canRoll, canTake, diceLeft, endTurn, leaders, newGame, pickScore, pot, roll } from './game.js';
 import { bustPhrase } from './words.js';
@@ -20,6 +21,7 @@ const FAR = 20; // камера дальше, чем на главном экр�
 const TINY = 0.04; // такого размера кубик, когда ныряет в плитку игрока
 const TENSE = [500, 1000]; // с какой ставки музыка напрягается, а с какой почти замолкает
 const TIRED = 9000; // мс: дольше кубики в руке не трясут, даже если телефон пропал
+const SPARK = 8, TAIL = 0.046; // из скольких звеньев огонёк, который бежит по кругу, и какую часть круга он занимает
 
 const $ = (id) => document.getElementById(id);
 const random = (a, b) => a + Math.random() * (b - a);
@@ -36,13 +38,13 @@ export function createTable({ view, calm, root, ring, kept, purse, makeSeat, big
   ring.innerHTML = `
     <svg class="track" aria-hidden="true">
       <path class="line"/>
-      <path class="runner" pathLength="1000"/>
       <path class="arrows"/>
     </svg>
+    <div class="spark" aria-hidden="true">${'<i></i>'.repeat(SPARK)}</div>
     <ol class="seats"></ol>
     <div class="middle"></div>
     <ol class="seats back"></ol>`;
-  const [track, above, middle, below] = ring.children;
+  const [track, spark, above, middle, below] = ring.children;
   const stamp = $('stamp');
   const spoken = $('spoken');
   const hand = createHandful(view, DICE, { calm });
@@ -60,6 +62,7 @@ export function createTable({ view, calm, root, ring, kept, purse, makeSeat, big
   let room = { x0: -3, x1: 3, z0: -3, z1: 3 };
   let table = { left: 0, right: 0, top: 0, bottom: 0 };
   let laps = [];
+  let loop = null; // размеры линии вокруг стола
   let finale = false; // последний круг уже объявлен
   let shaking = null; // игрок трясёт кубики в своём телефоне: как это прекратить
 
@@ -88,15 +91,15 @@ export function createTable({ view, calm, root, ring, kept, purse, makeSeat, big
     const x0 = edge, x1 = box.width - edge, y0 = mid(above), y1 = mid(below);
     const arc = (x, y) => `A${r} ${r} 0 0 1 ${x} ${y}`;
     const line = `M${x0 + r} ${y0}H${x1 - r}${arc(x1, y0 + r)}V${y1 - r}${arc(x1 - r, y1)}H${x0 + r}${arc(x0, y1 - r)}V${y0 + r}${arc(x0 + r, y0)}Z`;
-    const [path, runner, arrows] = track.children;
+    const [path, arrows] = track.children;
     path.setAttribute('d', line);
-    runner.setAttribute('d', line);
     const my = (y0 + y1) / 2;
     arrows.setAttribute('d', `M${x1 - tip} ${my - tip * 0.67}l${tip} ${tip * 1.17} ${tip}-${tip * 1.17}M${x0 - tip} ${my + tip * 0.67}l${tip}-${tip * 1.17} ${tip} ${tip * 1.17}`);
 
     // Где на этой линии сидит каждый игрок, в тысячных долях круга.
     const width = x1 - x0 - 2 * r, height = y1 - y0 - 2 * r, bend = (Math.PI * r) / 2;
     const total = 2 * (width + height) + 4 * bend;
+    loop = { x0, x1, y0, y1, r, width, height, bend, total };
     const top = upper(seats().length);
     laps = seats().map((seat, i) => {
       const x = center(seat.getBoundingClientRect()).x - box.left;
@@ -105,18 +108,42 @@ export function createTable({ view, calm, root, ring, kept, purse, makeSeat, big
     });
   }
 
-  /** Огонёк бежит по кругу от игрока a к игроку b. */
+  /** Место на линии в way пикселях от её начала и поворот линии там, в радианах. */
+  function along(way) {
+    const { x0, x1, y0, y1, r, width, height, bend, total } = loop;
+    const lap = Math.floor(way / total), quarter = Math.PI / 2;
+    let left = way - lap * total;
+    // Четыре стороны, и за каждой скруглённый угол.
+    for (let side = 0; ; side++) {
+      const long = side % 2 ? height : width, turn = lap * 4 * quarter + side * quarter;
+      const sin = [0, 1, 0, -1][side], cos = [1, 0, -1, 0][side]; // куда смотрит эта сторона
+      const cx = side === 0 || side === 1 ? x1 - r : x0 + r, cy = side === 1 || side === 2 ? y1 - r : y0 + r; // середина угла за ней
+      if (left < long || (side === 3 && left >= long + bend)) return { x: cx + sin * r - cos * (long - left), y: cy - cos * r - sin * (long - left), turn };
+      left -= long;
+      if (left < bend) {
+        const angle = left / r, a = side * quarter + angle;
+        return { x: cx + Math.sin(a) * r, y: cy - Math.cos(a) * r, turn: turn + angle };
+      }
+      left -= bend;
+    }
+  }
+
+  /**
+   * Огонёк бежит по кругу от игрока a к игроку b. Он из звеньев, и каждое только едет и
+   * поворачивается: так телевизору не приходится каждый кадр перерисовывать весь стол.
+   */
   function runLap(a, b) {
-    const from = laps[a], to = laps[b] > laps[a] ? laps[b] : laps[b] + 1000;
-    track.children[1].animate(
-      [
-        { strokeDashoffset: 23 - from, opacity: 0 },
-        { opacity: 1, offset: 0.2 },
-        { opacity: 1, offset: 0.8 },
-        { strokeDashoffset: 23 - to, opacity: 0 },
-      ],
-      { duration: calm ? 1 : 750, easing: 'ease-in-out' }
-    );
+    if (calm) return;
+    const { total } = loop, link = (total * TAIL) / SPARK, frames = 20;
+    const from = (laps[a] / 1000) * total, to = ((laps[b] > laps[a] ? laps[b] : laps[b] + 1000) / 1000) * total;
+    Array.from(spark.children, (el, i) => {
+      el.style.width = `${link * 1.5}px`;
+      const back = (i - (SPARK - 1) / 2) * link;
+      el.animate(Array.from({ length: frames + 1 }, (_, f) => {
+        const k = f / frames, { x, y, turn } = along(from + (to - from) * smooth(k) + back + total);
+        return { transform: `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -50%) rotate(${turn.toFixed(3)}rad)`, opacity: Math.min(1, k * 5, (1 - k) * 5) };
+      }), 750);
+    });
   }
 
   /** Плитка вздрагивает: кубики прилетели к игроку в телефон. */
@@ -307,6 +334,14 @@ export function createTable({ view, calm, root, ring, kept, purse, makeSeat, big
     secret = false;
     if (stale) relayout();
     changed();
+    foresee();
+  }
+
+  /** Пока игрок думает, придумываем, как полетят его кубики. */
+  function foresee() {
+    if (!game || !canRoll(game)) return;
+    if (game.phase === 'ready') hand.plan(ALL, room, pads ? spotsAt(game.turn) : null);
+    else if (!cleared()) hand.plan(thrown.filter((_, i) => !game.picked[i]), room);
   }
 
   function clear() {
@@ -365,7 +400,9 @@ export function createTable({ view, calm, root, ring, kept, purse, makeSeat, big
       place(spotsAt(game.turn).map((spot) => Object.assign({ size: 1 }, spot)), ALL);
     } else if (!first && again) {
       kept.innerHTML = '';
-      await gather(spotsAt(game.turn), { time: 0.4, stagger: 0.02 });
+      const landing = gather(spotsAt(game.turn), { time: 0.4, stagger: 0.02 });
+      hand.plan(ALL, room);
+      await landing;
       if (me !== life) return;
     } else if (held.length) shelve(picked);
     sound.whoosh(0.07 + 0.015 * flying.length, panAt(center(seats()[game.turn].getBoundingClientRect()).x));

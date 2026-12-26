@@ -87,9 +87,9 @@ console.log(`Таблица: ${THROWS.length} бросков, отпечаток
       costs.push(performance.now() - start);
       tries++;
       clean += good;
-      paths.forEach(({ path, rest }, i) => {
-        if (topValue(rest.q) !== values[i] || topValue(path[path.length - 1].q) !== values[i]) fail(`горсть: хотели ${values[i]}, вышло ${topValue(rest.q)}`);
-        if (Math.hypot(path[0].x - dice[i].x, path[0].z - dice[i].z) > 1e-6) fail('горсть: кубик начал с рывка');
+      paths.forEach(({ pose, count, rest }, i) => {
+        if (topValue(rest.q) !== values[i] || topValue(pose(count - 1).q) !== values[i]) fail(`горсть: хотели ${values[i]}, вышло ${topValue(rest.q)}`);
+        if (Math.hypot(pose(0).x - dice[i].x, pose(0).z - dice[i].z) > 1e-6) fail('горсть: кубик начал с рывка');
         if (rest.x < room.x0 || rest.x > room.x1 || rest.z < room.z0 || rest.z > room.z1) fail('горсть: кубик за бортиком');
         for (let j = 0; j < i; j++) {
           if (Math.hypot(rest.x - paths[j].rest.x, rest.z - paths[j].rest.z) < 0.98) fail('горсть: кубики друг в друге');

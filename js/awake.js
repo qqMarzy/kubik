@@ -60,6 +60,14 @@ const again = () => {
 document.addEventListener('visibilitychange', again);
 document.addEventListener('click', again);
 
+/**
+ * Пока кубики летят, крышка закрывает ролик совсем: смешивать их каждый кадр телевизору
+ * тяжело. Сам ролик при этом идёт.
+ */
+export function shade(on) {
+  if (lamp) lamp.children[1].style.opacity = on ? 1 : '';
+}
+
 /** tv — это большой экран, за которым никто не сидит с пультом. */
 export function stayAwake(on, { tv = false } = {}) {
   wanted = on;

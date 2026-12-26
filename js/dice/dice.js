@@ -35,6 +35,7 @@ export function createDice(view, { calm = false } = {}) {
   let waves = [];
   let ticking = false;
   let before = 0;
+  let fresh = true; // движение только начинается
   let shown = false; // холст общий: пока на нём другая игра, этот кубик не рисуется
 
   /** Пружинит от касания и чуть сминается от ударов. */
@@ -72,7 +73,8 @@ export function createDice(view, { calm = false } = {}) {
     pose.z = here.z;
     matrix(here.q, pose.rot);
     pose.blur = { x: here.x - was.x, y: here.y - was.y, z: here.z - was.z, ...turnBetween(was.q, here.q) };
-    view.draw({ dice: [pose], waves: waves.map((wave) => ripple(wave, now)) });
+    view.draw({ dice: [pose], waves: waves.map((wave) => ripple(wave, now)), fresh });
+    fresh = false;
   }
 
   function wave(x, z, from, to, power, life, now) {
@@ -125,6 +127,7 @@ export function createDice(view, { calm = false } = {}) {
 
   function run(next, press) {
     before = performance.now();
+    fresh = true;
     return new Promise((done) => {
       motion = { ...next, press, next: 0, start: null, done };
       emit('throw');
@@ -157,7 +160,9 @@ export function createDice(view, { calm = false } = {}) {
 
     /** Перерисовать лежащий кубик: экран или камера изменились. */
     redraw() {
-      if (shown && rest && !motion) paint(0, 0, 0);
+      if (!shown || !rest || motion) return;
+      fresh = true;
+      paint(0, 0, 0);
     },
 
     /** Показать кубик на холсте или убрать. */

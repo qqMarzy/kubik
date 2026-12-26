@@ -9,6 +9,7 @@ import { memory } from '../memory.js';
 import { stayAwake } from '../awake.js';
 import { sound } from '../sound/sound.js';
 import { settings } from '../settings.js';
+import { forgetTyping } from '../undo.js';
 import { format, lang, t, translate } from '../lang.js';
 
 const KEEP = 3 * 60 * 60 * 1000; // столько помним, в какой комнате были
@@ -74,6 +75,7 @@ export function createPad({ view, calm }) {
     root.dataset.page = name;
     body.hidden = false;
     body.innerHTML = html;
+    forgetTyping();
     help.classList.toggle('off', name !== 'lobby');
     return true;
   }

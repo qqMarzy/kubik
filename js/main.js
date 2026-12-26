@@ -10,8 +10,10 @@ import { createFarkle } from './farkle/screen.js';
 import { createTv } from './party/tv.js';
 import { createPad } from './party/pad.js';
 import { settings } from './settings.js';
+import { shade } from './awake.js';
 import { lang, t } from './lang.js';
 import { mixPaints } from './repaint.js';
+import './undo.js';
 
 const root = document.documentElement;
 const css = getComputedStyle(root);
@@ -29,7 +31,7 @@ function start() {
     body: color('die'),
     pip: color('pip'),
     one: color('one'),
-  });
+  }, { tv: TV.test(navigator.userAgent), onMove: shade });
   const home = createHome({ view, calm });
   const farkle = createFarkle({ view, calm });
   const tv = createTv({ view, calm });

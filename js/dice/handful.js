@@ -2,6 +2,7 @@
 //
 //   const hand = createHandful(view, 6);
 //   hand.put(0, { x: 0, z: 0, value: 5 });          // положить на стол
+//   hand.plan([0, 1, 2], room);                     // придумать бросок заранее (можно и без этого)
 //   await hand.toss([0, 1, 2], [4, 1, 6], room);    // бросить три кубика
 //   await hand.fly(1, { x: 2, z: 3, size: 0.7 });   // перенести дугой
 //   hand.shake([0, 1], [{ x: 0, z: 0 }, …]);        // трясти в руке, пока не полетят дальше
@@ -9,9 +10,9 @@
 //
 // Координаты — на столе, в ширинах кубика: x вправо, z к игроку.
 
-import { HALF } from './physics.js';
-import { AXES, FACES, heading, poseAt, topValue } from './throw.js';
-import { toss } from './toss.js';
+import { HALF, HZ } from './physics.js';
+import { AXES, FACES, heading, topValue } from './throw.js';
+import { createPlan, toss } from './toss.js';
 import { ripple } from './dice.js';
 import { DEG, around, between, blend, matrix, mul, normalize, smooth, turnBetween, yaw } from './math.js';
 import { panAt, sound } from '../sound/sound.js';
@@ -23,8 +24,17 @@ const SPECK = 0.06; // мельче этого кубик уже не рисуе
 
 const LIFT = 0.75; // на столько кубик приподнят над столом, когда его трясут
 const SLIP = 0.2; // а за столько секунд бросок подхватывает его из руки
+const THINK = 4, REST = 14; // мс: столько за раз придумываем бросок — и столько отдыхаем
 
 const random = (a, b) => a + Math.random() * (b - a);
+
+/** Где кубик через time секунд полёта по дорожке из toss.js. */
+function poseAt({ pose, count }, time) {
+  const f = Math.max(0, time * HZ), i = Math.floor(f);
+  if (i >= count - 1) return pose(count - 1);
+  const a = pose(i), b = pose(i + 1), k = f - i;
+  return { x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k, z: a.z + (b.z - a.z) * k, q: blend(a.q, b.q, k) };
+}
 
 /** Поворот лежащего кубика: какое число сверху и на сколько градусов он развёрнут. */
 const lying = (value, angle = 0) => mul(yaw(angle * DEG), between(AXES[FACES.indexOf(value)], [0, 1, 0]));
@@ -41,7 +51,10 @@ export function createHandful(view, total, { calm = false } = {}) {
   let zoom = null;
   let ticking = false;
   let before = 0;
+  let fresh = true; // движение только начинается
   let shown = false;
+  let next = null; // придуманный заранее бросок: { key, plan }
+  let thinking = 0;
   const fist = { x: 0, z: 0, force: 1, quiet: 0 }; // рука, в которой трясут кубики: сдвиг, сила и до какого времени не стучать
 
   function at(die, time) {
@@ -56,7 +69,7 @@ export function createHandful(view, total, { calm = false } = {}) {
         return { x: mix(grip.x, pose.x), y: mix(grip.y, pose.y), z: mix(grip.z, pose.z), q: blend(grip.q, pose.q, e), size: mix(grip.size, 1) };
       }
       if (!m.out) return Object.assign({ size: die.rest.size }, pose);
-      const late = 1 - smooth(time / POP), start = m.path[0];
+      const late = 1 - smooth(time / POP), start = m.path.pose(0);
       return {
         x: pose.x + (m.out.x - start.x) * late,
         y: pose.y,
@@ -113,6 +126,9 @@ export function createHandful(view, total, { calm = false } = {}) {
     die[key] = goal;
     return false;
   }
+
+  /** По этим словам узнаём, что бросок придуман именно для этих кубиков. */
+  const keyOf = (from, room) => JSON.stringify([from.map(({ x, z, q }) => [x, z, q]), room]);
 
   /** С какой стороны слышен звук от места (x, z) на столе. */
   const side = (x, z) => panAt(view.toScreen(x, 0, z).x);
@@ -207,6 +223,7 @@ export function createHandful(view, total, { calm = false } = {}) {
 
   function paint(now) {
     view.draw({
+      fresh,
       dice: dice.map((die) => die.pose).filter((pose) => pose.size > SPECK),
       waves: waves.map((wave) => ripple(wave, now)),
       marks: dice.filter((die) => die.mark > 0).map((die) => ({
@@ -220,6 +237,7 @@ export function createHandful(view, total, { calm = false } = {}) {
         angle: heading(die.rest.q) * DEG,
       })),
     });
+    fresh = false;
   }
 
   function tick() {
@@ -229,7 +247,10 @@ export function createHandful(view, total, { calm = false } = {}) {
   }
 
   function wake() {
-    if (!ticking) before = performance.now();
+    if (!ticking) {
+      before = performance.now();
+      fresh = true;
+    }
     tick();
   }
 
@@ -276,14 +297,38 @@ export function createHandful(view, total, { calm = false } = {}) {
     },
 
     /**
+     * Придумать бросок заранее, понемногу, пока игрок не бросил: на телевизоре это долго, и
+     * без этого картинка перед броском замирала бы. spots — если перед броском кубики
+     * переложат: где они тогда окажутся. Не угадали — toss() придумает заново.
+     */
+    plan(which, room, spots = null) {
+      const from = which.map((i, k) => {
+        const { x, z, q } = dice[i].motion ? dice[i].motion.to : dice[i].rest;
+        return Object.assign({ x, z, q }, spots && { x: spots[k].x, z: spots[k].z });
+      });
+      const key = keyOf(from, room);
+      if (next && next.key === key) return;
+      const mine = (next = { key, plan: createPlan(from, room) });
+      clearTimeout(thinking);
+      const think = () => {
+        if (next === mine && !mine.plan.work(THINK)) thinking = setTimeout(think, ticking ? REST : 1);
+      };
+      thinking = setTimeout(think, REST);
+    },
+
+    /**
      * Бросить кубики which так, чтобы выпали числа values. Остальные лежат, где
      * лежали: место для броска (room) должно их не задевать. out — откуда вылетает
      * каждый кубик { x, z, size }, если до броска его на столе не было.
      */
     toss(which, values, room, out = null) {
-      const run = toss(which.map((i) => dice[i].rest), values, room);
+      const from = which.map((i) => dice[i].rest);
+      const ready = next && next.key === keyOf(from, room) ? next.plan : undefined;
+      clearTimeout(thinking);
+      next = null;
+      const run = toss(from, values, room, ready);
       return Promise.all(which.map((i, k) => new Promise((done) => {
-        const { path, rest, length } = run.paths[k];
+        const path = run.paths[k], { rest, length } = path;
         const hits = run.hits.filter((hit) => hit.i === k).slice(0, 1);
         const grip = dice[i].motion && dice[i].motion.pose;
         stop(dice[i]);

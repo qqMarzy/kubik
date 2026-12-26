@@ -90,11 +90,20 @@
   stroke-width: 3;
 }
 
-.track .runner {
-  stroke: var(--citron);
-  stroke-width: 5;
-  stroke-dasharray: 46 954;
+/* Огонёк, который бежит по линии к следующему игроку: цепочка из звеньев. */
+.spark,
+.spark i {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+.spark i {
+  height: 5px;
+  border-radius: 3px;
+  background: var(--citron);
   opacity: 0;
+  pointer-events: none;
 }
 
 .track .arrows {

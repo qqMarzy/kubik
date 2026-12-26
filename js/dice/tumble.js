@@ -37,10 +37,11 @@ const ROOM = 160; // столько касаний между кубиками �
 
 /**
  * dice — [{ p, q, v, w }], room — бортики { x0, x1, z0, z1 }.
- * Возвращает позы всех кубиков по HZ в секунду, удары о стол (hits), друг о друга и о
+ * Считает по шагам: advance() — ещё одно деление времени, true — всё улеглось. Потом
+ * result() — позы всех кубиков по HZ в секунду, удары о стол (hits), друг о друга и о
  * бортики (clacks) и время, когда каждый кубик впервые чего-то коснулся после взлёта.
  */
-export function tumble(dice, room, limit = 3) {
+export function createTumble(dice, room, limit = 3) {
   const n = dice.length;
   const pos = new Float64Array(n * 3), vel = new Float64Array(n * 3), spin = new Float64Array(n * 3);
   const turn = new Float64Array(n * 4), rot = new Float64Array(n * 9);
@@ -81,10 +82,10 @@ export function tumble(dice, room, limit = 3) {
   const lastHit = new Float64Array(n).fill(-1);
   const clacks = [];
   const lastClack = {}; // последний удар каждой пары: долгое касание — это один удар
-  let calm = 0, rested = false;
+  let step = 0, calm = 0, rested = false;
 
-  for (let step = 1; count <= maxFrames; step++) {
-    const time = step * DT;
+  function advance() {
+    const time = ++step * DT;
 
     for (let i = 0; i < n; i++) {
       vel[i * 3 + 1] -= GRAVITY * DT;
@@ -342,11 +343,9 @@ export function tumble(dice, room, limit = 3) {
 
     if (step % SUB === 0) record();
     calm = still && energy < 0.0025 ? calm + 1 : 0;
-    if (calm > 24 && step % SUB === 0) {
-      rested = true;
-      break;
-    }
+    rested = calm > 24 && step % SUB === 0;
+    return rested || count > maxFrames;
   }
 
-  return { frames: frames.subarray(0, count * n * FRAME), count, n, first, hits, clacks, rested };
+  return { advance, result: () => ({ frames: frames.subarray(0, count * n * FRAME), count, n, first, hits, clacks, rested }) };
 }

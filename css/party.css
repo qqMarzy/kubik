@@ -57,6 +57,7 @@
 .lamp i {
   background: var(--table);
   opacity: 0.98;
+  will-change: opacity;
 }
 
 .lit body {
@@ -317,8 +318,9 @@
   stroke-width: calc(var(--u) * 0.42);
 }
 
-.farkle-tv .track .runner {
-  stroke-width: calc(var(--u) * 0.75);
+.farkle-tv .spark i {
+  height: calc(var(--u) * 0.75);
+  border-radius: calc(var(--u) * 0.4);
 }
 
 .farkle-tv .seats {
