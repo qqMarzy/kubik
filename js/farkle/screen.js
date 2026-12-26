@@ -229,7 +229,7 @@ export function createFarkle({ view, calm }) {
       root.hidden = false;
       requestAnimationFrame(() => root.classList.remove('away'));
       sound.music(true);
-      table.open(memory.read('farkle'), setup.count, from);
+      return table.open(memory.read('farkle'), setup.count, from);
     },
 
     /** Кубики разлетаются, один возвращается на главный экран. home — его камера. */

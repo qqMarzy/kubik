@@ -117,7 +117,7 @@ export function createFarkleTv({ view, calm, root, changed }) {
     start({ players, options, saved, from }) {
       ids = saved ? saved.ids : players.map((one) => one.id);
       const game = saved ? saved.game : newGame(players.map((one) => one.name), options.goal);
-      table.open({ game, event: saved ? saved.event : null }, 0, from);
+      return table.open({ game, event: saved ? saved.event : null }, 0, from);
     },
 
     /** Кто в комнате: пропавших видно на плитках. */

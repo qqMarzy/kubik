@@ -813,7 +813,7 @@ export function createEveningTv({ view, calm, root, changed, tell }) {
       names = saved ? saved.names : players.map(({ name }) => name);
       shapes = saved ? saved.shapes : [];
       hues = ids.map((id, i) => HUES[i % HUES.length]);
-      run(saved && saved.game);
+      return run(saved && saved.game);
     },
 
     people(list) {

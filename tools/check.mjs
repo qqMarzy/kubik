@@ -448,7 +448,7 @@ console.log(`Таблица: ${THROWS.length} бросков, отпечаток
     for (const [tag] of text.matchAll(/<[^<>]*\bdata-t-label\b[^<>]*>/g)) keys.add(tag.match(/aria-label="([^"]+)"/)[1]);
     // Что осталось по-русски мимо перевода. Ошибки для разработчика можно не переводить.
     if (/dice\/|party\/(mail|qr)|lang\.js|index\.html|nouns\.js/.test(file)) continue;
-    const rest = text.replace(/\b(?:t|plural)\('(?:[^'\\]|\\.)*'/g, '').replace(/\bdata-t(?: [^>]*)?>[^<]+</g, '').replace(/<[^<>]*\bdata-t-label\b[^<>]*>/g, '').replace(/\/\/.*$/gm, '');
+    const rest = text.replace(/\bnew Error\('[^']*'\)/g, '').replace(/\b(?:t|plural)\('(?:[^'\\]|\\.)*'/g, '').replace(/\bdata-t(?: [^>]*)?>[^<]+</g, '').replace(/<[^<>]*\bdata-t-label\b[^<>]*>/g, '').replace(/\/\/.*$/gm, '');
     for (const line of rest.split('\n')) if (/[а-яё]/i.test(line)) fail(`${file}: надпись мимо перевода: ${line.trim().slice(0, 90)}`);
   }
   const marks = (text) => (text.match(/\{\w+\}/g) || []).sort().join();

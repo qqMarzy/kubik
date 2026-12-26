@@ -120,7 +120,7 @@ export function createLudoTv({ view, calm, root, changed }) {
     start({ players, options, saved, from }) {
       ids = saved ? saved.ids : players.map((one) => one.id);
       count = options.pieces;
-      table.open(saved ? { game: saved.game, last: saved.last } : { game: newGame(players.map((one) => one.name), count) }, from);
+      return table.open(saved ? { game: saved.game, last: saved.last } : { game: newGame(players.map((one) => one.name), count) }, from);
     },
 
     /** Кто в комнате: пропавших видно на плитках. */

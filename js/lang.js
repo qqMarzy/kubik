@@ -6,6 +6,7 @@
 // выбрать другой в настройках. Телевизор говорит на языке ведущего, см. party/tv.js.
 
 import { memory } from './memory.js';
+import { safely } from './safe.js';
 
 export const LANGS = [
   { id: 'ru', name: 'Русский', locale: 'ru-RU' },
@@ -110,7 +111,7 @@ export const lang = {
     words = book;
     document.documentElement.lang = id;
     translate(document);
-    watchers.forEach((fn) => fn());
+    watchers.forEach((fn) => safely(fn)); // один экран не перевёлся — остальные переведутся
   },
 
   /** Человек выбрал язык сам: запоминаем. */

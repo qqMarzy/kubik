@@ -19,6 +19,7 @@ export default {
   'телефоны — джойстики': 'telefonlar kumanda',
   'На главный экран': 'Ana ekran',
   'Не получилось запустить игру в этом браузере': 'Oyun bu tarayıcıda açılamadı',
+  'Игра сломалась. Открой её ещё раз': 'Oyun çöktü. Tekrar aç',
 
   // Настройки
   'Настройки': 'Ayarlar',
@@ -185,6 +186,7 @@ export default {
   'Звук включит кнопка ОК': 'Ses için OK’a bas',
   'К QR-коду': 'QR koduna dön',
   'Прошлая партия не закончена. Её можно продолжить с телефона': 'Son oyun bitmedi. Telefondan devam edebilirsin',
+  'Партия прервалась из-за ошибки': 'Oyun bir hata yüzünden durdu',
 
   // Приставка: телефон
   'Введи код с телевизора': 'Televizyondaki kodu gir',
@@ -220,6 +222,9 @@ export default {
   'Остаться': 'Kal',
   'Выйти из игры?': 'Oyundan çıkılsın mı?',
   'Остальные доиграют без тебя. Вернуться можно по тому же коду': 'Diğerleri sensiz bitirir. Aynı kodla geri dönebilirsin',
+  'Джойстик сломался': 'Kumanda çöktü',
+  'Партия идёт дальше. Открой страницу заново — и вернёшься на своё место': 'Oyun sürüyor. Sayfayı yeniden aç, yerine dönersin',
+  'Открыть заново': 'Yeniden aç',
 
   // Реакции
   'Реакции на телевизоре': 'Televizyondaki tepkiler',

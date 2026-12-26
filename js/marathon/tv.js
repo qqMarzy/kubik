@@ -35,18 +35,33 @@ export function createMarathonTv({ view, calm, root, changed, tell }) {
   async function run() {
     const me = ++life;
     while (me === life && party.round < party.plan.length) {
-      const def = findMini(party.plan[party.round]);
-      showFolk();
-      if (!(await show.introduce(def, { kind: kindOf(def) })) || me !== life) return;
-      const result = await show.play();
+      const result = await playOne(me);
       if (!result || me !== life) return;
       places = result;
-      await showBoard(def);
+      await showBoard(findMini(party.plan[party.round]));
       if (me !== life) return;
       party.round++;
       changed();
     }
     if (me === life) show.podium(party.totals, (total) => plural('{n} очко|{n} очка|{n} очков', total));
+  }
+
+  /**
+   * Показать мини-игру и вернуть места; null — череду начали заново. Мини-игра сломалась — берём вместо
+   * неё другую, как по кнопке «Другая игра», но не больше tries раз: дальше дело уже не в ней.
+   */
+  async function playOne(me, tries = 3) {
+    const def = findMini(party.plan[party.round]);
+    showFolk();
+    try {
+      return (await show.introduce(def, { kind: kindOf(def) })) && me === life ? await show.play() : null;
+    } catch (error) {
+      if (me === life && tries === 1) throw error;
+      console.error(error);
+      if (me !== life) return null;
+      replace();
+      return playOne(me, tries - 1);
+    }
   }
 
   /** Что написать над названием игры: которая она по счёту. */
@@ -87,7 +102,7 @@ export function createMarathonTv({ view, calm, root, changed, tell }) {
       party.plan = party.plan.map((id) => (findMini(id) ? id : MINIS[0].id)); // такой мини-игры больше нет
       party.passed = party.passed || [];
       seatPlayers();
-      run();
+      return run();
     },
 
     people(list) {
@@ -144,10 +159,15 @@ export function createMarathonTv({ view, calm, root, changed, tell }) {
     },
   };
 
-  /** Ведущий не хочет эту игру: берём другую такого же вида. */
+  /** Ведущий не хочет эту игру. */
   function swap() {
+    replace();
+    run();
+  }
+
+  /** Берём другую игру такого же вида. */
+  function replace() {
     const kind = findMini(party.plan[party.round]).short ? SHORTS : MINIS;
     another(party.plan, party.round, kind.map(({ id }) => id), party.passed);
-    run();
   }
 }

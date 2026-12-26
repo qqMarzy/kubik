@@ -15,7 +15,8 @@ import { createTv } from './party/tv.js';
 import { createPad } from './party/pad.js';
 import { renew } from './games.js';
 import { settings } from './settings.js';
-import { shade } from './awake.js';
+import { safely, sweep, within } from './safe.js';
+import { shade, stayAwake } from './awake.js';
 import { lang, t } from './lang.js';
 import { mixPaints } from './repaint.js';
 import './undo.js';
@@ -25,6 +26,9 @@ const css = getComputedStyle(root);
 const color = (name) => css.getPropertyValue(`--${name}`).trim();
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+const STUCK = 3; // секунд: дольше экран не закрывается — значит, застрял
+const GAME = /\/js\/(farkle|ludo|tycoon|marathon|evening)\//; // ошибка пришла из самой игры, а не из звука или сети
+
 const TV = /SMART-TV|SmartTV|Web0S|webOS\.TV|NetCast|HbbTV|BRAVIA|Android TV|Google ?TV|\bAFT[A-Z]|VIDAA|Viera|PhilipsTV|Roku/i;
 
 function start() {
@@ -33,12 +37,22 @@ function start() {
   HUES.concat('olive', 'citron').forEach((name) => (palette[name] = color(name))); // фишки и другие фигуры
   const view = createRenderer(document.getElementById('dice'), palette, { tv: TV.test(navigator.userAgent), onMove: shade });
   const home = createHome({ view, calm });
-  const farkle = createFarkle({ view, calm });
-  const ludo = createLudo({ view, calm });
-  const tv = createTv({ view, calm });
-  const pad = createPad({ view, calm });
+  const farkle = build(createFarkle);
+  const ludo = build(createLudo);
+  const tv = build(createTv);
+  const pad = build(createPad);
   let current = null;
   let tycoon = null; // «Магнат» большой и нужен не всем: он загрузится, когда его откроют
+  let excuse = ''; // почему мы снова на главном экране, хотя открывали другой
+
+  /** Собрать экран. Не собрался — остальным это не мешает, а сам он сломается, когда его откроют. */
+  function build(create) {
+    return safely(() => create({ view, calm })) || {
+      enter: () => Promise.reject(new Error('Экран не собрался')),
+      leave: () => null,
+      layout() {},
+    };
+  }
 
   // Телевизор сразу открывает приставку: набирать адрес подлиннее на пульте — мука.
   if (TV.test(navigator.userAgent)) {
@@ -60,9 +74,11 @@ function start() {
   async function openTycoon() {
     try {
       const { createTycoon } = await import('./tycoon/screen.js');
-      tycoon = createTycoon({ view, calm });
+      tycoon = build(createTycoon);
     } catch (e) {
-      if (!renew()) location.hash = '';
+      if (renew()) return;
+      excuse = t('Не получилось загрузить игру. Проверь интернет');
+      location.hash = '';
     }
   }
 
@@ -78,8 +94,44 @@ function start() {
     if (current) current.layout();
   }
 
+  /** Уйти с экрана. Сломался или застрял — убираем его сами: следующий должен открыться в любом случае. */
+  async function leave(screen) {
+    let going = null;
+    try {
+      going = Promise.resolve(screen.leave(home.aim()));
+      return await within(excuse ? 1 : STUCK, going); // сломанного долго не ждём
+    } catch (error) {
+      console.error(error);
+      const open = Array.from(document.querySelectorAll('main.screen')).filter((el) => !el.hidden), show = (on) => open.forEach((el) => (el.hidden = !on));
+      show(false);
+      // Застрявший может закончить уходить, когда его уже открыли снова, и спрятать сам себя.
+      if (going) going.then(() => current === screen && show(true), () => {});
+      stayAwake(false);
+      sweep();
+      safely(() => view.draw({ dice: [] }));
+      return null;
+    }
+  }
+
+  /** Экран не открылся или сломался: уходим на главный и там говорим почему. Если это он сам, идти больше некуда. */
+  function retreat(error) {
+    if (!current || current === home) {
+      crash(error);
+      return;
+    }
+    console.error(error);
+    excuse = t('Игра сломалась. Открой её ещё раз');
+    location.replace('#');
+  }
+
+  function explain() {
+    if (excuse && current === home) document.getElementById('note').textContent = excuse; // сменится с первым же броском
+    excuse = '';
+  }
+
   // Экраны передают друг другу кубик: большой уезжает к столу и становится одним
-  // из шести, а на обратном пути снова вырастает. Переходы идут строго по очереди.
+  // из шести, а на обратном пути снова вырастает. Переходы идут строго по очереди, и
+  // сломанный экран её не обрывает.
   let queue = Promise.resolve();
   function route() {
     queue = queue.then(async () => {
@@ -94,13 +146,24 @@ function start() {
         return;
       }
       settings.close();
-      const from = current ? await current.leave(home.aim()) : null;
+      const from = current ? await leave(current) : null;
       current = next;
       root.classList.toggle('on-tv', next === tv);
       resize();
-      next.enter(from);
-    });
+      // Кубики ещё летят, а нажимать уже можно: конца не ждём, но если экран не откроется, узнаем.
+      const opening = next.enter(from);
+      if (opening) opening.catch((error) => (current === next ? retreat(error) : console.error(error)));
+    }).then(explain).catch(retreat);
   }
+
+  // Бросок, полёт и ход идут цепочкой, и ждать её конца бывает некому. Оборвётся она посреди партии —
+  // стол так и останется запертым. Приставка чинит себя сама, а с остальных экранов уходим на главный:
+  // партия записана, и её можно продолжить.
+  addEventListener('unhandledrejection', ({ reason }) => {
+    if (!current || current === home || !GAME.test(reason && reason.stack)) return;
+    if (current.mend) current.mend();
+    else retreat(reason);
+  });
 
   layout();
   view.onRestore(() => current && current.layout());
@@ -113,15 +176,19 @@ function start() {
   document.getElementById('trouble').hidden = true;
 }
 
-lang.start().then(start).catch((error) => {
+/** Дальше идти некуда: пусть хотя бы будет видно почему. */
+function crash(error) {
   console.error(error);
   const home = document.getElementById('home');
   home.hidden = false;
   home.classList.remove('first');
   home.querySelector('nav').hidden = true; // играть всё равно не получится
   document.getElementById('note').textContent = t('Не получилось запустить игру в этом браузере');
-  window.onerror(error.message, 'main.js', 0);
-});
+  root.classList.remove('ready');
+  window.onerror(String((error && error.message) || error), 'main.js', 0);
+}
+
+lang.start().then(start).catch(crash);
 
 // Свежая версия при каждом открытии и игра без сети — см. sw.js.
 if (location.protocol === 'https:' && navigator.serviceWorker) {

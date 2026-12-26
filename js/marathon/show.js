@@ -4,6 +4,7 @@
 import { SHORTS, MINIS } from './list.js';
 import { createScene } from './scene.js';
 import { format, t } from '../lang.js';
+import { safely } from '../safe.js';
 import { CROWN, face, write } from '../art.js';
 import { fx } from '../fx.js';
 import { center, count, pop, squeeze } from '../motion.js';
@@ -119,9 +120,11 @@ export function createShow({ view, calm, root, changed, tell, moods = {} }) {
   function clear() {
     cancelAnimationFrame(beat);
     if (!now) return;
-    if (now.half && now.half.stop) now.half.stop();
-    now.scene.close();
+    // Мини-игра могла и сломаться: на сцене она остаться не должна.
+    const { half, scene } = now;
     now = null;
+    safely(() => half && half.stop && half.stop());
+    safely(() => scene.close());
     stageRoot.className = 'scene';
   }
 

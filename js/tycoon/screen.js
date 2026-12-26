@@ -364,7 +364,7 @@ export function createTycoon({ view, calm }) {
       requestAnimationFrame(() => root.classList.remove('away'));
       sound.music(true);
       if (!saved) render();
-      table.open(saved, from, setup.count);
+      return table.open(saved, from, setup.count);
     },
 
     /** Кубик возвращается на главный экран. home — его камера. */

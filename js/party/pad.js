@@ -10,6 +10,7 @@ import { memory } from '../memory.js';
 import { stayAwake } from '../awake.js';
 import { sound } from '../sound/sound.js';
 import { settings } from '../settings.js';
+import { safely } from '../safe.js';
 import { forgetTyping } from '../undo.js';
 import { lang, t, translate } from '../lang.js';
 
@@ -57,6 +58,8 @@ export function createPad({ view, calm }) {
   let page = ''; // какая страница открыта в body
   let pads = {}; // джойстики игр, которые уже открывали
   let pad = null;
+  let hurt = null; // на каком шаге партии сломался джойстик, см. mend()
+  let visit = 0; // меняется при входе и выходе: ушли раньше, чем кубик долетел, — его уже ведёт leave()
   let quiet = false;
   let linked = 0;
   let hits = -1; // какой помидор на телевизоре был последним; −1 — ещё не знаем
@@ -346,30 +349,67 @@ export function createPad({ view, calm }) {
       fetchGame(game).then(() => guest && state && render(), () => renew() || setTimeout(() => guest && render(), 3000));
       return;
     }
-    if (page !== 'game') {
-      turn('game');
-      body.hidden = true;
-      help.classList.remove('off');
-      if (!pads[game.id]) {
-        const place = document.createElement('section');
-        place.className = `play ${game.id}-pad`;
-        root.insertBefore(place, alarm);
-        const act = (what) => guest && guest.act(what);
-        pads[game.id] = Object.assign(game.createPad({ view, calm, root: place, act, wire, cheers, headline: title }), { place });
-      }
-      pad = pads[game.id];
-      pad.place.hidden = false;
-      if (pad.start) pad.start();
-      pad.layout();
+    if (page === 'broken' && hurt === state.play.step) return;
+    try {
+      if (page !== 'game') openPad(game);
+      pad.render({ play: state.play, me: mine, host: state.host, people: state.people, waiting: guest.waiting });
+    } catch (error) {
+      console.error(error);
+      mend();
     }
-    pad.render({ play: state.play, me: mine, host: state.host, people: state.people, waiting: guest.waiting });
+  }
+
+  function openPad(game) {
+    turn('game');
+    body.hidden = true;
+    help.classList.remove('off');
+    if (!pads[game.id]) {
+      const place = document.createElement('section');
+      place.className = `play ${game.id}-pad`;
+      root.insertBefore(place, alarm);
+      const act = (what) => guest && guest.act(what);
+      try {
+        pads[game.id] = Object.assign(game.createPad({ view, calm, root: place, act, wire, cheers, headline: title }), { place });
+      } catch (error) {
+        place.remove();
+        throw error;
+      }
+    }
+    pad = pads[game.id];
+    pad.place.hidden = false;
+    if (pad.start) pad.start();
+    pad.layout();
   }
 
   function closePad() {
     if (!pad) return;
-    pad.stop();
-    pad.place.hidden = true;
+    const old = pad;
     pad = null;
+    safely(() => old.stop());
+    old.place.hidden = true;
+  }
+
+  /**
+   * Джойстик сломался: собираем его заново. Не помогло — так и говорим, а на следующем шаге партии
+   * пробуем ещё раз. Партия тем временем идёт дальше.
+   */
+  function mend() {
+    if (!guest || !state || !state.play) return;
+    const again = hurt !== state.play.step;
+    hurt = state.play.step;
+    closePad();
+    page = '';
+    if (again) {
+      render();
+      return;
+    }
+    title(findGame(state.game).title());
+    turn('broken', `
+      <h1>${t('Джойстик сломался')}</h1>
+      <p class="advice">${t('Партия идёт дальше. Открой страницу заново — и вернёшься на своё место')}</p>
+      <button class="key white"><b>${t('Открыть заново')}</b></button>`);
+    help.classList.remove('off');
+    body.querySelector('button').onclick = () => location.reload();
   }
 
   // ---------- Верхние кнопки ----------
@@ -412,13 +452,16 @@ export function createPad({ view, calm }) {
     location.hash = '';
   }
 
+  /** Идёт ли партия: хоть с джойстиком, хоть со сломанным. */
+  const playing = () => page === 'game' || page === 'broken';
+
   bar.addEventListener('click', (event) => {
     const button = event.target.closest('[data-act]');
     if (!button) return;
     if (button.dataset.act === 'settings') openSettings();
     else if (button.dataset.act === 'help') {
       const game = findGame(state.game);
-      const running = page === 'game' && state.host === me.id && state.play && state.play.phase !== 'over';
+      const running = playing() && state.host === me.id && state.play && state.play.phase !== 'over';
       const quit = (key) => {
         if (key.dataset.sure) {
           guest.act({ do: 'lobby' });
@@ -430,7 +473,7 @@ export function createPad({ view, calm }) {
         return false;
       };
       ask(game.rules(state.options), (running ? [[t('Закончить'), quit]] : []).concat([[t('Понятно'), null, true]]));
-    } else if (page === 'game') {
+    } else if (playing()) {
       ask(
         `<h2>${t('Выйти из игры?')}</h2><p>${t('Остальные доиграют без тебя. Вернуться можно по тому же коду')}</p>`,
         [[t('Выйти'), () => goHome()], [t('Остаться'), null, true]]
@@ -467,6 +510,7 @@ export function createPad({ view, calm }) {
 
   return {
     follow,
+    mend: () => pad && mend(),
 
     layout() {
       if (pad) pad.layout();
@@ -484,13 +528,16 @@ export function createPad({ view, calm }) {
       view.aim(from.aim);
       one.put(0, { x: 0, z: 0, q: from.q });
       one.show(true);
+      const mine = ++visit;
       await one.fly(0, { x: 0, z: view.spotAt(from.aim.x, -160).z - 2 }, { time: 0.45, height: 2, twirl: 1 });
+      if (mine !== visit) return;
       one.show(false);
       if (!pad) view.draw({ dice: [] });
     },
 
     /** Кубик возвращается сверху на главный экран. */
     async leave(home) {
+      visit++;
       root.classList.add('away');
       if (sheet.open) sheet.close();
       stayAwake(false);

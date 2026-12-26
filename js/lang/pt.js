@@ -19,6 +19,7 @@ export default {
   'телефоны — джойстики': 'telefones como controles',
   'На главный экран': 'Tela inicial',
   'Не получилось запустить игру в этом браузере': 'Não foi possível abrir o jogo neste navegador',
+  'Игра сломалась. Открой её ещё раз': 'O jogo travou. Abra de novo',
 
   // Настройки
   'Настройки': 'Configurações',
@@ -185,6 +186,7 @@ export default {
   'Звук включит кнопка ОК': 'Som: aperte OK',
   'К QR-коду': 'Voltar ao QR code',
   'Прошлая партия не закончена. Её можно продолжить с телефона': 'A última partida não terminou. Dá para continuar pelo telefone',
+  'Партия прервалась из-за ошибки': 'Um erro interrompeu a partida',
 
   // Приставка: телефон
   'Введи код с телевизора': 'Digite o código da TV',
@@ -220,6 +222,9 @@ export default {
   'Остаться': 'Ficar',
   'Выйти из игры?': 'Sair da partida?',
   'Остальные доиграют без тебя. Вернуться можно по тому же коду': 'Os outros terminam sem você. Dá para voltar com o mesmo código',
+  'Джойстик сломался': 'O controle travou',
+  'Партия идёт дальше. Открой страницу заново — и вернёшься на своё место': 'A partida continua. Abra a página de novo e volte ao seu lugar',
+  'Открыть заново': 'Abrir de novo',
 
   // Реакции
   'Реакции на телевизоре': 'Reações na TV',

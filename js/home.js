@@ -19,6 +19,7 @@ export function createHome({ view, calm }) {
 
   const dice = createDice(view, { calm });
   let throws = 0;
+  let open = false; // открыт ли этот экран: войти и выйти можно и за один кадр
   let pop = null; // анимация выпавшего числа
 
   /** Где на экране стоит большой кубик (см. aim в render.js). */
@@ -93,8 +94,9 @@ export function createHome({ view, calm }) {
 
     /** Показать экран. from.q — как лежит кубик, если он вернулся с другого экрана. */
     enter(from) {
+      open = true;
       root.hidden = false;
-      requestAnimationFrame(() => root.classList.remove('away'));
+      requestAnimationFrame(() => open && root.classList.remove('away'));
       sound.music(true);
       label();
       if (from && from.q) {
@@ -111,9 +113,10 @@ export function createHome({ view, calm }) {
     leave() {
       dice.finish();
       dice.show(false);
+      open = false;
       root.classList.add('away');
       setTimeout(() => {
-        if (root.classList.contains('away')) root.hidden = true;
+        if (!open) root.hidden = true;
       }, 250);
       return { q: dice.turn, aim: aim() };
     },
