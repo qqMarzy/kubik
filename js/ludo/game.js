@@ -1,24 +1,25 @@
 // Партия в Лудо: чей ход, что выпало и где чьи фишки. Состояние — простой объект, поэтому
-// его можно сохранить и продолжить партию позже. Где какая клетка — в field.js.
+// его можно сохранить и продолжить партию позже. Где какая клетка — в field.js: поле зависит от
+// того, сколько игроков.
 //
 // phase: 'ready'  — пора бросать;
 //        'choose' — кубик лежит, решаем, какой фишкой пойти;
 //        'stuck'  — такое число, что ходить нечем;
 //        'over'   — кто-то завёл все фишки в дом.
 
-import { HOUSE, LAST, YARD, cellOf } from './field.js';
+import { YARD, cellOf, fieldFor } from './field.js';
 
 export const TRIES = 3; // столько раз можно бросить, если на дорожке нет ни одной своей фишки
 
-// Кто в каком углу: вдвоём играют красные с синими, они напротив друг друга.
-const SEATS = { 2: [3, 1], 3: [3, 1, 2], 4: [3, 0, 1, 2] };
+const fieldOf = ({ players }) => fieldFor(players.length);
 
 /** count — сколько у каждого фишек. Одна сразу стоит на старте: так веселее, чем ждать шестёрку. */
 export function newGame(names, count, first = 0) {
+  const { seats } = fieldFor(names.length);
   return {
     players: names.map((name, i) => ({
       name,
-      corner: SEATS[names.length][i],
+      corner: seats[names.length][i],
       pieces: Array.from({ length: count }, (_, k) => (k ? YARD : 0)),
       // О чём рассказать в конце: сколько чужих фишек съедено, сколько своих потеряно и сколько выпало шестёрок.
       ate: 0, lost: 0, sixes: 0,
@@ -32,30 +33,31 @@ export function newGame(names, count, first = 0) {
   };
 }
 
-const onTrack = (place) => place >= 0 && place <= LAST;
+/** Стоит ли фишка на дорожке, а не дома и не в углу. */
+export const onTrack = (game, place) => place >= 0 && place <= fieldOf(game).last;
 
 /**
  * Куда можно пойти: [{ piece, to }]. По дороге фишки перепрыгивают друг друга, в доме тоже. Те,
  * что ещё не вышли, одинаковые, поэтому из них предлагается одна.
  */
 export function moves({ players, turn, roll }) {
-  const { pieces } = players[turn];
+  const { pieces } = players[turn], { last, house } = fieldFor(players.length);
   const out = [];
   pieces.forEach((place, piece) => {
     if (place === YARD && (roll !== 6 || pieces.indexOf(YARD) !== piece)) return;
     const to = place === YARD ? 0 : place + roll;
-    if (to <= LAST + HOUSE && !pieces.includes(to)) out.push({ piece, to });
+    if (to <= last + house && !pieces.includes(to)) out.push({ piece, to });
   });
   return out;
 }
 
 /** Чья фишка стоит там, куда встанет фишка игрока who, если пройдёт to клеток: [игрок, фишка] или null. */
-export function victim({ players }, who, to) {
-  if (!onTrack(to)) return null;
-  const cell = cellOf(players[who].corner, to);
+export function victim(game, who, to) {
+  if (!onTrack(game, to)) return null;
+  const { players } = game, field = fieldOf(game), cell = cellOf(field, players[who].corner, to);
   for (let i = 0; i < players.length; i++) {
     if (i === who) continue;
-    const piece = players[i].pieces.findIndex((place) => onTrack(place) && cellOf(players[i].corner, place) === cell);
+    const piece = players[i].pieces.findIndex((place) => onTrack(game, place) && cellOf(field, players[i].corner, place) === cell);
     if (piece >= 0) return [i, piece];
   }
   return null;
@@ -74,7 +76,7 @@ export function pass(game) {
 }
 
 /** Можно ли бросить ещё раз, если ходить нечем: только пока на дорожке нет своих. */
-const mayRetry = ({ players, turn, tries }) => tries + 1 < TRIES && !players[turn].pieces.some(onTrack);
+const mayRetry = (game) => game.tries + 1 < TRIES && !game.players[game.turn].pieces.some((place) => onTrack(game, place));
 
 /** Ходить нечем: ещё попытка или ход следующего. */
 export function skip(game) {
@@ -95,23 +97,26 @@ export function move(game, piece) {
     other.lost++;
     player.ate++;
   }
-  if (player.pieces.every((place) => place > LAST)) game.phase = 'over';
+  if (housed(game, who) === player.pieces.length) game.phase = 'over';
   else if (game.roll === 6) Object.assign(game, { phase: 'ready', tries: 0, again: true });
   else pass(game);
   return { who, piece, from, to, eaten };
 }
 
-/** Сколько фишек игрока уже дома. */
-export const housed = ({ pieces }) => pieces.filter((place) => place > LAST).length;
+/** Сколько фишек игрока i уже дома. */
+export const housed = (game, i) => game.players[i].pieces.filter((place) => place > fieldOf(game).last).length;
 
 /** Кто впереди: сначала смотрим, сколько фишек дома, потом — сколько всего пройдено. */
-export const progress = (player) => housed(player) * 1000 + player.pieces.reduce((sum, place) => sum + place + 1, 0);
+export const progress = (game, i) => housed(game, i) * 1000 + game.players[i].pieces.reduce((sum, place) => sum + place + 1, 0);
 
-/** Какая часть пути пройдена, в процентах: в начале ноль. */
-export const passed = ({ pieces }) => Math.round((pieces.reduce((sum, place) => sum + Math.max(place, 0), 0) / (pieces.length * (LAST + 1))) * 100);
+/** Какая часть пути пройдена игроком i, в процентах: в начале ноль. */
+export function passed(game, i) {
+  const { pieces } = game.players[i];
+  return Math.round((pieces.reduce((sum, place) => sum + Math.max(place, 0), 0) / (pieces.length * (fieldOf(game).last + 1))) * 100);
+}
 
 /** Какое место занимает игрок i: если дошли одинаково, место общее. */
-export const rank = ({ players }, i) => players.filter((one) => progress(one) > progress(players[i])).length + 1;
+export const rank = (game, i) => game.players.filter((one, k) => progress(game, k) > progress(game, i)).length + 1;
 
 /** Победитель: у кого все фишки дома. */
-export const winner = ({ players }) => players.findIndex((one) => housed(one) === one.pieces.length);
+export const winner = (game) => game.players.findIndex((one, i) => housed(game, i) === one.pieces.length);

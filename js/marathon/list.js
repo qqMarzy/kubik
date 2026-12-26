@@ -18,10 +18,13 @@ import { artist } from './games/artist.js';
 import { auction } from './games/auction.js';
 import { bluff } from './games/bluff.js';
 import { chapaev } from './games/chapaev.js';
+import { dump } from './games/dump.js';
 import { hockey } from './games/hockey.js';
+import { ladders } from './games/ladders.js';
 import { lava } from './games/lava.js';
 import { lotto } from './games/lotto.js';
 import { paint } from './games/paint.js';
+import { pairs } from './games/pairs.js';
 import { quarter } from './games/quarter.js';
 import { rope } from './games/rope.js';
 import { sea } from './games/sea.js';
@@ -29,6 +32,6 @@ import { snakes } from './games/snakes.js';
 import { treasure } from './games/treasure.js';
 
 export const SHORTS = [tap, light, curling, brave, only, hilo, race, tower, clock, duel, crowd, cups, same]; // перебивки
-export const MINIS = [paint, lava, snakes, treasure, chapaev, hockey, rope, auction, lotto, sea, artist, bluff, quarter];
+export const MINIS = [paint, lava, snakes, treasure, chapaev, hockey, rope, auction, lotto, sea, artist, bluff, quarter, dump, pairs, ladders];
 
 export const findMini = (id) => SHORTS.concat(MINIS).find((one) => one.id === id);

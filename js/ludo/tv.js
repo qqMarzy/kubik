@@ -2,7 +2,7 @@
 // ход, падает кубик. Кнопки — на телефонах.
 
 import { createTable } from './table.js';
-import { COLORS } from './board.js';
+import { fieldFor } from './field.js';
 import { housed, newGame, rank, winner } from './game.js';
 import { chancePhrase, pegs } from './words.js';
 import { t } from '../lang.js';
@@ -28,6 +28,16 @@ export function createLudoTv({ view, calm, root, changed }) {
 
   const table = createTable({ view, calm, root, places, tray, seat: (i) => seats.children[i], pads: true, onChange: render });
 
+  /**
+   * Где плитка угла corner: right — справа ли от доски, low — внизу ли, row — какая по счёту в своей
+   * половине. На кресте их по одной в каждом углу экрана, вокруг звезды — до двух.
+   */
+  function sideOf(field, corner) {
+    const spot = (at) => ({ right: field.lean[at] < 179, low: field.lean[at] > 91 && field.lean[at] < 271, up: Math.cos((field.lean[at] * Math.PI) / 180) });
+    const mine = spot(corner), same = field.lean.map((angle, at) => at).filter((at) => spot(at).right === mine.right && spot(at).low === mine.low);
+    return Object.assign(mine, { row: same.filter((at) => spot(at).up > mine.up).length, of: same.length });
+  }
+
   function places() {
     const wide = 106 * u();
     return { field: { left: (innerWidth - wide) / 2, top: innerHeight / 2 - 47.5 * u(), width: wide, height: 94.5 * u() }, unit: 12.5 * u(), tilt: 61, far: 34 };
@@ -35,16 +45,21 @@ export function createLudoTv({ view, calm, root, changed }) {
 
   /** Кубик падает сбоку от доски: у верхних игроков под их плиткой, у нижних — над ней. */
   function tray(i) {
-    const { corner } = table.game.players[i], right = corner === 1 || corner === 2, low = corner > 1;
-    const wide = innerWidth / 2 - 52.5 * u();
-    return { left: right ? innerWidth - wide - 4 * u() : 4 * u(), top: innerHeight / 2 + (low ? -24 : -15) * u(), width: wide, height: 36 * u() };
+    const { players } = table.game, field = fieldFor(players.length), { right, low, of } = sideOf(field, players[i].corner);
+    const wide = innerWidth / 2 - 52.5 * u(), tight = of > 1; // плиток две, и места между ними меньше
+    return { left: right ? innerWidth - wide - 4 * u() : 4 * u(), top: innerHeight / 2 + (tight ? (low ? -14 : -10) : low ? -24 : -15) * u(), width: wide, height: (tight ? 27 : 36) * u() };
   }
 
   const find = (id) => people.find((one) => one.id === id);
   const online = (id) => Boolean((find(id) || {}).on);
 
   function seatPlayers(players) {
-    seats.innerHTML = players.map(({ corner }) => `<div class="seat tile ${COLORS[corner]} at-${corner}"><b class="name"></b><span class="pegs"></span>${CROWN}</div>`).join('');
+    const field = fieldFor(players.length);
+    seats.className = `sides${field.arms > 4 ? ' star' : ''}`;
+    seats.innerHTML = players.map(({ corner }) => {
+      const { right, low, row, of } = sideOf(field, corner);
+      return `<div class="seat tile ${field.colors[corner]} at-${right ? 'right' : 'left'} at-${low ? 'low' : 'up'} row-${row} of-${of}"><b class="name"></b><span class="pegs"></span>${CROWN}</div>`;
+    }).join('');
     players.forEach(({ name }, i) => (seats.children[i].children[0].textContent = name));
     names();
   }
@@ -55,7 +70,7 @@ export function createLudoTv({ view, calm, root, changed }) {
     const { game, locked, last } = table;
     if (!game) return;
     const { phase, turn } = table, { players } = game;
-    if (seats.children.length !== players.length || players.some(({ name, corner }, i) => seats.children[i].children[0].textContent !== name || !seats.children[i].classList.contains(COLORS[corner]))) seatPlayers(players);
+    if (seats.children.length !== players.length || players.some(({ name, corner }, i) => seats.children[i].children[0].textContent !== name || !seats.children[i].classList.contains(fieldFor(players.length).colors[corner]))) seatPlayers(players);
     const over = phase === 'over', best = winner(game);
     const now = [turn, phase, locked, game.roll, game.tries, last ? last.n : 0].join();
     if (now !== seen) {
@@ -70,11 +85,11 @@ export function createLudoTv({ view, calm, root, changed }) {
       seat.classList.toggle('lost', !online(ids[i]));
       const text = over && i !== best ? t('{n}-е место', { n: rank(game, i) }) : '';
       if (text) dots.textContent = text;
-      else dots.innerHTML = pegs(housed(player), player.pieces.length);
+      else dots.innerHTML = pegs(housed(game, i), player.pieces.length);
     });
 
-    const { corner } = players[over ? best : turn];
-    status.className = `status at-${corner}${over ? ' big' : ''}`;
+    const { right, low, of } = sideOf(fieldFor(players.length), players[over ? best : turn].corner);
+    status.className = `status at-${right ? 'right' : 'left'} at-${low ? 'low' : 'up'} of-${of}${over ? ' big' : ''}`;
     status.textContent = over ? t('Победа!') : statusOf(phase, turn);
 
     // Кто ушёл совсем, тот ход пропускает сам собой, если есть кому играть дальше.

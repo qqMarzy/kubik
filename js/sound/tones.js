@@ -1,5 +1,6 @@
-// Из чего сделаны звуки. Готовых записей в игре нет: каждый звук считается по формулам,
-// пока страница открывается. Поэтому они ничего не весят и ничьи, кроме этой игры.
+// Из чего сделаны звуки игры. Записей здесь нет: каждый звук считается по формулам, пока
+// страница открывается. Поэтому они ничего не весят и готовы раньше, чем упадёт первый кубик.
+// Записями настоящих инструментов играет только музыка, см. band.js.
 //
 // Всё, по чему стукнули, — стол, кубик, струна, пластина вибрафона — звенит сразу на
 // нескольких высотах, и каждая затухает за своё время. Разница только в этом списке.
@@ -150,6 +151,12 @@ export function tap(rate) {
   return finish(ring(blank(rate, 0.09), rate, rattle(bands, 5, (f) => 0.0085 * (800 / f) ** 0.6)), rate);
 }
 
+/** Карта шлёпнулась на стопку: короткий мягкий шорох, без стука. */
+export function flap(rate) {
+  const out = filter(filter(hiss(rate, 0.11, 0.004, 0.017), rate, 'high', 700), rate, 'low', 4200);
+  return finish(mix(out, filter(hiss(rate, 0.06, 0.002, 0.011), rate, 'low', 520), 0.9), rate);
+}
+
 /** Короткая звонкая капля: отметили кубик, прибавились очки. */
 export function drop(rate, pitch) {
   const f = hertz(pitch), long = 0.2 * (440 / f) ** 0.45;
@@ -223,7 +230,7 @@ export function firework(rate) {
   return finish(out, rate);
 }
 
-// ---------- Ансамбль ----------
+// ---------- Звонкие ноты событий ----------
 
 /** Вибрафон: чистая нота, звон двумя октавами выше и медленное дрожание. */
 export function bell(rate, pitch) {
@@ -247,20 +254,6 @@ export function keys(rate, pitch) {
   return finish(mix(out, filter(hiss(rate, 0.03, 0.001, 0.006), rate, 'low', 500), 0.35), rate);
 }
 
-/** Тихий тянущийся фон: наплывает и тает, пока поверх играют остальные. */
-export function pad(rate, pitch) {
-  const f = hertz(pitch), modes = [];
-  for (let k = 1; k <= 5; k++) {
-    for (const drift of [-0.0022, 0.0004, 0.0025]) modes.push([f * k * (1 + drift), 1 / k ** 1.7, 1e3, random(0, TAU)]);
-  }
-  const out = ring(blank(rate, 3.7), rate, modes);
-  for (let i = 0; i < out.length; i++) {
-    const t = i / rate;
-    out[i] *= Math.sin((Math.PI / 2) * Math.min(1, t / 0.7)) ** 2 * Math.sin((Math.PI / 2) * Math.min(1, (3.7 - t) / 1.1)) ** 2;
-  }
-  return finish(filter(out, rate, 'low', 1100), rate);
-}
-
 /** Контрабас щипком. Обертоны сильные: на динамике телефона слышны только они. */
 export function bass(rate, pitch) {
   const f = hertz(pitch), modes = [];
@@ -274,37 +267,10 @@ export function bass(rate, pitch) {
   return finish(mix(filter(out, rate, 'low', 1500), finger, 0.8), rate);
 }
 
-/** Мягкая бочка. */
-export function kick(rate) {
-  const out = blank(rate, 0.34);
-  let phase = 0;
-  for (let i = 0; i < out.length; i++) {
-    const t = i / rate;
-    phase += (TAU * (50 + 85 * Math.exp(-t / 0.022))) / rate;
-    out[i] = Math.sin(phase) * Math.exp(-t / 0.085) * Math.min(1, t / 0.0015);
-  }
-  return finish(mix(out, filter(hiss(rate, 0.02, 0.0005, 0.003), rate, 'low', 1600), 0.25), rate);
-}
-
 /** Щётка по малому барабану. */
 export function brush(rate) {
   const out = filter(filter(hiss(rate, 0.3, 0.006, 0.055), rate, 'high', 900), rate, 'low', 6500);
   return finish(ring(out, rate, [[185, 0.12, 0.05, 1.2], [331, 0.07, 0.03, 0.6]]), rate);
-}
-
-/** Тарелочка. */
-export const hat = (rate) => finish(filter(filter(hiss(rate, 0.09, 0.0008, 0.018), rate, 'high', 6200), rate, 'high', 5200), rate);
-
-/** Шейкер: зёрна сначала летят, потом ударяются. */
-export const shaker = (rate) => finish(filter(filter(hiss(rate, 0.12, 0.028, 0.02), rate, 'high', 3800), rate, 'low', 9500), rate);
-
-/** Щелчок пальцами. */
-export function snap(rate) {
-  const out = blank(rate, 0.16);
-  const crack = () => filter(hiss(rate, 0.1, 0.0006, 0.011), rate, 'band', random(1650, 1950), 1.6);
-  mix(out, crack(), 0.5);
-  mix(out, crack(), 1, Math.round(rate * 0.011));
-  return finish(ring(out, rate, [[2350, 0.05, 0.012], [1180, 0.04, 0.014]]), rate);
 }
 
 /** Отзвук комнаты для одного уха: в другом он должен быть чуть иным, иначе комнаты не слышно. */

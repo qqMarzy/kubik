@@ -9,7 +9,8 @@ import { sound } from '../sound/sound.js';
 import { createFist } from '../party/fist.js';
 import { shake } from '../party/shake.js';
 import { fillKey, fillNote } from '../farkle/words.js';
-import { createBoard, COLORS } from './board.js';
+import { createBoard } from './board.js';
+import { fieldFor } from './field.js';
 import { housed, rank, winner } from './game.js';
 import { chancePhrase, pegs } from './words.js';
 import { format, t, translate } from '../lang.js';
@@ -69,6 +70,7 @@ export function createLudoPad({ view, calm, root, act, cheers, headline }) {
   function layout() {
     const rect = field.getBoundingClientRect(), under = tray.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
+    if (now) board.lay(now.play.players.length);
     const unit = Math.min((under.height || 114) / 1.9, rect.width / 6, 60); // в конце партии места под кубик нет
     aim = board.fit(rect, { unit, tilt: 64, far: 30 });
     root.style.setProperty('--die-width', `${unit}px`);
@@ -153,7 +155,7 @@ export function createLudoPad({ view, calm, root, act, cheers, headline }) {
     const { play, waiting } = next;
     if (first) {
       shown = play.last ? play.last.n : 0;
-      layout();
+      layout(); // теперь известно, сколько игроков и какая доска
       board.place(play.players);
     } else follow(play);
     // Телевизор ещё не ответил на наше нажатие: здесь уже новее, чем у него.
@@ -258,12 +260,12 @@ export function createLudoPad({ view, calm, root, act, cheers, headline }) {
     root.classList.toggle('won', won);
     headline(t('Лудо'));
 
-    mine.className = `seat tile me ${COLORS[my.corner]}${turn === me && !over ? ' turn' : ''}`;
+    mine.className = `seat tile me ${fieldFor(players.length).colors[my.corner]}${turn === me && !over ? ' turn' : ''}`;
     if (mine.children[0].textContent !== my.name) {
       mine.children[0].textContent = my.name;
       squeeze(mine.children[0]);
     }
-    mine.children[1].innerHTML = pegs(housed(my), my.pieces.length);
+    mine.children[1].innerHTML = pegs(housed(play, me), my.pieces.length);
     call.hidden = landing || Boolean(sent) || scene !== 'hand';
     choice.hidden = !(scene === 'pick' || won);
 
@@ -310,8 +312,8 @@ export function createLudoPad({ view, calm, root, act, cheers, headline }) {
 
   /** Чем запомнится эта партия тебе. */
   function showDeeds({ pieces, ate, lost, sixes }) {
-    const cells = [[ate, t('съедено фишек')], [lost, t('потеряно фишек')], [sixes, t('выпало шестёрок')]];
-    if (housed({ pieces }) < pieces.length) cells.unshift([`${housed({ pieces })}/${pieces.length}`, t('фишек дома')]);
+    const done = housed(now.play, place()), cells = [[ate, t('съедено фишек')], [lost, t('потеряно фишек')], [sixes, t('выпало шестёрок')]];
+    if (done < pieces.length) cells.unshift([`${done}/${pieces.length}`, t('фишек дома')]);
     deeds.innerHTML = cells.map(() => '<p><b></b><span></span></p>').join('');
     cells.forEach(([value, label], i) => {
       deeds.children[i].children[0].textContent = value;

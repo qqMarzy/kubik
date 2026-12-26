@@ -7,9 +7,10 @@ import { room } from './tones.js';
 import { order, take } from './stock.js';
 
 const Context = window.AudioContext || window.webkitAudioContext;
+const OPEN = 11000; // Гц: выше этого музыке делать нечего
 
 let ctx = null;
-let mains = null; // { effects, music, echo, musicEcho }: куда подключаются звуки
+let mains = null; // { effects, music, echo, musicEcho, tone }: куда подключаются звуки
 let asked = -1e9; // когда последний раз просили проснуться
 const sounding = new Set(); // звуки игры, которые ещё не отзвучали: их можно оборвать
 const playing = new Set(); // и ноты ансамбля
@@ -49,7 +50,12 @@ function build() {
   const hall = ctx.createConvolver();
   hall.normalize = false;
   hall.connect(out);
-  mains = { hall, effects: knob(1, out), echo: knob(1, hall), music: knob(0, out), musicEcho: knob(0, hall) };
+  // Музыка проходит через фильтр: он прикрывается, когда ей надо отойти на второй план.
+  const tone = ctx.createBiquadFilter();
+  tone.type = 'lowpass';
+  fix(tone.frequency, OPEN);
+  tone.connect(out);
+  mains = { hall, tone, effects: knob(1, out), echo: knob(1, hall), music: knob(0, tone), musicEcho: knob(0, hall) };
   // Отзвук считается под частоту этого устройства. Пока он не готов, звуки просто суше.
   ['room-left', 'room-right'].forEach((name) => order(name, ctx.sampleRate, room));
 }
@@ -136,15 +142,23 @@ export const desk = {
     fade(mains.musicEcho, value, time);
   },
 
-  /** Музыка замолкает на time секунд и возвращается. sag — ноты ещё и сползают вниз, как у севшей батарейки. */
-  pause(time, sag, value) {
+  /** Музыка стихает и через time секунд возвращается к громкости value; всё, что звучало, обрывается. */
+  pause(time, value) {
     if (!ctx) return;
     const { currentTime } = ctx;
-    desk.level(0, sag ? 0.6 : 0.35);
+    desk.level(0, 0.5);
     [mains.music, mains.musicEcho].forEach(({ gain }) => gain.setTargetAtTime(value, currentTime + time - 0.05, 0.12));
-    playing.forEach(({ source, start }) => {
-      if (sag) source.playbackRate.setTargetAtTime(source.playbackRate.value * 0.45, currentTime, 0.2);
-      source.stop(Math.max(start, currentTime + time - 0.1));
+    playing.forEach(({ source, start }) => source.stop(Math.max(start, currentTime + time - 0.1)));
+  },
+
+  /** Музыка на time секунд отходит на второй план — глуше и тише — и сама возвращается к громкости value. */
+  duck(time, value) {
+    if (!ctx) return;
+    const { currentTime } = ctx, { frequency } = mains.tone;
+    [[mains.music.gain, value * 0.32, value], [mains.musicEcho.gain, value * 0.5, value], [frequency, 420, OPEN]].forEach(([param, low, high]) => {
+      param.cancelScheduledValues(currentTime);
+      param.setTargetAtTime(low, currentTime, 0.09);
+      param.setTargetAtTime(high, currentTime + time, 0.6);
     });
   },
 
@@ -158,10 +172,12 @@ export const desk = {
 
   /**
    * Сыграть звук из запаса. at — когда по часам пульта; rate — во сколько раз быстрее, а
-   * значит и выше; hold — через сколько секунд заглушить; strip — инструмент ансамбля, без
-   * него это звук игры: у него своё место pan и отзвук wet. Возвращает, чем его оборвать.
+   * значит и выше; hold — через сколько секунд заглушить и damp — как быстро; swell — звук не
+   * гаснет, а наплывает и уходит; strip — инструмент ансамбля, без него это звук игры: у него
+   * своё место pan и отзвук wet. От ленты берётся кусочек: offset и length, секунды.
+   * Возвращает, чем его оборвать.
    */
-  play(sample, { at = 0, gain = 1, rate = 1, hold = 0, strip = null, pan = 0, wet = 0.1 }) {
+  play(sample, { at = 0, gain = 1, rate = 1, hold = 0, damp = 0.06, swell = false, strip = null, pan = 0, wet = 0.1, offset = 0, length = 0 }) {
     if (!sample || !ctx) return null;
     if (ctx.state !== 'running' && Date.now() - asked > 600) return null; // ещё не разрешили — не копим
     if (!sample.buffer) {
@@ -174,13 +190,18 @@ export const desk = {
     const source = ctx.createBufferSource(), volume = ctx.createGain();
     source.buffer = sample.buffer;
     fix(source.playbackRate, rate);
-    fix(volume.gain, gain);
+    fix(volume.gain, swell ? 0 : gain);
     source.connect(volume);
-    if (hold) volume.gain.setTargetAtTime(0, start + hold, 0.06);
+    if (swell) {
+      volume.gain.setValueAtTime(0, start);
+      volume.gain.linearRampToValueAtTime(gain, start + hold * 0.62);
+      volume.gain.linearRampToValueAtTime(0, start + hold);
+    } else if (hold) volume.gain.setTargetAtTime(0, start + hold, damp);
     if (strip) volume.connect(strip);
     else place(volume, pan, wet, mains.effects, mains.echo);
-    source.start(start);
-    if (hold) source.stop(start + hold + 0.45);
+    if (length) source.start(start, offset, length);
+    else source.start(start);
+    if (hold) source.stop(start + hold + (swell ? 0.02 : damp * 7));
     const voice = { source, start }, group = strip ? playing : sounding;
     group.add(voice);
     source.onended = () => group.delete(voice);

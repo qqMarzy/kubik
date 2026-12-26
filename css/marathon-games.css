@@ -1804,6 +1804,402 @@
 
 /* ---------- Телефон положили набок ---------- */
 
+/* ---------- Сброс ---------- */
+
+.dump-tv .place,
+.dump-tv .flat {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 200px;
+  height: 280px;
+}
+
+.dump-tv .place {
+  border-radius: 30px;
+  background: var(--board);
+  box-shadow: 0 0 0 12px var(--board);
+}
+
+.dump-tv .flat {
+  font-style: normal;
+}
+
+.dump-tv .flat svg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+}
+
+/* Тень карты: слева сзади лампа, как у кубиков. */
+.dump-tv .flat::before {
+  content: '';
+  position: absolute;
+  top: 10px;
+  right: -7px;
+  bottom: -9px;
+  left: 7px;
+  border-radius: 30px;
+  background: var(--shade);
+  opacity: 0.3;
+}
+
+.heap {
+  display: flex;
+  justify-content: center;
+}
+
+.heap i {
+  flex: none;
+  width: calc(var(--u) * 0.46);
+  height: calc(var(--u) * 3.6);
+  margin: 0 calc(var(--u) * 0.05);
+  border-radius: calc(var(--u) * 0.25);
+  background: var(--face);
+  transition: opacity 0.25s;
+}
+
+.heap i:nth-child(5n) {
+  margin-right: calc(var(--u) * 0.35);
+}
+
+.heap .off {
+  opacity: 0.16;
+}
+
+.hand {
+  display: grid;
+  flex: none;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  width: 100%;
+  max-width: 420px;
+  margin: auto;
+}
+
+.hand .slot {
+  position: relative;
+  min-width: 0;
+  touch-action: manipulation;
+  transition: transform 0.14s ease-out, opacity 0.14s;
+}
+
+/* Высота карты — в 1,4 раза больше ширины. */
+.hand .slot::before {
+  content: '';
+  display: block;
+  padding-top: 140%;
+  border-radius: 14px;
+  background: var(--board);
+  opacity: 0.45;
+}
+
+.hand svg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.hand .slot.gone {
+  transform: translateY(-46%) scale(0.86);
+  opacity: 0;
+}
+
+.hand.frozen {
+  opacity: 0.35;
+}
+
+/* ---------- Найди пару ---------- */
+
+.wave {
+  position: absolute;
+  top: calc(var(--u) * 4.2);
+  left: 0;
+  right: 0;
+  text-align: center;
+}
+
+.wave b {
+  display: block;
+  color: var(--flash);
+  font-size: calc(var(--u) * 5.4);
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.wave span {
+  font-size: calc(var(--u) * 2.8);
+  font-weight: 500;
+}
+
+.deal {
+  position: absolute;
+  top: calc(var(--u) * 15.6);
+  left: 50%;
+  width: calc(var(--u) * 55);
+  height: calc(var(--u) * 55);
+  margin-left: calc(var(--u) * -27.5);
+}
+
+.six {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 20%;
+  background: var(--board);
+  box-shadow: 0 calc(var(--u) * 1.3) 0 var(--board-side), 0 calc(var(--u) * 2.2) calc(var(--u) * 3) rgba(23, 15, 48, 0.4);
+  transition: opacity 0.3s;
+  will-change: transform;
+}
+
+.six.double {
+  background: var(--olive);
+  box-shadow: 0 calc(var(--u) * 1.3) 0 var(--olive-side), 0 calc(var(--u) * 2.2) calc(var(--u) * 3) rgba(23, 15, 48, 0.4);
+}
+
+.six.gone {
+  opacity: 0;
+}
+
+.six > div {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.six.spin {
+  border-radius: 50%;
+}
+
+.six.spin > div {
+  animation: turn-card 16s linear infinite;
+}
+
+@keyframes turn-card {
+  from {
+    transform: rotate(0);
+  }
+
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.six i {
+  position: absolute;
+  transition: opacity 0.25s, transform 0.25s ease-out;
+}
+
+.six em,
+.six svg {
+  display: block;
+  width: 100%;
+}
+
+.six svg {
+  overflow: visible;
+}
+
+.six.dark svg {
+  filter: brightness(0) invert(0.82);
+}
+
+.six .dim {
+  opacity: 0.18;
+}
+
+.six .hit {
+  transform: scale(1.35);
+}
+
+.six .hit svg {
+  filter: none;
+}
+
+.six > b {
+  position: absolute;
+  top: calc(var(--u) * -3);
+  right: calc(var(--u) * -4);
+  width: calc(var(--u) * 13);
+  height: calc(var(--u) * 13);
+  border-radius: 50%;
+  background: var(--citron);
+  box-shadow: 0 calc(var(--u) * 0.9) 0 var(--citron-side);
+  color: var(--on-citron);
+  font-size: calc(var(--u) * 6);
+  font-weight: 700;
+  line-height: calc(var(--u) * 12.6);
+  text-align: center;
+}
+
+/* Стопка выигранных карт растёт вверх, а длинная продолжается рядом. */
+.pairs-tv .aloft {
+  align-items: flex-end;
+}
+
+.won {
+  display: flex;
+  flex-flow: column-reverse wrap;
+  align-content: center;
+  align-items: center;
+  max-height: calc(var(--u) * 13.4);
+}
+
+.won i {
+  flex: none;
+  width: calc(var(--u) * 11);
+  height: calc(var(--u) * 1.15);
+  margin-top: calc(var(--u) * 0.18);
+  border-radius: calc(var(--u) * 0.5);
+  background: var(--face);
+}
+
+.won i:nth-child(odd) {
+  transform: translateX(calc(var(--u) * 0.45));
+}
+
+.grid.pairs {
+  flex: none;
+  grid-template-columns: 1fr 1fr;
+  grid-auto-rows: auto;
+  gap: 12px;
+  width: 100%;
+  max-width: 440px;
+  max-height: none;
+  margin: auto;
+}
+
+.grid.pairs .key {
+  position: relative;
+  transition: opacity 0.2s, transform 0.12s;
+}
+
+.grid.pairs .key::after {
+  content: '';
+  display: block;
+  padding-top: 82%;
+}
+
+.grid.pairs i {
+  position: absolute;
+  top: 9%;
+  right: 0;
+  bottom: 13%;
+  left: 0;
+  width: auto;
+}
+
+.grid.pairs svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.grid.pairs .held {
+  transform: translateY(4px) scale(0.97);
+}
+
+.grid.pairs .was {
+  --face: var(--citron);
+  --side: var(--citron-side);
+}
+
+/* ---------- Горки и лестницы ---------- */
+
+.ladders-tv .plane text {
+  font-weight: 600;
+}
+
+.ladders-tv .float {
+  font-size: calc(var(--u) * 5);
+}
+
+.thrown {
+  display: flex;
+  justify-content: center;
+}
+
+.thrown i {
+  width: calc(var(--u) * 6.6);
+  margin: 0 calc(var(--u) * 0.5);
+}
+
+.thrown svg {
+  display: block;
+  width: 100%;
+}
+
+.ahead {
+  display: grid;
+  flex: none;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 7px;
+  width: 100%;
+  max-width: 440px;
+  margin: 0 auto;
+}
+
+.ahead i {
+  transition: opacity 0.2s, transform 0.2s;
+}
+
+.ahead svg {
+  display: block;
+  width: 100%;
+}
+
+.ahead .dim {
+  opacity: 0.35;
+}
+
+.ahead .lit {
+  transform: scale(1.12);
+}
+
+.ladders-pad .tray {
+  flex: 1;
+  min-height: 90px;
+}
+
+.ladders-pad .choose {
+  flex: none;
+}
+
+.ladders-pad .choose .key {
+  min-height: 176px;
+  padding: 14px 8px 20px;
+}
+
+.ladders-pad .choose .key i {
+  display: flex;
+  justify-content: center;
+  height: 56px;
+  margin-bottom: 8px;
+}
+
+.ladders-pad .choose .key svg {
+  flex: none;
+  width: 52px;
+  height: 52px;
+  margin: 0 4px;
+}
+
+.ladders-pad .choose .key span {
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.2;
+  text-align: center;
+  white-space: normal;
+}
+
 @media (max-height: 540px) and (min-aspect-ratio: 1/1) {
   .marathon-pad .bluff-pad {
     display: grid;
@@ -1878,5 +2274,37 @@
   .bidkey {
     min-height: 58px;
     margin-top: 10px;
+  }
+
+  .marathon-pad .ladders-pad {
+    display: grid;
+    grid-template: 'ahead choose' auto 'tray choose' 1fr / 1.1fr 1fr;
+    column-gap: 16px;
+  }
+
+  .ahead {
+    grid-area: ahead;
+  }
+
+  .ladders-pad .tray {
+    grid-area: tray;
+    min-height: 0;
+  }
+
+  .ladders-pad .choose {
+    grid-area: choose;
+    align-self: center;
+    margin: 0;
+  }
+
+  .grid.pairs {
+    grid-template-columns: repeat(3, 1fr);
+    max-width: calc((100vh - 130px) / 0.82 / 2 * 3);
+  }
+
+  .hand {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    max-width: 92vw;
+    max-width: calc((100vh - 130px) / 1.4 * 6 + 60px);
   }
 }

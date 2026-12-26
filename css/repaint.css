@@ -291,20 +291,34 @@
 .repaint .seat.tile.green { --paint: url(#paint-green); }
 .repaint .seat.tile.blue { --paint: url(#paint-blue); }
 .repaint .seat.tile.yellow { --paint: url(#paint-yellow); }
+.repaint .seat.tile.pink { --paint: url(#paint-pink); }
+.repaint .seat.tile.teal { --paint: url(#paint-teal); }
+.repaint .seat.tile.orange { --paint: url(#paint-orange); }
+.repaint .seat.tile.snow { --paint: url(#paint-snow); }
+
+.repaint .seat.tile[class*='at-'] > .name,
+.repaint .seat.tile[class*='at-'] > .pegs,
+.repaint .ludo-pad .seat.me > .name,
+.repaint .seat.me.tile > .pegs {
+  filter: none;
+}
 
 .repaint .seat.tile.yellow > .name,
 .repaint .seat.tile.yellow > .pegs {
   filter: url(#paint-on-yellow);
 }
 
-.repaint .seat.tile:not(.yellow)[class*='at-'] > .name,
-.repaint .seat.tile:not(.yellow)[class*='at-'] > .pegs,
-.repaint .ludo-pad .seat.me:not(.yellow) > .name,
-.repaint .seat.me.tile:not(.yellow) > .pegs {
-  filter: none;
+.repaint .seat.tile.orange > .name,
+.repaint .seat.tile.orange > .pegs {
+  filter: url(#paint-on-orange);
 }
 
-.repaint .seat:not(.yellow) .pegs .on,
+.repaint .seat.tile.snow > .name,
+.repaint .seat.tile.snow > .pegs {
+  filter: url(#paint-pip);
+}
+
+.repaint .seat:not(.yellow):not(.orange):not(.snow) .pegs .on,
 .repaint .seat[class*='at-']::after,
 .repaint .rings .ring,
 .repaint .rings .disc {
@@ -315,6 +329,10 @@
 .repaint .rings .green { filter: url(#paint-green); }
 .repaint .rings .blue { filter: url(#paint-blue); }
 .repaint .rings .yellow { filter: url(#paint-yellow); }
+.repaint .rings .pink { filter: url(#paint-pink); }
+.repaint .rings .teal { filter: url(#paint-teal); }
+.repaint .rings .orange { filter: url(#paint-orange); }
+.repaint .rings .snow { filter: url(#paint-snow); }
 
 .repaint .board .ways {
   filter: url(#paint-die-side);
@@ -390,6 +408,7 @@
 }
 
 .repaint .grid .key[aria-pressed='true'],
+.repaint .grid.pairs .was,
 .repaint .six .key[aria-pressed='true'] {
   --paint: url(#paint-citron);
 }
@@ -399,6 +418,7 @@
 }
 
 .repaint .picks .key[aria-pressed='true'] > b,
+.repaint .picks .key[aria-pressed='true'] > span,
 .repaint .grid.three .key[aria-pressed='true'] > b {
   filter: url(#paint-on-citron);
 }
@@ -447,6 +467,7 @@
 /* ---------- Картинки из js/art.js, доска Лудо и цвета марафона ---------- */
 
 .repaint svg [fill='var(--die)'] { filter: url(#paint-die); }
+.repaint svg [fill='var(--flash)'] { filter: url(#paint-flash); }
 .repaint svg [fill='var(--die-side)'] { filter: url(#paint-die-side); }
 .repaint svg [fill='var(--pip)'] { filter: url(#paint-pip); }
 .repaint svg [fill='var(--one)'] { filter: url(#paint-one); }
@@ -458,6 +479,7 @@
 .repaint svg [fill='var(--tomato-side)'] { filter: url(#paint-tomato-side); }
 .repaint svg [fill='var(--wave)'] { filter: url(#paint-wave); }
 .repaint svg [fill='var(--board)'] { filter: url(#paint-board); }
+.repaint svg [fill='var(--board-side)'] { filter: url(#paint-board-side); }
 .repaint svg [fill='var(--plum)'] { filter: url(#paint-plum); }
 .repaint svg [fill='var(--plum-side)'] { filter: url(#paint-plum-side); }
 .repaint svg [fill='var(--red)'] { filter: url(#paint-red); }
@@ -476,6 +498,17 @@
 .repaint svg [fill='var(--orange-side)'] { filter: url(#paint-orange-side); }
 .repaint svg [fill='var(--snow)'] { filter: url(#paint-snow); }
 .repaint svg [fill='var(--snow-side)'] { filter: url(#paint-snow-side); }
+.repaint svg [stroke='var(--flash)'] { filter: url(#line-flash); }
+.repaint svg [stroke='var(--die-side)'] { filter: url(#line-die-side); }
+.repaint svg [stroke='var(--red-side)'] { filter: url(#line-red-side); }
+.repaint svg [stroke='var(--green)'] { filter: url(#line-green); }
+.repaint svg [stroke='var(--green-side)'] { filter: url(#line-green-side); }
+.repaint svg [stroke='var(--blue)'] { filter: url(#line-blue); }
+.repaint svg [stroke='var(--blue-side)'] { filter: url(#line-blue-side); }
+.repaint svg [stroke='var(--pink-side)'] { filter: url(#line-pink-side); }
+.repaint svg [stroke='var(--teal)'] { filter: url(#line-teal); }
+.repaint svg [stroke='var(--orange-side)'] { filter: url(#line-orange-side); }
+.repaint svg [stroke='var(--yellow)'] { filter: url(#line-yellow); }
 .repaint svg [stroke='var(--yellow-side)'] { filter: url(#line-yellow-side); }
 .repaint svg [stroke='var(--die)'] { filter: url(#line-die); }
 .repaint svg [stroke='var(--pip)'] { filter: url(#line-pip); }

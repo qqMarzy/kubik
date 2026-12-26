@@ -1,250 +1,502 @@
-// Музыка игры: негромкий джаз — контрабас, электропианино, вибрафон и щётки. Записи нет:
-// такт за тактом её складывают эти правила, поэтому она не кончается и не повторяется.
+// Музыка игры: такт за тактом складывает из тем (themes.js) живое исполнение. Гармония и строение
+// у темы свои, а как взять аккорд, где вздохнуть и что ответить — каждый раз решается заново,
+// поэтому музыка не повторяется дословно. Здесь только ноты, играет их band.js.
 //
-// Здесь только ноты, играет их band.js. Такт — 16 шагов. Настроений четыре:
-//   0 — главный экран и ожидание игроков, 1 — обычная игра,
-//   2 — на кону много, 3 — на кону очень много: всё стихает, остаются бас и щелчки.
+// Музыка фоновая, и правила у неё такие: поют редко и вполголоса, ничего резкого, высокого и
+// похожего на стук, а темы сменяются там, где всё и так почти стихло.
 
-export const TEMPO = 84; // долей в минуту
-export const MOODS = 4;
+import { THEMES } from './themes.js';
+import { chord, closest, pitch, rubs, voicing } from './chords.js';
 
-const NAMES = { C: 0, Db: 1, D: 2, Eb: 3, E: 4, F: 5, Gb: 6, G: 7, Ab: 8, A: 9, Bb: 10, B: 11 };
-
-/** 'A4' → 69: номер ноты, как в MIDI. */
-export const pitch = (name) => NAMES[name.slice(0, -1)] + 12 * (Number(name.slice(-1)) + 1);
-
-/** Ноты, которые подходят к любому месту музыки: ими звенят отметки, очки и победа. */
+/** Ноты, которые подходят к любому месту музыки, если сдвинуть их на key темы: ими звенят отметки и очки. */
 export const SCALE = ['A4', 'C5', 'D5', 'E5', 'G5', 'A5', 'C6', 'D6', 'E6'].map(pitch);
 
-// Аккорды: первая нота — бас, остальные берёт пианино. Соседние аккорды отличаются одной-
-// двумя нотами, поэтому гармония не скачет, а перетекает.
-const CHORDS = {};
-Object.entries({
-  Dm: 'D2 F3 A3 C4 E4',
-  G: 'G2 F3 A3 B3 E4',
-  C: 'C2 E3 G3 B3 D4',
-  Am: 'A2 G3 B3 C4 E4',
-  A7: 'A2 G3 Bb3 Db4 F4',
-  F: 'F2 E3 G3 A3 C4',
-  Em: 'E2 G3 B3 D4 E4',
-  E7: 'E2 Ab3 B3 D4 G4',
-  Gm: 'G2 F3 A3 Bb3 D4',
-  C7: 'C2 E3 A3 Bb3 D4',
-  D7: 'D2 Gb3 B3 C4 E4',
-  G7: 'G2 F3 Ab3 B3 D4',
-}).forEach(([name, notes]) => {
-  const [root, ...keys] = notes.split(' ').map(pitch);
-  CHORDS[name] = { root, keys, third: /m$/.test(name) ? 3 : 4 };
-});
+export { pitch };
 
-// Кусочки по два такта: аккорды (в одном такте их бывает два) и напевы для вибрафона,
-// «шаг:нота». Напев опирается на ноты аккорда, иначе на длинных нотах он режет слух.
-const PIECES = {
-  walk: {
-    chords: ['Dm', 'G'],
-    songs: [
-      '2:A4 4:C5 6:D5 8:F5 11:E5 16:D5 19:B4 22:A4', '6:E5 8:F5 10:A5 16:G5 18:E5 20:D5 23:B4',
-      '0:F5 3:E5 6:C5 8:D5 22:F5 24:E5 27:B4', '4:A5 10:E5 20:B4 22:D5 26:E5',
-      '8:A5 10:G5 12:F5 14:E5 16:D5 22:E5 24:B4', '0:D5 2:E5 4:F5 10:C5 18:A4 20:B4 22:D5 26:G5', '3:E5 6:A5 19:F5 22:D5 24:E5',
-    ],
-  },
-  home: {
-    chords: ['C', 'Am'],
-    songs: [
-      '0:E5 4:G5 6:B5 8:A5 11:G5 16:E5 20:C5 22:B4', '4:D5 6:E5 10:G5 18:A5 20:G5 22:E5 26:C5',
-      '2:B4 4:D5 7:E5 24:B5 26:A5 28:G5', '0:G5 6:E5 16:C5 19:E5 22:B5',
-      '0:E5 3:D5 6:B4 10:G4 16:A4 18:C5 20:E5 24:G5', '6:G5 8:B5 12:D6 18:C6 20:B5 22:G5 24:E5', '4:E5 7:B4 20:A4 23:E5 26:B5',
-    ],
-  },
-  turn: {
-    chords: ['C', 'A7'],
-    songs: ['2:E5 4:G5 8:D5 16:Db5 18:F5 20:G5 24:Bb5', '4:B4 8:E5 22:Bb4 24:Db5 27:F5', '0:G5 4:E5 8:B4 18:Db5 20:F5 24:G5'],
-  },
-  float: {
-    chords: ['F', 'Em'],
-    songs: [
-      '0:A5 3:G5 6:E5 8:C5 16:B4 20:D5 22:G5', '4:C5 6:E5 8:G5 10:A5 18:G5 20:D5 22:E5', '2:E5 6:C5 8:A4 20:B4 22:D5 26:G5',
-      '6:A5 8:G5 10:E5 14:C5 22:D5 24:E5 26:B5', '0:C5 3:G5 6:E5 18:B4 20:D5 24:G5',
-    ],
-  },
-  dusk: {
-    chords: ['F', 'E7'],
-    songs: ['0:E5 4:C5 6:A4 8:C5 10:E5 16:B4 18:D5 20:E5 22:G5', '2:G5 4:A5 8:E5 20:D5 22:B4 24:E5', '4:A4 6:C5 8:E5 12:G5 18:D5 22:B4'],
-  },
-  rise: {
-    chords: ['Am', 'Gm C7'],
-    songs: [
-      '0:C5 2:E5 4:G5 6:B5 10:A5 16:Bb5 18:A5 20:F5 22:D5 24:E5', '4:E5 6:G5 8:E5 18:D5 20:F5 24:E5 27:Bb4',
-      '6:B4 8:C5 10:E5 12:G5 16:F5 20:D5 26:E5',
-    ],
-  },
-  prowl: {
-    chords: ['Am', 'D7'],
-    songs: [
-      '0:E5 3:D5 6:C5 8:A4 16:Gb5 19:E5 22:C5 24:B4', '8:A4 10:C5 12:E5 14:G5 16:B5 22:A5 26:Gb5',
-      '2:A4 3:C5 4:E5 10:D5 18:C5 20:B4 24:A4',
-    ],
-  },
-  lean: {
-    chords: ['Dm', 'G7'],
-    songs: ['0:F5 2:E5 4:D5 6:C5 8:A4 16:B4 18:D5 20:F5 22:Ab5', '4:A4 6:D5 8:F5 18:Ab5 20:F5 22:D5 24:B4', '2:D5 4:F5 8:A5 16:F5 20:Ab5 24:B5'],
-  },
+// Голоса, из которых собран такт. По настроению band.js часть из них приглушает.
+export const LAYERS = ['comp', 'bass', 'beat', 'air', 'pulse'];
+
+const BASS = [28, 45]; // от ми контроктавы: ниже динамик телевизора не сыграет
+const FADE = 2.7; // секунд тает последний аккорд темы: следующая вступает, пока он ещё слышен
+
+// ---------- Аккомпанемент ----------
+// Удары по аккорду: [шаг, сколько держать, сила, какие ноты]. low — две нижние, high — остальные,
+// all — всё сразу, roll — снизу вверх друг за другом, bloom — по одной, раскрываясь.
+
+const BLOOM = {
+  1: [
+    [[0, 16, 0.5, 'low'], [2, 14, 0.42, 'bloom']],
+    [[0, 15, 0.5, 'roll']],
+    [[0, 16, 0.5, 'low'], [4, 11, 0.42, 'high']],
+    [[0, 10, 0.5, 'roll'], [10, 6, 0.3, 'high']],
+  ],
+  2: [
+    [[0, 16, 0.52, 'low'], [3, 5, 0.44, 'high'], [8, 7, 0.34, 'high']],
+    [[0, 4, 0.5, 'all'], [4, 4, 0.28, 'high'], [8, 4, 0.36, 'high'], [12, 4, 0.26, 'high']],
+    [[0, 16, 0.5, 'low'], [2, 5, 0.42, 'high'], [7, 3, 0.3, 'high'], [10, 6, 0.38, 'high']],
+    [[0, 9, 0.5, 'roll'], [6, 3, 0.26, 'high'], [10, 6, 0.36, 'high']],
+  ],
+  half: [
+    [[0, 8, 0.5, 'low'], [2, 6, 0.42, 'high']],
+    [[0, 8, 0.48, 'roll']],
+    [[0, 8, 0.48, 'low'], [4, 4, 0.38, 'high']],
+  ],
 };
 
-// Куплеты по четыре такта и что может идти следом: конец каждого просится именно туда.
-const VERSES = {
-  sunny: { pieces: ['walk', 'home'], next: ['open', 'smoke', 'loop'] },
-  loop: { pieces: ['walk', 'turn'], next: ['sunny'] },
-  open: { pieces: ['float', 'walk'], next: ['yard', 'sunny'] },
-  smoke: { pieces: ['dusk', 'rise'], next: ['open', 'smoke'] },
-  yard: { pieces: ['home', 'walk'], next: ['sunny', 'smoke'] },
-  // Эти два — для напряжённых мест, крадущиеся.
-  creep: { pieces: ['prowl', 'dusk'], next: ['open', 'smoke'], tense: true },
-  hunt: { pieces: ['prowl', 'lean'], next: ['yard'], tense: true },
-};
-
-// Чем аккомпанирует пианино: [шаг, сколько шагов держать, сила].
-const COMPS = [
-  [[[0, 15, 0.8]], [[0, 9, 0.8], [10, 6, 0.5]]],
-  [[[0, 6, 0.8], [7, 6, 0.5]], [[0, 3, 0.7], [6, 9, 0.75]], [[2, 5, 0.6], [10, 5, 0.65]], [[0, 14, 0.8]]],
-  [[[0, 2, 0.75], [6, 2, 0.8], [10, 3, 0.6]], [[3, 2, 0.65], [6, 2, 0.8], [14, 2, 0.7]], [[0, 5, 0.75], [11, 3, 0.7]]],
-  [[], [[6, 1, 0.45]]],
+// Босса и вальс думают парами тактов.
+const BOSSA = [
+  [[[0, 5, 0.5], [6, 5, 0.42], [12, 6, 0.46]], [[4, 5, 0.46], [10, 5, 0.42]]],
+  [[[0, 3, 0.48], [6, 4, 0.44], [12, 3, 0.4]], [[2, 5, 0.42], [8, 5, 0.48], [14, 3, 0.4]]],
+  [[[4, 5, 0.46], [10, 5, 0.42]], [[0, 5, 0.5], [6, 5, 0.42], [12, 4, 0.42]]],
+  [[[0, 10, 0.48], [12, 4, 0.38]], [[4, 10, 0.44]]],
+  [[[0, 14, 0.5]], [[2, 6, 0.4], [10, 5, 0.42]]],
 ];
+const WALTZ = [
+  [[[0, 12, 0.46, 'roll']], [[4, 3, 0.36], [8, 3, 0.3]]],
+  [[[4, 3, 0.4], [8, 3, 0.32]], [[6, 5, 0.4]]],
+  [[[0, 5, 0.44], [6, 5, 0.36]], [[4, 7, 0.36]]],
+  [[[2, 9, 0.4]], [[2, 4, 0.36], [8, 3, 0.3]]],
+];
+const SIX = [
+  [[0, 12, 0.5, 'roll']],
+  [[0, 6, 0.5, 'roll'], [6, 5, 0.36, 'high']],
+  [[0, 8, 0.48, 'all'], [8, 2, 0.28, 'high'], [10, 2, 0.32, 'high']],
+  [[0, 5, 0.48, 'roll'], [4, 2, 0.26, 'high'], [6, 6, 0.38, 'all']],
+];
+// Перебор: какую струну щиплем на каждой восьмой; −1 — вздох.
+const PICKS = {
+  1: [[0, -1, 2, -1, 1, -1, 3, -1], [0, -1, 1, 2, -1, 3, -1, -1], [0, 2, -1, 3, -1, 1, -1, -1]],
+  2: [[0, 2, 1, 3, 0, 2, 1, 3], [0, 1, 2, 3, 2, 1, 2, -1], [0, 2, 3, 1, -1, 2, 3, 1], [0, 3, 2, 1, 0, 2, 3, -1]],
+};
+const HOPS = [
+  [[4, 1.6, 0.42], [12, 1.6, 0.4]],
+  [[6, 1.4, 0.38], [14, 1.4, 0.36]],
+  [[4, 1.6, 0.42], [10, 1.2, 0.32], [12, 1.6, 0.38]],
+  [[2, 1.4, 0.36], [12, 1.6, 0.42]],
+];
+
+// ---------- Ответы ----------
+// Короткие фразы из ступеней: куда шагнуть от первой ноты и в какие шаги такта. Тема выбирает
+// себе две и дальше их только переиначивает: так ответы узнаются, но не надоедают.
+
+const TURNS = [[0, 1, 2], [0, 2, 1], [0, -1, -2], [0, 1, -1, -2], [0, 2, 3, 1], [0, -2, -1, 1], [0, 1, 2, 4], [0, -1, 1]];
+const WHENS = { 16: [[6, 8, 10, 14], [4, 6, 8, 12], [8, 10, 12, 14], [2, 4, 8, 10]], 12: [[4, 6, 8, 10], [2, 4, 6, 10], [6, 8, 10, 11]] };
+
+const BOUNCE = {
+  1: [[[0, 7, 0.46, 'roll'], [10, 5, 0.36]], [[0, 5, 0.44], [7, 7, 0.36]]],
+  2: [[[0, 3, 0.46], [6, 2, 0.32], [10, 4, 0.42]], [[0, 2, 0.42], [3, 3, 0.34], [10, 5, 0.42]], [[2, 3, 0.36], [7, 2, 0.3], [10, 5, 0.44]]],
+};
+const SKANK = [[[4, 1.3, 0.4], [12, 1.3, 0.4]], [[4, 1.3, 0.4], [12, 1.3, 0.38], [14, 1.1, 0.24]], [[2, 1.1, 0.3], [6, 1.1, 0.34], [10, 1.1, 0.3], [14, 1.1, 0.34]]];
+// Ленивый бас: [шаг, ступень, сколько держать, сила]. 1 — основной тон, 3 и 5 — остальные.
+const DUB = {
+  1: [[[0, 1, 6, 0.6], [10, 5, 4, 0.46]], [[0, 1, 8, 0.6], [12, 1, 3, 0.42]]],
+  2: [[[0, 1, 2.6, 0.6], [3, 1, 1.6, 0.4], [6, 5, 2, 0.46], [10, 3, 2, 0.42], [12, 1, 3, 0.5]], [[2, 1, 2, 0.5], [4, 1, 1.6, 0.42], [6, 5, 2, 0.46], [8, 1, 4, 0.58], [14, 5, 1.6, 0.38]], [[0, 1, 4, 0.6], [6, 1, 1.6, 0.36], [8, 5, 3, 0.5], [12, 3, 3, 0.44]]],
+};
+
+// Где каждому удобно петь: середина и потолок. Выше уже звенит в ушах.
+const SINGERS = { vibes: [73, 82], tines: [72, 80], piano: [70, 80], harp: [74, 84], kalimba: [76, 84], marimba: [72, 82], arch: [69, 77], nylon: [69, 78] };
 
 /** random — своя случайность: с ней проверка может сыграть одно и то же дважды. */
 export function createTune(random = Math.random) {
   const pick = (list) => list[Math.floor(random() * list.length)];
   const some = (chance) => random() < chance;
+  const between = (a, b) => a + (b - a) * random();
 
-  let verse = 'sunny';
-  let count = 0; // сколько тактов куплета уже сыграно
-  let again = true; // куплет обычно повторяется с другими напевами
-  let song = [];
-  let sung = []; // последние напевы: скоро их не повторяем
-  let breath = 0; // сколько кусочков подряд пел вибрафон: и ему надо передохнуть
+  let queue = []; // темы, которых сегодня ещё не было
+  let theme = null;
+  let coming = null; // какая будет следующей: её инструменты везут заранее
+  let place = 0; // какой куплет плана
+  let count = 0; // какой такт куплета
+  let state = null; // память темы: последние аккорды, выбранные рисунки, фразы
 
-  const chordsOf = (name, bar) => PIECES[VERSES[name].pieces[(bar >> 1) % 2]].chords[bar % 2].split(' ').map((one) => CHORDS[one]);
+  // ---------- Что дальше ----------
 
-  /** Что будет после этого куплета. */
-  function follow(mood) {
-    const { next, tense } = VERSES[verse];
-    if (mood >= 2) return tense ? (verse === 'creep' ? 'hunt' : 'creep') : pick(['creep', 'hunt']);
-    return pick(next);
+  function parse(text) {
+    return text.split('|').map((bar) => bar.trim().split(' ').map(chord));
   }
 
-  /** Напев, которого давно не было, иногда без одной ноты: так он каждый раз чуть другой. */
-  function sing(songs) {
-    const text = pick(songs.filter((one) => !sung.includes(one)).concat(sung.length < 4 ? [] : songs.filter((one) => one === sung[0])));
-    if (!text) return [];
-    sung = sung.concat(text).slice(-4);
-    const notes = text.split(' ').map((item) => {
-      const [step, name] = item.split(':');
-      return [Number(step), pitch(name)];
+  /**
+   * Что играть после old: не то же самое, по возможности в близкой тональности и другого нрава.
+   * lively — хочется поживее.
+   */
+  function choose(old, lively) {
+    if (!queue.some((one) => one !== old)) queue = queue.concat(THEMES.filter((one) => !queue.includes(one)));
+    let list = queue.filter((one) => one !== old);
+    const prefer = (test) => {
+      const some = list.filter(test);
+      if (some.length) list = some;
+    };
+    if (lively) prefer(({ pace }) => pace > 0);
+    if (old) {
+      prefer(({ fifths }) => Math.abs(fifths - old.fifths) < 3);
+      prefer(({ pace }) => pace !== old.pace);
+    }
+    const next = pick(list);
+    queue = queue.filter((one) => one !== next);
+    return next;
+  }
+
+  function change(lively) {
+    theme = coming || choose(null, lively);
+    coming = choose(theme, lively);
+    place = count = 0;
+    const parts = {};
+    Object.keys(theme.parts).forEach((name) => (parts[name] = parse(theme.parts[name])));
+    state = { parts, last: {}, bass: null, turns: [pick(TURNS), pick(TURNS)], when: pick(WHENS[theme.steps]), sung: [], lead: pick(theme.lead) };
+  }
+
+  // ---------- Игроки ----------
+  // put(кто, шаг, нота, сила, сколько держать, слой)
+
+  /** Взять аккорд этому инструменту рядом с тем, что он держал только что. */
+  function grip(part, name, one, { top = null, tune = [] } = {}) {
+    const way = voicing(one, { low: part.low, high: part.high, size: part.size, last: state.last[name] || null, top, tune, random });
+    if (way.length) state.last[name] = way;
+    return way;
+  }
+
+  /** Удары hits по аккорду из нот way, начиная с шага from; end — когда аккорд сменится. */
+  function strike(put, who, way, from, hits, swell = 1, end = Infinity) {
+    for (const [step, hold, gain, what = 'all'] of hits) {
+      const low = way.slice(0, way.length > 3 ? 2 : 1), high = way.slice(low.length);
+      const notes = what === 'low' ? low : what === 'high' || what === 'bloom' ? high : way;
+      const gap = what === 'roll' ? 0.28 : what === 'bloom' ? 2 : 0.05;
+      notes.forEach((note, i) => {
+        // Верхняя нота чуть слышнее: из верхних складывается мелодия.
+        const shade = i === notes.length - 1 ? 1.08 : 0.88 + 0.1 * random();
+        put(who, from + step + i * gap, note, gain * swell * shade, Math.min(hold - i * gap, end - from - step - i * gap));
+      });
+    }
+  }
+
+  const COMP = {
+    bloom({ slots, level, put, swell, k, hand }) {
+      if (k % 4 === 0 || !state.look) state.look = [pick(BLOOM[level]), pick(BLOOM[level])];
+      slots.forEach(({ at, len, way }) => strike(put, hand, way, at, len < 16 ? pick(BLOOM.half) : k % 4 === 3 && some(0.4) ? pick(BLOOM[level]) : state.look[k % 2], swell, at + len));
+    },
+    bossa({ slots, level, put, swell, k, ahead, hand }) {
+      if (k % 4 === 0 || !state.look) state.look = pick(level > 1 ? BOSSA.slice(0, 3) : BOSSA.slice(3));
+      for (const [step, hold, gain] of state.look[k % 2]) {
+        // Удар на последней восьмой уже берёт следующий аккорд: так босса и катится.
+        const way = step === 14 && ahead ? grip(theme.comp, 'comp', ahead) : slots[0].way;
+        strike(put, hand, way, 0, [[step, some(0.25) ? hold * 0.5 : hold, gain * between(0.88, 1.06), 'all']], swell, step === 14 ? 20 : 16.5);
+      }
+    },
+    waltz({ slots, level, put, swell, k, hand }) {
+      if (k % 4 === 0 || !state.look) state.look = pick(level > 1 ? WALTZ.slice(0, 3) : [WALTZ[0], WALTZ[3]]);
+      if (slots.length > 1) slots.forEach(({ at, len, way }) => strike(put, hand, way, at, [[0, 5, 0.4, 'all']], swell, at + len));
+      else strike(put, hand, slots[0].way, 0, state.look[k % 2], swell, 12);
+    },
+    pick({ slots, level, put, swell, k, hand }) {
+      if (k % 4 === 0 || !state.look) state.look = [pick(PICKS[level]), pick(PICKS[level])];
+      state.look[k % 2].forEach((string, i) => {
+        if (string < 0 || (i && some(0.07))) return;
+        const { way } = slots[slots.length > 1 && i > 3 ? 1 : 0];
+        put(hand, i * 2, way[string % way.length], (i % 4 === 0 ? 0.5 : 0.36) * swell * between(0.88, 1.1), Math.min(9 - (i % 4), 16.5 - i * 2));
+      });
+    },
+    six({ slots, level, put, swell, k, hand }) {
+      if (k % 4 === 0 || !state.look) state.look = [pick(level > 1 ? SIX.slice(1) : SIX.slice(0, 2)), pick(level > 1 ? SIX.slice(1) : SIX.slice(0, 2))];
+      if (slots.length > 1) slots.forEach(({ at, len, way }) => strike(put, hand, way, at, [[0, 6, 0.46, 'roll']], swell, at + len));
+      else strike(put, hand, slots[0].way, 0, state.look[k % 2], swell, 12);
+    },
+    bounce({ slots, level, put, swell, k, hand }) {
+      if (k % 4 === 0 || !state.look) state.look = [pick(BOUNCE[level]), pick(BOUNCE[level])];
+      strike(put, hand, slots[0].way, 0, state.look[k % 2].map(([step, hold, gain, what]) => [step, hold, gain * between(0.9, 1.06), what]), swell, 16.5);
+    },
+    skank({ slots, level, put, swell, k, hand }) {
+      if (k % 4 === 0 || !state.look) state.look = pick(level > 1 ? SKANK.slice(1) : SKANK.slice(0, 2));
+      strike(put, hand, slots[0].way, 0, state.look.map(([step, hold, gain]) => [step, hold, gain * between(0.9, 1.06), 'all']), swell);
+    },
+    hop({ slots, level, put, swell, k, hand }) {
+      if (k % 2 === 0 || !state.look) state.look = pick(level > 1 ? HOPS : HOPS.slice(0, 2));
+      for (const [step, hold, gain] of state.look) strike(put, hand, slots[slots.length > 1 && step >= 8 ? 1 : 0].way, 0, [[step, hold, gain, 'all']], swell);
+    },
+  };
+
+  /** Нота, которая подводит бас к next: на полтона или тон с той стороны, где он сейчас. */
+  const lead = (now, next) => (now < next ? next - pick([1, 2]) : now > next ? next + pick([1, 1, 2]) : next + pick([-1, -2, 2]));
+
+  function bassLine({ slots, level, put, swell, ahead, k }) {
+    const { steps } = theme, [{ chord: one }] = slots, style = theme.bass;
+    const low = (name) => closest(name, state.bass === null ? 36 : state.bass * 0.5 + 18, ...BASS);
+    const root = low(one.root), next = ahead ? closest(ahead.root, root, ...BASS) : root;
+    const fifthName = (one.root + (one.need.includes((one.root + 6) % 12) && !one.scale.includes((one.root + 7) % 12) ? 6 : 7)) % 12;
+    const fifth = closest(fifthName, root < 36 ? root + 5 : root - 5, ...BASS), third = closest(one.need[0], root < 34 ? root + 4 : root - 8, ...BASS);
+    const lay = (step, note, hold, gain) => {
+      put('bass', step, note, gain * swell, hold);
+      state.bass = note;
+    };
+    if (slots.length > 1) {
+      const half = steps / 2, second = closest(slots[1].chord.root, Math.min(root, 37), ...BASS); // повыше бас теряет вес
+      lay(0, root, half - 1, 0.62);
+      lay(half, second, half - 1.5, 0.58);
+      if (level > 1 && ahead && some(0.4)) lay(steps - 2, lead(second, next), 1.8, 0.38);
+      state.bass = second;
+      return;
+    }
+    const walkUp = level > 1 && ahead && next !== root;
+    if (style === 'ballad') {
+      if (level < 2) lay(0, root, some(0.6) ? 14 : 9, 0.62);
+      else {
+        lay(0, root, 7, 0.64);
+        lay(pick([8, 8, 10]), pick([fifth, fifth, third, root]), 5, 0.46);
+      }
+      if (walkUp && some(0.5)) lay(14, lead(root, next), 1.8, 0.38);
+    } else if (style === 'bossa') {
+      lay(0, root, 5.4, 0.62);
+      if (level > 1 && some(0.8)) lay(6, fifth, 1.7, 0.4);
+      lay(8, fifth, 5.4, 0.54);
+      if (level > 1 && some(0.8)) lay(14, next, 1.7, 0.42);
+    } else if (style === 'waltz') {
+      lay(0, root, level > 1 ? 7 : 11, 0.62);
+      if (level > 1 && some(0.55)) lay(8, walkUp && some(0.6) ? lead(root, next) : pick([fifth, third]), 3.4, 0.42);
+    } else if (style === 'folk') {
+      lay(0, root, 7, 0.6);
+      if (level > 1 && some(0.4)) lay(6, root, 1.6, 0.3);
+      lay(8, pick([fifth, fifth, root, third]), 6, 0.48);
+      if (walkUp && some(0.45)) lay(14, lead(root, next), 1.8, 0.38);
+    } else if (style === 'six') {
+      lay(0, root, level > 1 ? 5 : 10, 0.62);
+      if (level > 1) lay(6, pick([fifth, root, third]), 4, 0.46);
+      if (walkUp && some(0.6)) lay(10, lead(root, next), 1.8, 0.4);
+    } else if (style === 'groove') {
+      lay(0, root, level > 1 ? 3 : 7, 0.62);
+      const ghost = level > 1 && some(0.7) ? pick([3, 6]) : 0;
+      if (ghost) lay(ghost, root, 1.4, 0.32);
+      lay(ghost === 6 ? 10 : pick([7, 8, 10]), pick([root, fifth, root]), 4, 0.5);
+      if (walkUp && some(0.6)) lay(14, lead(root, next), 1.8, 0.4);
+    } else if (style === 'dub') {
+      if (k % 4 === 0 || !state.riff) state.riff = [pick(DUB[level]), pick(DUB[level])];
+      const steps3 = { 1: root, 3: third, 5: fifth };
+      for (const [step, name, hold, gain] of state.riff[k % 2]) lay(step, steps3[name], hold, gain);
+    } else {
+      // На цыпочках: коротко, на первую и третью долю, а иногда вразвалочку все четыре.
+      const stroll = level > 1 && some(0.35);
+      lay(0, root, 3, 0.6);
+      if (stroll) lay(4, third, 3, 0.46);
+      lay(8, fifth, 3, 0.52);
+      if (stroll || (walkUp && some(0.35))) lay(12, lead(fifth, next), 3, 0.44);
+    }
+    state.bass = root;
+  }
+
+  /** Ударные: шорохи щёток, шейкер, тарелочка педалью. Стучат в игре только кубики. */
+  function drums({ level, put, swell, k }) {
+    const add = (who, step, gain, hold = 0) => put(who, step, 0, gain * swell * between(0.82, 1.12), hold);
+    const style = theme.beat;
+    if (style === 'brushes') {
+      add('stir', 0, 0.3, 6.5);
+      add('stir', 8, 0.3, 6.5);
+      add('tap', 4, level > 1 ? 0.3 : 0.16);
+      add('tap', 12, level > 1 ? 0.34 : 0.2);
+      if (level > 1) {
+        add('kick', 0, 0.42);
+        if (some(0.5)) add('kick', 10, 0.24);
+        add('foot', 4, 0.16);
+        add('foot', 12, 0.16);
+        if (some(0.4)) add('tap', pick([7, 15, 14]), 0.1);
+      }
+    } else if (style === 'shaker') {
+      const accents = [0.42, 0.2, 0.3, 0.2, 0.46, 0.2, 0.3, 0.24];
+      accents.forEach((gain, i) => add(i % 2 ? 'up' : 'down', i * 2, gain));
+      if (level > 1) {
+        for (const [step, gain] of [[0, 0.34], [6, 0.16], [8, 0.3], [14, 0.18]]) add('kick', step, gain);
+        for (const step of k % 2 ? [4, 10] : [0, 6, 12]) add('tap', step, 0.13);
+      }
+    } else if (style === 'waltz') {
+      add('stir', 0, 0.26, 7);
+      add('foot', 4, 0.17);
+      if (level > 1) {
+        add('ride', 0, 0.15);
+        add('ride', 4, 0.11);
+        if (some(0.6)) add('ride', 6, 0.07);
+        add('ride', 8, 0.12);
+        add('tap', 8, 0.13);
+        if (k % 2 === 0) add('kick', 0, 0.26);
+      }
+    } else if (style === 'soft') {
+      for (let step = 0; step < 16; step += level > 1 ? 1 : 2) add(step % 2 ? 'up' : step % 4 ? 'up' : 'down', step, step % 2 ? 0.1 : step % 4 ? 0.2 : 0.34);
+      add('kick', 0, 0.3);
+      if (level > 1) {
+        add('kick', 10, 0.2);
+        add('tap', 4, 0.14);
+        add('tap', 12, 0.18);
+      }
+    } else if (style === 'groove') {
+      add('tap', 4, level > 1 ? 0.34 : 0.2);
+      add('tap', 12, level > 1 ? 0.36 : 0.22);
+      add('kick', 0, 0.4);
+      if (level > 1) {
+        add('kick', pick([7, 10, 10]), 0.28);
+        for (let step = 0; step < 16; step += 2) add('hat', step, step % 4 ? 0.2 : 0.12);
+        if (some(0.4)) add('tap', pick([7, 9, 15]), 0.1);
+      } else for (let step = 2; step < 16; step += 4) add('hat', step, 0.14);
+    } else if (style === 'drop') {
+      add('kick', 8, 0.4);
+      add('tap', 8, level > 1 ? 0.26 : 0.16);
+      for (let step = 0; step < 16; step += 2) add(step % 4 ? 'up' : 'down', step, step % 4 ? 0.2 : 0.3);
+      if (level > 1) {
+        add('foot', 4, 0.14);
+        add('foot', 12, 0.14);
+        if (some(0.5)) add('up', pick([3, 7, 11, 15]), 0.12);
+      }
+    } else if (style === 'six') {
+      add('stir', 0, 0.26, 5.5);
+      add('stir', 6, 0.3, 5.5);
+      add('tap', 6, level > 1 ? 0.32 : 0.2);
+      if (level > 1) {
+        add('kick', 0, 0.38);
+        if (some(0.5)) add('kick', pick([5, 10]), 0.2);
+        for (let step = 0; step < 12; step += 2) add('hat', step, step % 6 ? 0.09 : 0.14);
+      }
+    } else {
+      add('foot', 4, 0.26);
+      add('foot', 12, 0.26);
+      for (const [step, gain] of [[0, 0.13], [4, 0.17], [6, 0.08], [8, 0.13], [12, 0.17], [14, 0.08]]) if (level > 1 || step % 8 !== 6) add('ride', step, gain);
+      if (level > 1) {
+        add('kick', 0, 0.24);
+        if (some(0.35)) add('tap', pick([6, 14, 10]), 0.12);
+      }
+    }
+  }
+
+  /** Тихий ровный пульс: слышен, только когда в игре напряжённо. */
+  function pulse({ put }) {
+    const { steps } = theme, beat = theme.pulse || 4;
+    for (let step = 0; step < steps; step += 2) put(step % beat ? 'up' : 'down', step, 0, (step % beat ? 0.16 : 0.28) * between(0.85, 1.1), 0);
+  }
+
+  /** Ответ в конце фразы: одна из двух фраз темы, подогнанная под аккорд. */
+  function answer({ slots, put, k, ahead }) {
+    const turn = state.turns[(k >> 2) % 2], when = state.when, who = state.lead;
+    const slot = (step) => slots[slots.length > 1 && step >= slots[1].at ? 1 : 0], at = (step) => slot(step).chord;
+    const { scale } = at(when[0]), notes = [];
+    const [centre, top] = SINGERS[who];
+    for (let note = centre - 10; note <= top; note++) if (scale.includes(note % 12)) notes.push(note);
+    let index = notes.indexOf(closest(pick(at(when[0]).need.concat(at(when[0]).rest.slice(0, 2))), centre, centre - 5, centre + 5));
+    if (index < 0) index = notes.length >> 1;
+    turn.forEach((move, i) => {
+      const step = when[i], last = i === turn.length - 1;
+      let note = notes[Math.min(Math.max(index + move, 0), notes.length - 1)];
+      const { chord: here, way } = slot(step), home = last ? here.need.concat(here.rest).filter((name) => !ahead || ahead.scale.includes(name)) : here.scale;
+      // Последняя нота длинная: ей надо лечь и на этот аккорд, и на следующий. И нигде не тереться.
+      const fits = [0, -1, 1, -2, 2, -3, 3, -4, 4].map((shift) => note + shift).filter((one) => one <= top && home.includes(one % 12) && !way.some((other) => rubs(one, other)));
+      if (!fits.length) return;
+      [note] = fits;
+      put(who, step, note, (last ? 0.4 : 0.32 + 0.05 * i) * between(0.9, 1.08), last ? 8 : when[i + 1] - step + 0.3);
     });
-    if (notes.length > 5 && some(0.35)) notes.splice(1 + Math.floor(random() * (notes.length - 2)), 1);
+  }
+
+  /** Готовый напев куплета: ноты такта k — [шаг, нота, сколько держать]. */
+  function phrase(k) {
+    const bar = ((state.tune || '').split('|')[k] || '').trim();
+    return bar ? bar.split(' ').map((item) => {
+      const [step, name, hold] = item.split(':');
+      return [Number(step), pitch(name), Number(hold)];
+    }) : [];
+  }
+
+  function sing({ put, song }) {
+    song.forEach(([step, note, hold]) => put(state.lead, step, note, (step % 8 === 0 ? 0.46 : 0.38) * between(0.9, 1.08), hold + 0.3));
+  }
+
+  // ---------- Такты ----------
+
+  function chooseTune(name) {
+    const list = (theme.tunes && theme.tunes[name]) || [], fresh = list.filter((one) => !state.sung.includes(one));
+    state.tune = pick(fresh.length ? fresh : list) || null;
+    if (state.tune) state.sung.push(state.tune);
+  }
+
+  function play() {
+    const [name, who] = theme.plan[place], bars = state.parts[name], bar = bars[count];
+    const last = place === theme.plan.length - 1;
+    if (count === 0) {
+      state.look = null;
+      state.lead = pick(theme.lead);
+      state.tune = null;
+      if (who.air === 'tune') chooseTune(name);
+      state.led = Boolean(theme.line && theme.line[name]) && some(0.6);
+      state.sums = 0;
+    }
+    const nextBar = bars[count + 1] || (last ? null : state.parts[theme.plan[place + 1][0]][0]), ahead = nextBar ? nextBar[0] : chord(theme.home);
+    const notes = [];
+    const write = (layer) => (voice, at, note, gain, hold) => notes.push({ at, who: voice, note, gain, hold, layer });
+    const k = count, half = theme.steps / bar.length;
+    const top = () => (state.led ? Number(theme.line[name].split(' ')[state.sums++]) || null : null);
+    const song = phrase(k), over = (i) => song.filter(([step]) => step >= i * half && step < (i + 1) * half).map(([, note]) => note);
+    const slots = bar.map((one, i) => ({ at: i * half, len: half, chord: one, way: grip(theme.comp, 'comp', one, { top: top(), tune: over(i) }) }));
+    // Куплет дышит: к середине чуть громче, к концу тише. Первый и последний куплеты тише остальных.
+    const swell = (0.9 + 0.14 * Math.sin((Math.PI * (k + 0.5)) / bars.length)) * (place === 0 ? 0.86 + (0.14 * k) / bars.length : last ? 1 - (0.18 * k) / bars.length : 1);
+    const scene = { slots, k, ahead, swell };
+
+    COMP[theme.comp.style](Object.assign({ level: who.comp, hand: who.by || theme.comp.who, put: write('comp') }, scene));
+    if (theme.glow && !who.by && (who.glow || (theme.glow.always && (who.comp > 1 || place === 0 || k % 2 === 0)))) slots.forEach(({ at, len, chord: one }) => strike(write('comp'), theme.glow.who, grip(theme.glow, 'glow', one, { tune: song.map(([, note]) => note) }), at, [[0, len, 0.22, 'roll']], swell, at + len));
+    // Тема входит понемногу: сначала одни аккорды, с середины куплета — бас, со второго куплета — остальные.
+    const low = who.bass || (place === 0 && k >= bars.length / 2 ? 1 : 0);
+    if (low) bassLine(Object.assign({ level: low, put: write('bass') }, scene));
+    if (who.beat && !(last && k > bars.length - 3)) {
+      drums(Object.assign({ level: who.beat, put: write('beat') }, scene));
+      // Новый куплет отмечает тарелка, а перед ним щётки чуть торопятся.
+      if (k === 0 && place > 1) write('beat')('ride', 0, 0, 0.17, 0);
+      if (k === bars.length - 1 && who.beat > 1 && some(0.7)) [0.09, 0.12, 0.15].slice(some(0.5) ? 1 : 0).forEach((gain, i, all) => write('beat')('tap', theme.steps - all.length + i, 0, gain, 0));
+    }
+    if (state.tune) sing({ put: write('air'), song });
+    else if (who.air && (k % 4 === 3 ? some(0.72) : k % 4 === 1 && some(0.22))) answer(Object.assign({ put: write('air') }, scene));
+    pulse({ put: write('pulse') });
+    // Бас играет по одной ноте: новая глушит прежнюю.
+    const line = notes.filter(({ layer }) => layer === 'bass').sort((a, b) => a.at - b.at);
+    line.forEach((one, i) => (one.hold = Math.min(one.hold, (line[i + 1] ? line[i + 1].at : theme.steps) - one.at)));
     return notes;
   }
 
-  /** Бас: спокойно держит ноту, а чем напряжённее, тем ровнее шагает. */
-  function walk(mood, chord, second, ahead) {
-    const { root, third } = chord;
-    // Последняя нота такта подводит к следующему аккорду, на полтона или тон.
-    const lead = ahead + pick(ahead > root ? [-1, -2] : [1, 2, -1]);
-    if (second) {
-      const shift = second.root;
-      return mood ? [[0, root, 6, 0.9], [6, root, 1.5, 0.4], [8, shift, 5, 0.85], [14, lead, 2, 0.6]] : [[0, root, 7, 0.85], [8, shift, 7, 0.8]];
-    }
-    const fifth = root + (root > 40 ? -5 : 7);
-    if (mood === 0) return some(0.5) ? [[0, root, 14, 0.85]] : [[0, root, 9, 0.85], [10, fifth, 5, 0.55]];
-    if (mood === 1) {
-      return pick([
-        [[0, root, 5, 0.95], [6, root, 1.5, 0.4], [10, fifth, 3, 0.75], [14, lead, 2, 0.6]],
-        [[0, root, 6, 0.95], [7, fifth, 2, 0.5], [10, root, 4, 0.75]],
-        [[0, root, 3, 0.95], [3, root, 3, 0.5], [8, fifth, 4, 0.7], [12, root + third - (root > 40 ? 12 : 0), 3, 0.55], [15, lead, 1, 0.5]],
-      ]);
-    }
-    const steps = [[0, root, 3.6, 0.95], [4, root + pick([third, 2, 7 - (root > 40 ? 12 : 0)]), 3.6, 0.8], [8, fifth, 3.6, 0.85], [12, lead, 3.6, 0.8]];
-    if (some(0.5)) steps.push([pick([3, 7, 11]), root, 0.8, 0.35]);
-    return steps;
+  /**
+   * Последний аккорд темы: берём домашний и даём ему растаять. Поверх него тихо вступает тот, кто
+   * поведёт следующую тему, — поэтому смена почти не заметна: сменился не звук, а только мелодия.
+   */
+  function close(long) {
+    const home = chord(theme.home), notes = [], put = (who, at, note, gain, hold) => notes.push({ at, who, note, gain, hold, layer: who === 'bass' ? 'bass' : 'comp' });
+    strike(put, theme.close || theme.comp.who, grip(theme.comp, 'comp', home), 0, [[0, long * 1.5, 0.42, 'roll']]);
+    const { comp } = coming, way = voicing(home, { low: comp.low + 5, high: comp.high, size: 3, random });
+    way.forEach((note, i) => put(coming.close || comp.who, long * 0.3 + i * long * 0.12, note, 0.24, long));
+    put('bass', 0, closest(home.root, state.bass || 36, ...BASS), 0.5, long * 0.9);
+    return notes;
   }
 
-  /** Ударные: только шорохи и щелчки пальцами. Стучат в игре кубики. */
-  function beat(mood, odd) {
-    const out = [];
-    const add = (voice, step, gain) => out.push([step, voice, 0, gain * (0.88 + 0.24 * random()), 0]);
-    if (mood === 0) {
-      add('brush', 4, 0.22);
-      add('brush', 12, 0.26);
-      return out;
-    }
-    if (mood === 3) {
-      add('kick', 0, 0.5);
-      for (const step of [4, 12]) add('snap', step, 0.8);
-      for (let step = 0; step < 16; step += 2) add('hat', step, step % 4 ? 0.55 : 0.3);
-      return out;
-    }
-    add('kick', 0, 0.9);
-    add('kick', 10, 0.6);
-    if (odd) add('kick', 7, 0.35);
-    add('brush', 4, 0.75);
-    add('brush', 12, 0.8);
-    if (some(0.5)) add('brush', pick([7, 9, 15]), 0.22);
-    for (let step = 0; step < 16; step += 2) add('hat', step, step % 4 ? 0.62 : 0.36);
-    if (some(0.4)) add('hat', pick([3, 7, 11, 15]), 0.25);
-    if (mood === 2) {
-      for (let step = 0; step < 16; step++) add('shaker', step, step % 4 === 0 ? 0.6 : step % 2 ? 0.28 : 0.45);
-      add('snap', 4, 0.55);
-      add('snap', 12, 0.6);
-    }
-    return out;
-  }
+  change(false);
 
   return {
+    /** Что играет сейчас и что будет следом: сами темы из themes.js. */
+    get theme() {
+      return theme;
+    },
+    get coming() {
+      return coming;
+    },
+
     /**
-     * Следующий такт: для каждого настроения свой список нот
-     * [шаг, инструмент, высота, сила, сколько шагов держать].
+     * Следующий такт: notes — ноты { at — шаг, who — инструмент, note, gain, hold — шагов, layer },
+     * step — секунд на шаг, steps — сколько шагов, swing — насколько опаздывают слабые восьмые.
      */
-    bar(mood) {
-      if (count === 4) {
-        if (again && mood < 2 === !VERSES[verse].tense) again = false;
-        else {
-          verse = follow(mood);
-          again = some(0.6);
-        }
+    bar(lively = false) {
+      const step = 60 / theme.tempo / (theme.pulse || 4), { steps, swing } = theme, beat = theme.pulse || 4;
+      if (place === theme.plan.length) {
+        const bars = Math.max(1, Math.round(FADE / step / steps)), long = bars * steps, out = { theme, notes: close(long), step, steps: long, swing, beat };
+        change(lively);
+        return out;
+      }
+      const out = { theme, notes: play(), step, steps, swing, beat, place, count };
+      if (++count === state.parts[theme.plan[place][0]].length) {
         count = 0;
+        place++;
       }
-      const bar = count++;
-      const chords = chordsOf(verse, bar);
-      const [chord, second] = chords;
-      // Куда вести бас: первый аккорд следующего такта. В конце куплета — обычно домой.
-      const ahead = bar < 3 ? chordsOf(verse, bar + 1)[0].root : chordsOf(again ? verse : VERSES[verse].next[0], 0)[0].root;
+      return out;
+    },
 
-      if (bar % 2 === 0) {
-        song = some(breath < 2 ? 0.6 : 0.2) ? sing(PIECES[VERSES[verse].pieces[bar >> 1]].songs) : [];
-        breath = song.length ? breath + 1 : 0;
-      }
-      const now = song.filter(([step]) => step >> 4 === bar % 2);
-      const melody = now.map(([step, note], i) => {
-        const next = song[song.findIndex((one) => one[0] === step) + 1];
-        return [step % 16, 'bell', note, step % 8 === 0 ? 0.85 : 0.66 + 0.1 * (i % 2), next ? next[0] - step + 1 : 12];
-      });
-
-      return Array.from({ length: MOODS }, (_, m) => {
-        const notes = beat(m, bar % 2);
-        for (const [step, note, hold, gain] of walk(m, chord, second, ahead)) notes.push([step, 'bass', note, gain, hold]);
-        let comp = pick(COMPS[m]);
-        if (second && m < 3) comp = [[0, 6, 0.75], [8, 6, 0.7]];
-        for (const [step, hold, gain] of comp) {
-          (step >= 8 && second ? second : chord).keys.forEach((note, i) => notes.push([step + i * 0.09, 'keys', note, gain * (0.9 + 0.2 * random()), hold]));
-        }
-        if (m < 3) {
-          for (const note of chord.keys.slice(0, 3)) notes.push([0, 'pad', note, second ? 0.5 : 0.8, second ? 7 : 0]);
-          if (second) for (const note of second.keys.slice(0, 3)) notes.push([8, 'pad', note, 0.6, 0]);
-        }
-        // Чем напряжённее, тем реже поёт вибрафон.
-        if (m < 2 || (m === 2 && song.length < 7)) notes.push(...melody);
-        return notes.sort((a, b) => a[0] - b[0]);
-      });
+    /** Сразу к другой теме: перед новым вечером или после победы. */
+    skip(lively = false) {
+      change(lively);
     },
   };
 }

@@ -36,6 +36,7 @@ export function createTable({ view, calm, root, places, tray, seat, pads = false
   const hand = createHandful(view, 1, { calm, crew });
 
   let game = null; // null — партии ещё нет
+  let crowd = 4; // на сколько игроков доска
   let last = null; // последний ход, см. move() в game.js, и какой он по счёту: { n, … }
   let locked = true; // кубик или фишка в пути, нажимать нельзя
   let secret = false; // кубик ещё в воздухе: что выпадет, уже решено, но говорить рано
@@ -53,6 +54,8 @@ export function createTable({ view, calm, root, places, tray, seat, pads = false
   function layout() {
     const { field, unit, tilt, far } = places();
     if (!field.width) return;
+    if (game) crowd = game.players.length;
+    board.lay(crowd);
     aim = board.fit(field, { unit, tilt, far });
     root.style.setProperty('--die-width', `${unit}px`);
     if (game) room = roomOf(game.turn);
@@ -101,7 +104,7 @@ export function createTable({ view, calm, root, places, tray, seat, pads = false
   /** Музыка следит за игрой: у кого-то дома уже почти все фишки — напряжённее. */
   function feel() {
     if (!game || game.phase === 'over') sound.mood = 0;
-    else sound.mood = game.players.some((one) => housed(one) === one.pieces.length - 1) ? 2 : 1;
+    else sound.mood = game.players.some((one, i) => one.pieces.length > 1 && housed(game, i) === one.pieces.length - 1) ? 2 : 1;
   }
 
   function changed() {
@@ -306,6 +309,7 @@ export function createTable({ view, calm, root, places, tray, seat, pads = false
   async function open(saved, from, players = []) {
     const me = ++life;
     game = saved ? saved.game : null;
+    if (!game) crowd = players.length;
     last = (saved && saved.last) || null;
     locked = true;
     secret = walking = false;
@@ -397,6 +401,7 @@ export function createTable({ view, calm, root, places, tray, seat, pads = false
 
     /** Партии ещё нет: показать на поле фишки players, как они встанут. */
     example(players) {
+      crowd = players.length;
       layout();
       board.place(players);
       crew.drop();
@@ -407,6 +412,7 @@ export function createTable({ view, calm, root, places, tray, seat, pads = false
       const me = ++life;
       letGo();
       game = last = null;
+      crowd = players.length;
       locked = secret = walking = false;
       stamp.hidden = true;
       board.offer();

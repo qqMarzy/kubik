@@ -8,14 +8,15 @@
 // 6. В коде нет опечаток, из-за которых страница не откроется, и слов, которых не знают
 //    браузеры телевизоров 2020 года.
 // 7. QR-код рисуется правильно, а телевизор и телефоны слышат друг друга.
-// 8. Звуки без перегруза и щелчков по краям, музыка играет без пропусков и не вылезает из нот.
+// 8. Звуки без перегруза и щелчков по краям; музыке есть чем сыграть каждую ноту, темы чередуются и
+//    не режут слух.
 // 9. Все надписи переведены на все языки, а лишних переводов и непереводимых надписей нет.
 // 10. Для каждого цвета из картинок есть краска, которую не испортит браузер Samsung.
 // 11. Лудо: поле как на настоящей доске, ходы по правилам, партии на 2–4 игроков заканчиваются.
 // 12. Марафон: порядок игр, очки и места; у каждой мини-игры есть всё, что нужно, а у «Художника» —
 //     поровну слов на всех языках.
 
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 
 import { THROWS } from '../js/dice/throws.js';
@@ -25,14 +26,17 @@ import { toss } from '../js/dice/toss.js';
 import { yaw } from '../js/dice/math.js';
 import { BUSTS, bestPick, score } from '../js/farkle/rules.js';
 import { diceLeft, endTurn, leaders, newGame, pot, rank, roll } from '../js/farkle/game.js';
-import { HOUSES, LAST, TRAIL, YARD, YARDS, cellOf, spotOf } from '../js/ludo/field.js';
+import { MOST, YARD, cellOf, fieldFor, spotOf } from '../js/ludo/field.js';
 import * as ludo from '../js/ludo/game.js';
+import { choices, timePhrase, usual } from '../js/ludo/words.js';
 import { HUES } from '../js/marathon/hues.js';
+import { ICONS } from '../js/marathon/icons.js';
+import { LADDERS, LAST, SIDE, SLIDES, caution, makeDeck, makeField, settle } from '../js/marathon/layouts.js';
 import { NOUNS } from '../js/marathon/nouns.js';
 import { another, makePlan, points, ranking, standing } from '../js/marathon/plan.js';
 import { qrCells } from '../js/party/qr.js';
 import * as tones from '../js/sound/tones.js';
-import { MOODS, SCALE, createTune } from '../js/sound/tune.js';
+import { SCALE, createTune } from '../js/sound/tune.js';
 
 const fail = (text) => {
   if (!process.exitCode) console.error(`✗ ${text}`);
@@ -314,8 +318,7 @@ console.log(`Таблица: ${THROWS.length} бросков, отпечаток
   const all = {
     knock: () => tones.knock(CRISP, Math.random(), random(1, 2.2)), clack: () => tones.clack(CRISP), tap: () => tones.tap(CRISP), peg: () => tones.peg(CRISP, 72),
     whoosh: () => tones.whoosh(CRISP), drop: () => tones.drop(CRISP, 76), boom: () => tones.boom(WARM), splat: () => tones.splat(CRISP), firework: () => tones.firework(CRISP), sigh: () => tones.sigh(WARM, 60, 0.6, 2),
-    bell: () => tones.bell(WARM, 77), keys: () => tones.keys(WARM, 60), pad: () => tones.pad(WARM, 60), bass: () => tones.bass(WARM, 38),
-    kick: () => tones.kick(CRISP), brush: () => tones.brush(CRISP), hat: () => tones.hat(CRISP), shaker: () => tones.shaker(CRISP), snap: () => tones.snap(CRISP),
+    bell: () => tones.bell(WARM, 77), keys: () => tones.keys(WARM, 60), bass: () => tones.bass(WARM, 38), brush: () => tones.brush(CRISP),
   };
   for (const [name, make] of Object.entries(all)) {
     const data = make();
@@ -324,47 +327,104 @@ console.log(`Таблица: ${THROWS.length} бросков, отпечаток
     if (Math.abs(data[0]) > 0.02 || Math.abs(data[data.length - 1]) > 0.02) fail(`звук ${name}: щелчок на краю`);
   }
 
-  // Ансамбль играет понарошечному пульту, время идёт само.
-  const { createBand, tuneUp } = await import('../js/sound/band.js');
-  const { take } = await import('../js/sound/stock.js');
-  tuneUp();
-  await new Promise((done) => {
-    const wait = setInterval(() => take('snap0') && done(clearInterval(wait)), 20);
-  });
-  const notes = [];
+  // Ленты инструментов: ноты идут подряд, не наезжают друг на друга, и всё вместе весит немного.
+  const { KIT, MARK } = await import('../js/sound/kit.js');
+  const { THEMES, cast } = await import('../js/sound/themes.js');
+  const { chord, pitch, rubs } = await import('../js/sound/chords.js');
+  let weight = 0;
+  for (const [name, { notes }] of Object.entries(KIT)) {
+    weight += statSync(new URL(`../music/${name}.mp3`, import.meta.url)).size;
+    notes.forEach(([, at, length], i) => at >= (i ? notes[i - 1][1] + notes[i - 1][2] : 0.19) || fail(`лента ${name}: запись ${i} налезает на прежнюю`));
+  }
+  if (weight > 2.4e6) fail(`ленты инструментов весят ${Math.round(weight / 1024)} КБ`);
+
+  // Темы: аккорды читаются, напевы ровно по длине куплета, инструменты на месте.
+  const BEATS = KIT.beat.notes.map(([name]) => name);
+  for (const theme of THEMES) {
+    chord(theme.home);
+    cast(theme).forEach((name) => KIT[name] || fail(`тема ${theme.id}: нет инструмента ${name}`));
+    for (const [name, text] of Object.entries(theme.parts)) {
+      const bars = text.split('|');
+      if (bars.length % 8) fail(`тема ${theme.id}: в куплете ${name} тактов ${bars.length}`);
+      bars.forEach((bar) => bar.trim().split(' ').forEach(chord));
+      ((theme.tunes || {})[name] || []).forEach((tune) => {
+        if (tune.split('|').length !== bars.length) fail(`тема ${theme.id}: напев не по длине куплета ${name}`);
+        tune.split(/[| ]+/).filter(Boolean).forEach((item) => {
+          const [step, note, hold] = item.split(':');
+          if (!(Number(step) < theme.steps && pitch(note) > 60 && pitch(note) < 86 && Number(hold) > 0)) fail(`тема ${theme.id}: в напеве ${item}`);
+        });
+      });
+    }
+    theme.plan.forEach(([name]) => theme.parts[name] || fail(`тема ${theme.id}: нет куплета ${name}`));
+  }
+
+  // Десять часов музыки: каждую ноту есть чем сыграть, напевы не трутся об аккорды, темы чередуются.
+  const tune = createTune();
+  const turns = {};
+  let was = null, bars = 0, rubbing = 0, sung = 0;
+  for (let time = 0; time < 36000;) {
+    const { theme, notes, step, steps } = tune.bar(time % 7200 > 5400);
+    time += step * steps;
+    bars++;
+    if (theme !== was) {
+      if (was && Math.abs(was.fifths - theme.fifths) > 5) fail(`музыка: из ${was.id} в ${theme.id} слишком далеко`);
+      turns[theme.id] = (turns[theme.id] || 0) + 1;
+      was = theme;
+    }
+    if (!notes.some(({ layer }) => layer === 'comp')) fail(`музыка: в такте темы ${theme.id} нет аккорда`);
+    for (const { at, who, note, gain, hold, layer } of notes) {
+      const near = BEATS.includes(who) ? 0 : Math.min(...KIT[who].notes.map(([one]) => Math.abs(one - note)));
+      if (!(at >= 0 && at < steps && gain > 0 && gain < 1 && hold >= 0 && near < 5)) fail(`музыка: ${theme.id}, ${layer} ${who} ${note} в шаг ${at}, сила ${gain}, держать ${hold}`);
+      if (layer !== 'air') continue;
+      sung++;
+      if (notes.some((one) => one.layer === 'comp' && one.at <= at + 1 && one.at + one.hold > at + 1 && rubs(one.note, note))) rubbing++;
+    }
+  }
+  const often = THEMES.map(({ id }) => turns[id] || 0);
+  if (Math.min(...often) < Math.max(...often) * 0.7) fail(`музыка: темы звучат не поровну: ${often}`);
+  if (rubbing > sung * 0.03) fail(`музыка: напевы трутся об аккорды ${rubbing} раз из ${sung}`);
+  if (SCALE.some((note) => ![9, 0, 2, 4, 7].includes(note % 12))) fail('звоны событий не из ля-минорной пентатоники');
+
+  // Ансамбль играет понарошечному пульту, время идёт само, а вместо лент — тишина со щелчком в начале.
+  globalThis.window.OfflineAudioContext = class {
+    constructor(channels, length, rate) {
+      this.sampleRate = rate;
+    }
+
+    decodeAudioData(data, done) {
+      const samples = new Float32Array(this.sampleRate);
+      samples[Math.round((MARK + 0.03) * this.sampleRate)] = 0.8;
+      done({ sampleRate: this.sampleRate, getChannelData: () => samples });
+    }
+  };
+  const web = globalThis.fetch;
+  globalThis.fetch = async () => ({ ok: true, arrayBuffer: async () => new ArrayBuffer(8) });
+  const { createBand } = await import('../js/sound/band.js');
+  const { bring, tape } = await import('../js/sound/stock.js');
+  while (!bring(Object.keys(KIT))) await new Promise((done) => setTimeout(done, 5));
+  globalThis.fetch = web;
+  Object.keys(KIT).forEach((name) => Math.abs(tape(name).notes[0].at - KIT[name].notes[0][1] - 0.03) > 0.001 && fail(`лента ${name}: сдвиг по щелчку найден неверно`));
+
+  const heard = [];
   let tick = null;
   const real = globalThis.setInterval;
   globalThis.setInterval = (fn) => (tick = fn);
-  const desk = { now: 0, strip: (player) => player, play: (sample, how) => notes.push(how) };
+  const desk = { now: 0, live: true, strip: (player) => player, play: (sample, how) => heard.push(how) };
   const band = createBand(desk);
   band.start();
   globalThis.setInterval = real;
   let holes = 0;
-  for (let i = 0; i < 6000; i++) {
+  for (let i = 0; i < 36000; i++) {
     desk.now += 0.1;
-    if (i % 170 === 0) band.mood = (i / 170) % MOODS;
-    const before = notes.length;
+    if (i % 170 === 0) band.mood = (i / 170) % 4;
+    const before = heard.length;
     tick();
-    if (notes.slice(before).some(({ at, gain, rate }) => at < desk.now - 0.01 || !(gain > 0 && gain < 1.3) || !(rate > 0.75 && rate < 1.34))) fail('музыка: нота опоздала или не того размера');
+    if (heard.slice(before).some(({ at, gain, rate, hold }) => at < desk.now - 0.01 || !(gain > 0 && gain < 1.3) || !(rate > 0.74 && rate < 1.35) || !(hold >= 0))) fail('музыка: нота опоздала или не того размера');
   }
-  const times = notes.map(({ at }) => at).sort((a, b) => a - b);
+  const times = heard.map(({ at }) => at).sort((a, b) => a - b);
   times.forEach((at, i) => (holes = i ? Math.max(holes, at - times[i - 1]) : 0));
-  if (holes > 1.6) fail(`музыка: тишина ${holes.toFixed(1)} с`);
-
-  const tune = createTune();
-  const range = { bass: [28, 52], keys: [48, 70], pad: [48, 70], bell: [64, 88] };
-  const songs = new Set();
-  for (let bar = 0; bar < 2000; bar++) {
-    const lists = tune.bar(bar % 300 < 200 ? 1 : 2);
-    if (lists.length !== MOODS) fail('музыка: настроений не столько');
-    lists.forEach((list) => list.forEach(([step, voice, note]) => {
-      if (!(step >= 0 && step < 16)) fail(`музыка: шаг ${step}`);
-      if (range[voice] && !(note >= range[voice][0] && note <= range[voice][1])) fail(`музыка: ${voice} играет ${note}`);
-    }));
-    songs.add(lists[1].filter(([, voice]) => voice === 'bell').map(([step, , note]) => `${step}:${note}`).join(' '));
-  }
-  if (SCALE.some((note) => ![9, 0, 2, 4, 7].includes(note % 12))) fail('звоны событий не из ля-минорной пентатоники');
-  console.log(`Звук: ${Object.keys(all).length} заготовок, 10 минут музыки — ${notes.length} нот, самая долгая пауза ${holes.toFixed(1)} с, разных тактов мелодии ${songs.size}`);
+  if (holes > 3.6) fail(`музыка: тишина ${holes.toFixed(1)} с`);
+  console.log(`Звук: ${Object.keys(all).length} заготовок, ленты инструментов ${Math.round(weight / 1024)} КБ, тем ${THEMES.length}, за десять часов ${bars} тактов, напев задевает аккорд ${rubbing} раз из ${sung}, самая долгая пауза ${holes.toFixed(1)} с`);
 }
 
 // ---------- 9 ----------
@@ -406,8 +466,8 @@ console.log(`Таблица: ${THROWS.length} бросков, отпечаток
 {
   const read = (file) => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
   const layer = read('css/repaint.css'), colours = read('css/style.css');
-  for (const [mark] of read('js/art.js').matchAll(/(fill|stroke)="var\(--[\w-]+\)"/g)) {
-    if (!layer.includes(`[${mark.replace(/"/g, "'")}]`)) fail(`css/repaint.css: нет краски для ${mark} из js/art.js`);
+  for (const [mark] of (read('js/art.js') + ICONS.join('')).matchAll(/(fill|stroke)="var\(--[\w-]+\)"/g)) {
+    if (!layer.includes(`[${mark.replace(/"/g, "'")}]`)) fail(`css/repaint.css: нет краски для ${mark} из картинок`);
   }
   for (const color of ['plum', ...HUES]) {
     for (const name of [color, `${color}-side`]) if (!layer.includes(`[fill='var(--${name})']`)) fail(`css/repaint.css: нет краски --${name} для картинок`);
@@ -420,23 +480,39 @@ console.log(`Таблица: ${THROWS.length} бросков, отпечаток
 
 // ---------- 11 ----------
 {
-  const apart = (a, b) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]);
-  const taken = new Set(TRAIL.concat(...HOUSES).map(String));
-  if (TRAIL.length !== 40 || taken.size !== 56) fail('Лудо: клетки повторяются');
-  TRAIL.forEach((spot, i) => apart(spot, TRAIL[(i + 1) % 40]) !== 1 && fail(`Лудо: дорожка рвётся после клетки ${i}`));
-  HOUSES.forEach((house, corner) => {
-    const way = [TRAIL[cellOf(corner, LAST)], ...house, [5, 5]];
-    way.slice(1).forEach((spot, i) => apart(spot, way[i]) !== 1 && fail(`Лудо: дом ${corner} не на месте`));
-    if (YARDS[corner].some((a) => TRAIL.some((b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.95))) fail(`Лудо: угол ${corner} налезает на дорожку`);
-  });
-  if (String(TRAIL[0]) !== '0,3' || String(TRAIL[10]) !== '7,0') fail('Лудо: старт не на своей клетке');
+  const apart = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  for (let n = 2; n <= MOST; n++) {
+    const field = fieldFor(n), { arms, part, track, last, house, trail, houses, yards, colors, seats } = field, name = `Лудо на ${n}`;
+    if (arms !== Math.max(4, n) || track !== arms * part || track !== trail.length) fail(`${name}: клеток не столько`);
+    const spots = trail.concat(...houses, ...yards);
+    spots.forEach((spot, i) => spots.slice(i + 1).some((other) => apart(spot, other) < 0.78) && fail(`${name}: кружки налезают друг на друга`));
+    trail.forEach((spot, i) => {
+      const gap = apart(spot, trail[(i + 1) % track]);
+      if (gap < 0.95 || gap > 1.1) fail(`${name}: дорожка рвётся после клетки ${i}`);
+    });
+    houses.forEach((home, corner) => {
+      const way = [trail[cellOf(field, corner, last)], ...home];
+      way.slice(1).forEach((spot, i) => (apart(spot, way[i]) > 1.05 || apart(spot, [5, 5]) > apart(way[i], [5, 5])) && fail(`${name}: дом ${corner} не на месте`));
+      // Со старта идут туда, куда показывает стрелка, а до него рукой подать от площадки.
+      const start = trail[corner * part], next = trail[corner * part + 1], a = (field.heads[corner] * Math.PI) / 180;
+      if (apart(next, [start[0] + Math.sin(a), start[1] - Math.cos(a)]) > 0.1) fail(`${name}: стрелка угла ${corner} смотрит не туда`);
+      if (Math.min(...yards[corner].map((spot) => apart(spot, start))) > 2.2) fail(`${name}: угол ${corner} далеко от старта`);
+    });
+    const [first] = yards[0], lean = (Math.atan2(first[0] - 5, 5 - first[1]) * 180) / Math.PI;
+    if (Math.abs(((lean - field.lean[0] + 540) % 360) - 180) > 1) fail(`${name}: площадка не там, где о ней думают`);
+    if (new Set(seats[n]).size !== n || seats[n].some((corner) => !colors[corner]) || new Set(colors).size !== arms) fail(`${name}: игроки сели не по углам`);
+    // Ходят по кругу, по часовой стрелке.
+    if (seats[n].some((corner, i) => i && n > 2 && (corner - seats[n][i - 1] + arms) % arms > (n < 4 ? 2 : 1))) fail(`${name}: ходят не по кругу`);
+    if (!choices(n).includes(usual(n)) || choices(n).some((count) => count > house || count > yards[0].length || !/\d/.test(timePhrase(n, count)))) fail(`${name}: столько фишек не бывает`);
+  }
+  if (String(fieldFor(2).trail[0]) !== '0,3' || String(fieldFor(4).trail[10]) !== '7,0') fail('Лудо: старт не на своей клетке');
 
   let games = 0, rolls = 0;
-  for (let round = 0; round < 1800; round++) {
-    const n = 2 + (round % 3), count = 2 + (Math.floor(round / 3) % 3);
+  for (let round = 0; round < 2100; round++) {
+    const n = 2 + (round % (MOST - 1)), list = choices(n), count = list[Math.floor(round / 7) % list.length], field = fieldFor(n);
     const game = ludo.newGame(Array.from({ length: n }, (_, i) => `Игрок ${i + 1}`), count, round % n);
     let tries = 0;
-    for (let left = 6000; game.phase !== 'over'; left--) {
+    for (let left = 60000; game.phase !== 'over'; left--) {
       if (!left) fail('Лудо: партия не заканчивается');
       const who = game.turn, { pieces } = game.players[who], before = JSON.stringify(game.players);
       if (game.phase === 'ready') {
@@ -446,31 +522,31 @@ console.log(`Таблица: ${THROWS.length} бросков, отпечаток
         tries++;
         continue;
       }
-      const list = ludo.moves(game), six = game.roll === 6;
+      const ways = ludo.moves(game), six = game.roll === 6;
       if (game.phase === 'stuck') {
-        if (list.length) fail('Лудо: ход есть, а его не дают');
-        const alone = !pieces.some((place) => place >= 0 && place <= LAST);
+        if (ways.length) fail('Лудо: ход есть, а его не дают');
+        const alone = !pieces.some((place) => place >= 0 && place <= field.last);
         ludo.skip(game);
         if ((game.turn === who) !== (six || (alone && tries < ludo.TRIES))) fail('Лудо: попыток не столько, сколько положено');
         if (game.turn !== who || six) tries = 0;
         if (JSON.stringify(game.players) !== before) fail('Лудо: фишки сдвинулись без хода');
         continue;
       }
-      const { piece, to } = list[Math.floor(random(0, list.length))], from = pieces[piece];
+      const { piece, to } = ways[Math.floor(random(0, ways.length))], from = pieces[piece];
       if (from === YARD ? !six || to !== 0 : to - from !== game.roll) fail(`Лудо: с ${from} на ${to} при ${game.roll}`);
       const done = ludo.move(game, piece);
       if (done.eaten && game.players[done.eaten[0]].pieces[done.eaten[1]] !== YARD) fail('Лудо: съеденная фишка осталась на поле');
-      const spots = [].concat(...game.players.map(({ corner, pieces: places }) => places.map((place, k) => String(spotOf(corner, place, k)))));
+      const spots = [].concat(...game.players.map(({ corner, pieces: places }) => places.map((place, k) => String(spotOf(field, corner, place, k)))));
       if (new Set(spots).size !== n * count) fail('Лудо: две фишки на одной клетке');
       if (game.phase !== 'over' && game.turn !== (six ? who : (who + 1) % n)) fail('Лудо: ход перешёл не туда');
       tries = 0;
     }
     const best = ludo.winner(game), sum = (key) => game.players.reduce((all, one) => all + one[key], 0);
-    if (best !== game.turn || ludo.rank(game, best) !== 1 || ludo.passed(game.players[best]) < 90) fail('Лудо: победил не тот');
+    if (best !== game.turn || ludo.rank(game, best) !== 1 || ludo.passed(game, best) < 90) fail('Лудо: победил не тот');
     if (sum('ate') !== sum('lost')) fail('Лудо: съеденных и потерянных фишек не поровну');
     games++;
   }
-  console.log(`Лудо: ${games} партий на 2–4 игроков, в среднем ${Math.round(rolls / games)} бросков`);
+  console.log(`Лудо: ${games} партий на 2–${MOST} игроков, в среднем ${Math.round(rolls / games)} бросков`);
 }
 
 // ---------- 12 ----------
@@ -522,6 +598,28 @@ console.log(`Таблица: ${THROWS.length} бросков, отпечаток
     const often = list.map(({ id }) => seen[id] || 0);
     if (Math.max(...often) > Math.min(...often) * 1.12) fail(`какая-то мини-игра выпадает чаще других: ${often}`);
   }
+
+  // «Найди пару»: у любых двух карт общая ровно одна картинка, и картинок на всех хватает.
+  const deck = makeDeck();
+  if (ICONS.length !== deck.length || new Set(ICONS).size !== ICONS.length) fail(`картинок ${ICONS.length}, а карт ${deck.length}`);
+  deck.forEach((card, i) => {
+    if (card.length !== SIDE + 1 || card.some((icon) => !ICONS[icon])) fail(`«Найди пару»: карта ${i} не такая`);
+    deck.slice(i + 1).forEach((other) => card.filter((icon) => other.includes(icon)).length !== 1 && fail(`«Найди пару»: у карты ${i} с другой не одна общая картинка`));
+  });
+
+  // «Горки и лестницы»: доска честная, и всегда есть о чём подумать.
+  let turns = 0, slow = 0;
+  for (let n = 0; n < 400; n++) {
+    const jumps = makeField(), from = Object.keys(jumps).map(Number), ends = from.concat(from.map((k) => jumps[k]));
+    if (from.length !== LADDERS + SLIDES || from.filter((k) => jumps[k] > k).length !== LADDERS) fail('«Горки и лестницы»: вещей на доске не столько');
+    if (new Set(ends).size !== ends.length || ends.some((k) => k < 2 || k >= LAST)) fail('«Горки и лестницы»: лестница и горка на одной клетке');
+    slow += caution(jumps) / 400;
+    for (let at = 0; at < LAST; turns += 1 / 400) {
+      const one = Math.random() < 0.35;
+      at = settle(jumps, Math.min(LAST, at + fairValue() + (one ? 0 : fairValue())), one);
+    }
+  }
+  if (slow < 0.28 || slow > 0.5 || turns < 6 || turns > 13) fail(`«Горки и лестницы»: один кубик лучше в ${slow.toFixed(2)} мест, ходов до финиша ${turns.toFixed(1)}`);
 
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   if (!same(ranking([5, 9, 9, null, 1]), [3, 1, 1, 0, 4])) fail('места по счёту считаются неверно');

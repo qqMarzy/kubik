@@ -83,14 +83,48 @@
   --side: var(--yellow-side);
 }
 
+.rings .pink,
+.seat.tile.pink {
+  --face: var(--pink);
+  --side: var(--pink-side);
+}
+
+.rings .teal,
+.seat.tile.teal {
+  --face: var(--teal);
+  --side: var(--teal-side);
+}
+
+.rings .orange,
+.seat.tile.orange {
+  --face: var(--orange);
+  --side: var(--orange-side);
+}
+
+.rings .snow,
+.seat.tile.snow {
+  --face: var(--snow);
+  --side: var(--snow-side);
+}
+
 .seat.tile.red,
 .seat.tile.green,
-.seat.tile.blue {
+.seat.tile.blue,
+.seat.tile.pink,
+.seat.tile.teal {
   color: var(--die);
 }
 
 .seat.tile.yellow {
   color: var(--on-yellow);
+}
+
+.seat.tile.orange {
+  color: var(--on-orange);
+}
+
+.seat.tile.snow {
+  color: var(--pip);
 }
 
 /* Чей ход, видно по светлой рамке, а цвет у плитки всегда свой. */
@@ -134,6 +168,14 @@
 
 .seat.yellow .pegs .on {
   background: var(--on-yellow);
+}
+
+.seat.orange .pegs .on {
+  background: var(--on-orange);
+}
+
+.seat.snow .pegs .on {
+  background: var(--pip);
 }
 
 /* ---------- Один телефон на всех ---------- */
@@ -180,9 +222,27 @@
   padding-top: 4px;
 }
 
-.duo .at-1,
-.duo .at-2 {
+.duo .at-right {
   margin-left: auto;
+}
+
+/* Впятером и больше: плитки тесно в ряд. */
+.duo.many {
+  justify-content: center;
+  padding: 6px 7px 0;
+}
+
+.duo.many .seat {
+  flex: 0 1 32%;
+  min-width: 0;
+  max-width: 130px;
+  margin: 0 4px;
+  padding-right: 4px;
+  padding-left: 4px;
+}
+
+.duo.many .name {
+  font-size: 15px;
 }
 
 .duo .seat .name {
@@ -253,6 +313,21 @@
   padding: 0 10px;
 }
 
+/* Длинному ряду нужна вся ширина: вопрос над ним, а не сбоку. */
+.ask {
+  grid-template-columns: auto;
+  justify-items: center;
+  gap: 6px;
+}
+
+.ask .choice {
+  margin-bottom: 6px;
+}
+
+.ask .choice.of-7 .key {
+  min-width: 44px;
+}
+
 .ludo .panel .tally {
   height: 34px;
   color: var(--flash);
@@ -271,24 +346,51 @@
   padding: calc(var(--u) * 1.6) calc(var(--u) * 1) 0;
 }
 
-.ludo-tv .at-0,
-.ludo-tv .at-1 {
+.ludo-tv .at-up {
   top: calc(50% - var(--u) * 38);
 }
 
-.ludo-tv .at-2,
-.ludo-tv .at-3 {
+.ludo-tv .at-low {
   bottom: calc(50% - var(--u) * 38);
 }
 
-.ludo-tv .at-0,
-.ludo-tv .at-3 {
+.ludo-tv .at-left {
   left: calc(var(--u) * 3);
 }
 
-.ludo-tv .at-1,
-.ludo-tv .at-2 {
+.ludo-tv .at-right {
   right: calc(var(--u) * 3);
+}
+
+/* Вокруг звезды игроков больше: плитки ниже, и в одном углу их бывает две. Над ними остаётся место
+   для стрелки «назад», а под ними — для кода комнаты. */
+.ludo-tv .star .seat {
+  height: calc(var(--u) * 10);
+  padding-top: calc(var(--u) * 0.6);
+}
+
+.ludo-tv .star .at-up.of-2.row-0 {
+  top: calc(50% - var(--u) * 40);
+}
+
+.ludo-tv .star .at-up.of-2.row-1 {
+  top: calc(50% - var(--u) * 27.6);
+}
+
+.ludo-tv .star .at-low.of-2.row-0 {
+  bottom: calc(50% - var(--u) * 27.6);
+}
+
+.ludo-tv .star .at-low.of-2.row-1 {
+  bottom: calc(50% - var(--u) * 40);
+}
+
+.ludo-tv .star .seat .name {
+  font-size: calc(var(--u) * 3.8);
+}
+
+.ludo-tv .star .pegs {
+  height: calc(var(--u) * 3.8);
 }
 
 .ludo-tv .seat::after {
@@ -334,23 +436,27 @@
   line-height: 1.25;
 }
 
-.ludo-tv .status.at-0,
-.ludo-tv .status.at-1 {
+.ludo-tv .status.at-up {
   top: calc(50% - var(--u) * 21.6);
 }
 
-.ludo-tv .status.at-2,
-.ludo-tv .status.at-3 {
+.ludo-tv .status.at-low {
   bottom: calc(50% - var(--u) * 22.6);
 }
 
-.ludo-tv .status.at-0,
-.ludo-tv .status.at-3 {
+.ludo-tv .status.at-up.of-2 {
+  top: calc(50% - var(--u) * 16.8);
+}
+
+.ludo-tv .status.at-low.of-2 {
+  bottom: calc(50% - var(--u) * 16.8);
+}
+
+.ludo-tv .status.at-left {
   left: calc(var(--u) * 1.6);
 }
 
-.ludo-tv .status.at-1,
-.ludo-tv .status.at-2 {
+.ludo-tv .status.at-right {
   right: calc(var(--u) * 1.6);
 }
 
@@ -568,12 +674,48 @@
 
   .ask {
     align-content: center;
-    padding: 0 12px;
-    font-size: 15px;
+    gap: 3px;
+    padding: 0 6px;
+    font-size: 13px;
   }
 
-  .ask .choice .key {
-    min-width: 44px;
+  .ask .choice {
+    gap: 6px;
+    margin-bottom: 4px;
+  }
+
+  .ask .choice .key,
+  .ask .choice.of-7 .key {
+    min-width: 34px;
+    min-height: 34px;
+    padding: 0 4px;
+  }
+
+  .ask .choice .key b {
+    font-size: 17px;
+  }
+
+  .duo.many {
+    height: 45px;
+    padding: 3px 4px 0;
+  }
+
+  .duo.many .seat {
+    height: 36px;
+    margin: 0 3px;
+    padding: 1px 2px 0;
+  }
+
+  .duo.many .name {
+    font-size: 12px;
+  }
+
+  .ludo.setup .duo.many .name {
+    height: 28px;
+  }
+
+  .duo.many .pegs {
+    height: 14px;
   }
 
   .ludo .panel .tally {

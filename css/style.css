@@ -87,6 +87,12 @@
   margin: 0;
 }
 
+/* <i> и <em> здесь — просто коробочки, а не курсив. */
+i,
+em {
+  font-style: normal;
+}
+
 html,
 body {
   height: 100%;

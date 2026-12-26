@@ -2,10 +2,10 @@
 // партии — в table.js.
 
 import { createTable } from './table.js';
-import { COLORS } from './board.js';
+import { MOST, fieldFor } from './field.js';
 import { housed, newGame, rank, winner } from './game.js';
 import { rulebook } from './rulebook.js';
-import { chancePhrase, pegs, timePhrase } from './words.js';
+import { chancePhrase, choices, pegs, timePhrase, usual } from './words.js';
 import { fillKey } from '../farkle/words.js';
 import { CROWN } from '../art.js';
 import { lang, t, translate } from '../lang.js';
@@ -49,6 +49,8 @@ export function createLudo({ view, calm }) {
   const sheet = document.getElementById('rules');
 
   const setup = Object.assign({ count: 2, pieces: 4, names: [] }, memory.read('ludo-setup'));
+  /** По скольку фишек: что выбрали, а если столько не бывает — обычное число. */
+  const amount = () => (choices(setup.count).includes(setup.pieces) ? setup.pieces : usual(setup.count));
   let settled = 0; // когда всё улеглось
   let shown = ''; // чьи плитки на экране
 
@@ -63,20 +65,25 @@ export function createLudo({ view, calm }) {
 
   const playerName = (i) => t('Игрок {n}', { n: i + 1 });
   /** Как встанут фишки, если начать сейчас: поле показывает это ещё до игры. */
-  const preview = () => newGame(Array.from({ length: setup.count }, (_, i) => setup.names[i] || playerName(i)), setup.pieces);
+  const preview = () => newGame(Array.from({ length: setup.count }, (_, i) => setup.names[i] || playerName(i)), amount());
 
   // ---------- Плитки игроков ----------
 
-  /** Плитки стоят у своих углов: двое сверху, двое снизу. */
+  /** Плитки стоят у своих углов: половина сверху, половина снизу. */
   function seatPlayers(players) {
     const next = players.map(({ corner }) => corner).join() + lang.id;
     if (next === shown) return;
     shown = next;
     seats.length = 0;
-    above.textContent = below.textContent = '';
-    players.forEach(({ corner }, i) => {
-      const seat = document.createElement('div');
-      seat.className = `seat tile ${COLORS[corner]} at-${corner}`;
+    const { arms, colors, lean } = fieldFor(players.length);
+    const low = (corner) => lean[corner] > 91 && lean[corner] < 271, across = (corner) => Math.sin((lean[corner] * Math.PI) / 180);
+    [above, below].forEach((row) => {
+      row.textContent = '';
+      row.classList.toggle('many', arms > 4);
+    });
+    players.map((one, i) => i).sort((a, b) => across(players[a].corner) - across(players[b].corner)).forEach((i) => {
+      const { corner } = players[i], seat = document.createElement('div');
+      seat.className = `seat tile ${colors[corner]} at-${across(corner) > 0 ? 'right' : 'left'}`;
       seat.innerHTML = `<input class="name" maxlength="10" autocomplete="off" autocorrect="off" spellcheck="false"
         enterkeyhint="done" aria-label="${t('Имя игрока {n}', { n: i + 1 })}" placeholder="${playerName(i)}"><span class="pegs"></span>${CROWN}`;
       const input = seat.children[0];
@@ -88,7 +95,7 @@ export function createLudo({ view, calm }) {
       input.addEventListener('keydown', (event) => event.key === 'Enter' && input.blur());
       input.addEventListener('blur', () => scrollTo(0, 0));
       seats[i] = seat;
-      (corner < 2 ? above : below).append(seat);
+      (low(corner) ? below : above).append(seat);
     });
   }
 
@@ -116,7 +123,7 @@ export function createLudo({ view, calm }) {
       seats[i].classList.toggle('turn', over ? i === best : i === turn);
       seats[i].classList.toggle('won', over && i === best);
       if (over && i !== best) dots.textContent = t('{n}-е место', { n: rank(game, i) });
-      else dots.innerHTML = pegs(housed(player), player.pieces.length);
+      else dots.innerHTML = pegs(housed(game, i), player.pieces.length);
     });
     headline.textContent = over ? t('Победа!') : players[turn].name;
     bar.classList.toggle('hot', over);
@@ -147,13 +154,13 @@ export function createLudo({ view, calm }) {
       seat.children[0].tabIndex = 0;
       seat.children[1].innerHTML = '';
     });
-    const row = (name, title, chosen) => `
+    const row = (name, title, chosen, list) => `
       <p id="ask-${name}">${title}</p>
-      <div class="choice" role="group" aria-labelledby="ask-${name}">
-        ${[2, 3, 4].map((n) => `<button class="key" data-${name}="${n}" aria-pressed="${n === chosen}"><b>${n}</b></button>`).join('')}
+      <div class="choice of-${list.length}" role="group" aria-labelledby="ask-${name}">
+        ${list.map((n) => `<button class="key" data-${name}="${n}" aria-pressed="${n === chosen}"><b>${n}</b></button>`).join('')}
       </div>`;
-    ask.innerHTML = row('count', t('Сколько вас?'), setup.count) + row('pieces', t('Фишек у каждого'), setup.pieces);
-    tally.textContent = t('Партия — примерно {time}', { time: timePhrase(setup.count, setup.pieces) });
+    ask.innerHTML = row('count', t('Сколько вас?'), setup.count, Array.from({ length: MOST - 1 }, (_, i) => i + 2)) + row('pieces', t('Фишек у каждого'), amount(), choices(setup.count));
+    tally.textContent = t('Партия — примерно {time}', { time: timePhrase(setup.count, amount()) });
     fillKey(rollKey, t('Начать'), '', !table.locked);
     fillKey(extraKey, '');
   }
@@ -178,7 +185,7 @@ export function createLudo({ view, calm }) {
     const { game, locked } = table;
     if (locked) return;
     if (document.activeElement) document.activeElement.blur();
-    if (!game) table.begin(preview().players.map(({ name }) => name), setup.pieces, 0);
+    if (!game) table.begin(preview().players.map(({ name }) => name), amount(), 0);
     else if (game.phase === 'over') table.begin(game.players.map(({ name }) => name), game.players[0].pieces.length, (game.first + 1) % game.players.length);
     else table.roll();
   });

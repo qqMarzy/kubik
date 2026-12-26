@@ -1,14 +1,14 @@
 // Звуки игры и музыка. Остальные файлы сообщают сюда, что случилось: кубики упали, очки
 // забрали, ход перешёл, — а как это звучит, решается здесь.
 
-import { CRISP, WARM, boom, clack, drop, firework, knock, peg, sigh, splat, tap, whoosh } from './tones.js';
+import { CRISP, WARM, bass, bell, boom, brush, clack, drop, firework, flap, keys, knock, peg, sigh, splat, tap, whoosh } from './tones.js';
 import { SCALE, pitch } from './tune.js';
-import { createBand, near, tuneUp } from './band.js';
+import { createBand } from './band.js';
 import { desk } from './desk.js';
 import { order, take } from './stock.js';
 import { memory } from '../memory.js';
 
-const MUSIC = 0.62; // музыка тише кубиков
+const MUSIC = 0.66; // музыка тише кубиков: она фон
 const HARD = 0.36; // удары сильнее этого звонче
 const DAWN = 0.35; // за столько секунд браузер включает звук после первого касания
 
@@ -25,6 +25,11 @@ let rung = []; // какие заготовки звучали последни�
 
 const DROPS = [70, 76, 82];
 const PEGS = [72, 79];
+const VOICES = { // звонкие ноты событий и на какой высоте они заготовлены
+  bell: [bell, [68, 71, 74, 77, 80, 83, 86]],
+  keys: [keys, [51, 54, 57, 60, 63, 66]],
+  bass: [bass, [32, 35, 38, 41, 44, 48]],
+};
 const CHEERS = { // реакции: какие ступени SCALE и через сколько секунд друг за другом
   laugh: [[5, 3, 5, 3, 5], 0.085],
   wow: [[1, 6], 0.1],
@@ -49,9 +54,11 @@ function prepare() {
   several('soft', 6, CRISP, (rate) => knock(rate, 0.1));
   several('clack', 5, CRISP, clack);
   several('whoosh', 2, CRISP, whoosh);
+  several('flap', 4, CRISP, flap);
   DROPS.forEach((note) => order(`drop${note}`, CRISP, (rate) => drop(rate, note)));
   PEGS.forEach((note) => order(`peg${note}`, CRISP, (rate) => peg(rate, note)));
-  tuneUp();
+  Object.keys(VOICES).forEach((voice) => VOICES[voice][1].forEach((note) => order(voice + note, WARM, (rate) => VOICES[voice][0](rate, note))));
+  order('brush', CRISP, brush);
   order('boom', WARM, boom);
   SIGHS.forEach((notes, k) => notes.forEach(([note, time, slide], i) => order(`sigh${k}${i}`, WARM, (rate) => sigh(rate, pitch(note), time, slide))));
   several('splat', 2, CRISP, splat);
@@ -70,18 +77,14 @@ function one(name, count) {
 /** Сыграть звук игры через after секунд; остальное — см. play в desk.js. */
 const ring = (sample, { after = 0, ...how } = {}) => (on.effects ? desk.play(sample, { at: desk.now + after, ...how }) : null);
 
-/** Нота, для которой есть заготовка name рядом: её чуть ускоряют или замедляют. */
-function tuned(name, notes, note, how) {
-  const base = notes.reduce((a, b) => (Math.abs(b - note) < Math.abs(a - note) ? b : a));
+/** Нота, для которой есть заготовка name рядом: её чуть ускоряют или замедляют. И сдвигают в тон музыке. */
+function tuned(name, notes, plain, how) {
+  const note = plain + band.key, base = notes.reduce((a, b) => (Math.abs(b - note) < Math.abs(a - note) ? b : a));
   return ring(take(name + base), Object.assign({ rate: 2 ** ((note - base) / 12) }, how));
 }
 const chime = (note, after, gain, pan = 0) => tuned('drop', DROPS, note, { after, gain, pan });
 
-/** Нота ансамбля, но как звук игры: слышна и без музыки. */
-function solo(voice, note, after, gain, hold = 0) {
-  const { sample, rate } = near(voice, note);
-  return ring(sample, { after, gain, rate, hold, wet: 0.3 });
-}
+const solo = (voice, note, after, gain, hold = 0) => tuned(voice, VOICES[voice][1], note, { after, gain, hold, wet: 0.3 });
 
 // ---------- Музыка ----------
 
@@ -96,10 +99,11 @@ function tend() {
   }
 }
 
-function rest(time, sag) {
+/** Музыка замолкает на time секунд: сейчас прозвучит что-то поважнее. Дальше будет другая тема. */
+function rest(time) {
   if (!band.playing) return;
   band.rest(time);
-  desk.pause(time, sag, MUSIC);
+  desk.pause(time, MUSIC);
 }
 
 // ---------- События ----------
@@ -136,7 +140,10 @@ export const sound = {
     if (on.effects || on.music) desk.wake();
   },
 
-  /** Нужна ли этому экрану музыка и какое настроение: от 0 (спокойно) до 3, см. tune.js. */
+  /**
+   * Нужна ли этому экрану музыка и какое настроение: 0 — главный экран и ожидание игроков, 1 —
+   * обычная игра, 2 — на кону много, 3 — очень много: остаются бас и тихий пульс.
+   */
   music(wanted, mood = 0) {
     musical = wanted;
     band.mood = mood;
@@ -208,14 +215,14 @@ export const sound = {
     ['C5', 'D5', 'E5', 'G5', 'A5', 'C6'].forEach((note, i) => solo('bell', pitch(note), i * 0.06, 0.07 + 0.006 * i, i < 5 ? 0.25 : 0.8));
   },
 
-  /** Фаркл: музыка сползает вниз и обрывается. */
+  /** Фаркл: музыка на пару секунд глохнет, будто за дверью. */
   bust() {
-    rest(2.5, true);
+    if (band.playing) desk.duck(1.7, MUSIC);
     ring(take('boom'), { gain: 0.42 });
     const k = Math.random() < 0.65 ? 0 : 1;
     let after = 0.14;
     SIGHS[k].forEach(([, time], i) => {
-      ring(take(`sigh${k}${i}`), { after, gain: 0.15 });
+      ring(take(`sigh${k}${i}`), { after, gain: 0.15, rate: 2 ** (band.key / 12) });
       after += time + 0.02;
     });
   },
@@ -235,7 +242,7 @@ export const sound = {
 
   /** Победа. */
   win() {
-    rest(3.4, false);
+    rest(3.4);
     const beat = 0.13;
     const chord = (at, root, notes, gain, hold) => {
       solo('bass', pitch(root), at * beat, gain * 3, hold);
@@ -246,7 +253,7 @@ export const sound = {
     chord(6, 'G2', 'F3 G3 B3 D4', 0.05, 0.2);
     chord(8, 'C2', 'E3 A3 D4 G4', 0.06, 0);
     [[0, 'G4'], [1, 'C5'], [2, 'E5'], [3, 'G5'], [4.5, 'E5'], [6, 'G5'], [8, 'C6'], [8, 'E5']].forEach(([at, note]) => solo('bell', pitch(note), at * beat, 0.1));
-    ring(take('brush0'), { after: 8 * beat, gain: 0.2, wet: 0.4 });
+    ring(take('brush'), { after: 8 * beat, gain: 0.2, wet: 0.4 });
   },
 
   /** Фишка идёт: прыжок n-й из of, с каждым нота выше, а последний звонче. */
@@ -285,6 +292,12 @@ export const sound = {
   coin(pan = 0, n = 0) {
     chime(SCALE[clamp(5 + n, 0, 8)], 0, 0.15, pan);
     chime(SCALE[clamp(7 + n, 0, 8)], 0.07, 0.17, pan);
+  },
+
+  /** Карта легла на стопку; best — особенная. */
+  card(pan = 0, best = false) {
+    ring(one('flap', 4), { gain: 0.3, pan, rate: random(0.88, 1.12) });
+    if (best) [4, 6, 8].forEach((note, i) => chime(SCALE[note], 0.03 + i * 0.06, 0.12, pan));
   },
 
   /** Столкнулись камни, шашки или головы: force от 0 до 1. */

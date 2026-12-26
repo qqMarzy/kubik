@@ -8,7 +8,7 @@ import { createLudoTv } from './ludo/tv.js';
 import { createLudoPad } from './ludo/pad.js';
 import { rulebook as ludoRules } from './ludo/rulebook.js';
 import { passed } from './ludo/game.js';
-import { timePhrase } from './ludo/words.js';
+import { choices, timePhrase, usual } from './ludo/words.js';
 import { rulebook as marathonRules } from './marathon/rulebook.js';
 import { format, percent, plural, t } from './lang.js';
 
@@ -19,8 +19,9 @@ export const GAMES = [
     players: () => t('2–6 игроков'),
     min: 2,
     max: 6,
-    // Что выбирает ведущий: usual — обычное значение (иначе первое), print — как его писать,
-    // а hint(значение, сколько игроков) — мелко под ним.
+    // Что выбирает ведущий: values — из чего, usual — обычное значение (иначе первое); и то и другое
+    // может зависеть от числа игроков. print — как его писать, а hint(значение, сколько игроков) —
+    // мелко под ним.
     options: [{ key: 'goal', title: () => t('Играем до'), values: [5000, 10000], print: format }],
     about: ({ goal }) => t('Фаркл до {goal}', { goal: format(goal) }),
     createTable: createFarkleTv,
@@ -33,22 +34,22 @@ export const GAMES = [
   {
     id: 'ludo',
     title: () => t('Лудо'),
-    players: () => t('2–4 игрока'),
+    players: () => t('2–8 игроков'),
     min: 2,
-    max: 4,
+    max: 8,
     options: [{
       key: 'pieces',
       title: () => t('Фишек у каждого'),
-      values: [2, 3, 4],
-      usual: 4,
+      values: choices,
+      usual,
       hint: (pieces, players) => timePhrase(players, pieces),
     }],
-    about: ({ pieces }) => t('Лудо, по {n} фишки', { n: pieces }),
+    about: ({ pieces }) => plural('Лудо, по {n} фишке|Лудо, по {n} фишки|Лудо, по {n} фишек', pieces),
     createTable: createLudoTv,
     createPad: createLudoPad,
     rules: ludoRules,
     // Вместо счёта — какая часть пути пройдена.
-    board: ({ game, ids }) => (game.phase === 'over' ? null : game.players.map((player, i) => ({ id: ids[i], name: player.name, score: passed(player) }))),
+    board: ({ game, ids }) => (game.phase === 'over' ? null : game.players.map((player, i) => ({ id: ids[i], name: player.name, score: passed(game, i) }))),
     print: (score) => percent(score / 100),
   },
   {
@@ -73,6 +74,19 @@ export const GAMES = [
     print: format,
   },
 ];
+
+/** Из чего выбирает ведущий, когда игроков столько. */
+export const valuesOf = ({ values }, players) => (typeof values === 'function' ? values(players) : values);
+
+/** Что стоит в настройках игры: чего ведущий не выбирал или что не подходит такому числу игроков, то обычное. */
+export function settled(game, options, players) {
+  const out = {};
+  game.options.forEach(({ key, values, usual: often }) => {
+    const list = valuesOf({ values }, players);
+    out[key] = list.includes(options[key]) ? options[key] : typeof often === 'function' ? often(players) : often === undefined ? list[0] : often;
+  });
+  return out;
+}
 
 /** Загрузить всё, что игре понадобится. Повторный вызов ничего не стоит. */
 export function fetchGame(game) {

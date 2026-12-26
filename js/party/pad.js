@@ -5,7 +5,7 @@ import { createGuest } from './guest.js';
 import { createCheerKeys, smear } from './cheers.js';
 import { createHandful } from '../dice/handful.js';
 import { catchUp } from './link.js';
-import { GAMES, fetchAll, fetchGame, findGame, renew } from '../games.js';
+import { GAMES, fetchAll, fetchGame, findGame, renew, valuesOf } from '../games.js';
 import { memory } from '../memory.js';
 import { stayAwake } from '../awake.js';
 import { sound } from '../sound/sound.js';
@@ -321,7 +321,7 @@ export function createPad({ view, calm }) {
       <div class="choice wide" role="group" aria-label="${t('Мини-игры')}">
         ${GAMES.map(({ id, title: name, players }) => `<button class="key" data-game="${id}" aria-pressed="${id === game.id}"><b>${name()}</b><span>${players()}</span></button>`).join('')}
       </div>
-      ${game.options.map(({ key, title: ask, values, hint, print = String }) => `
+      ${game.options.map((option) => [option, valuesOf(option, total)]).map(([{ key, title: ask, hint, print = String }, values]) => `
       <p>${ask()}</p>
       <div class="choice" role="group" aria-label="${ask()}">
         ${values.map((value) => `<button class="key" data-key="${key}" data-value="${value}" aria-pressed="${state.options[key] === value}"><b>${print(value)}</b>${hint ? `<span>${hint(value, total)}</span>` : ''}</button>`).join('')}

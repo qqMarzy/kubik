@@ -5,9 +5,7 @@
 // Поэтому объёмные фишки стоят ровно на клетках, и тени от них ложатся куда нужно.
 
 import { createCrew, HEIGHT } from './crew.js';
-import { HOUSES, LAST, TRACK, TRAIL, YARD, YARDS, spotOf } from './field.js';
-
-export const COLORS = ['green', 'blue', 'yellow', 'red']; // цвета углов по часовой стрелке, как в css/style.css
+import { YARD, cellOf, fieldFor, spotOf } from './field.js';
 
 const EDGE = 0.95; // на сколько клеток доска выступает за дорожку
 const PLATE = [-0.62, 1.87]; // от края до края площадки, где ждут фишки
@@ -31,10 +29,45 @@ const circle = ([x, y], r) => Array.from({ length: 36 }, (_, i) => {
   return [x + r * Math.cos(a), y + r * Math.sin(a)];
 });
 
-const quarterTurn = (points, times) => points.map(([x, y]) => {
-  for (let i = 0; i < times; i++) [x, y] = [10 - y, x];
-  return [x, y];
-});
+/** Точки, повёрнутые вокруг середины поля на angle градусов по часовой стрелке. */
+const turned = (points, angle) => {
+  const a = (angle * Math.PI) / 180, cos = Math.cos(a), sin = Math.sin(a);
+  return points.map(([x, y]) => [5 + (x - 5) * cos - (y - 5) * sin, 5 + (x - 5) * sin + (y - 5) * cos]);
+};
+
+/** Нитка, натянутая вокруг точек. */
+function wrap(points) {
+  const list = points.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const half = (from) => from.reduce((out, [x, y]) => {
+    while (out.length > 1) {
+      const [[ax, ay], [bx, by]] = out.slice(-2);
+      if ((bx - ax) * (y - ay) - (by - ay) * (x - ax) > 0) break;
+      out.pop();
+    }
+    return out.concat([[x, y]]);
+  }, []);
+  return half(list).slice(0, -1).concat(half(list.slice().reverse()).slice(0, -1));
+}
+
+/** Край доски: у креста она квадратная, у звезды — цветок, лепесток на каждый угол. */
+function rimOf({ arms, trail, yards, lean }) {
+  if (arms === 4) return square(-EDGE, 10 + EDGE, 1);
+  const far = (spots) => Math.max(...spots.map(([x, y]) => Math.hypot(x - 5, y - 5)));
+  const low = far(trail) + 0.98, high = far(yards[0]) + 0.86;
+  return Array.from({ length: arms * 24 }, (_, i) => {
+    const a = (i / (arms * 24)) * 2 * Math.PI, wave = (1 + Math.cos(arms * (a - (lean[0] * Math.PI) / 180))) / 2, r = low + (high - low) * wave ** 0.8;
+    return [5 + r * Math.sin(a), 5 - r * Math.cos(a)];
+  });
+}
+
+/** Площадка угла, где ждут фишки. */
+const plateOf = ({ arms, yards, lean }, corner) => (arms === 4 ? turned(square(PLATE[0], PLATE[1], 0.55), lean[corner] + 45) : wrap([].concat(...yards[corner].map((spot) => circle(spot, DISC + 0.21)))));
+
+/** Стрелка на старте: в какую сторону идти. */
+const arrowOf = ({ trail, part, heads }, corner) => {
+  const [x, y] = trail[corner * part];
+  return turned([[-0.28, 0.14], [0, -0.18], [0.28, 0.14], [0.2, 0.2], [0, -0.03], [-0.2, 0.2]].map(([a, b]) => [5 + a, 5 + b]), heads[corner]).map(([a, b]) => [a - 5 + x, b - 5 + y]);
+};
 
 /** root — слой во весь экран игры, в нём появится доска. */
 export function createBoard({ view, calm, root }) {
@@ -47,6 +80,8 @@ export function createBoard({ view, calm, root }) {
   let scale = 1; // ширина клетки в ширинах кубика
   let cell = 40; // и в пикселях
   let home = { left: 0, top: 0 }; // где на экране начинается слой с доской
+  let field = fieldFor(4);
+  let rim = rimOf(field);
   let men = []; // чья фишка: [игрок, фишка]
   let corners = []; // углы игроков
   let offered = []; // чем можно пойти: [{ piece, to }]
@@ -65,9 +100,9 @@ export function createBoard({ view, calm, root }) {
 
   /** Сколько места на экране занимает доска вместе с фишками, что стоят в дальнем углу. */
   function extent() {
-    const spots = square(-EDGE, 10 + EDGE, 1).map((spot) => toScreen(spot));
+    const spots = rim.map((spot) => toScreen(spot));
     const xs = spots.map(({ x }) => x), ys = spots.map(({ y }) => y);
-    const heads = YARDS[0].map((spot) => toScreen(spot, HEIGHT).y);
+    const heads = [].concat(...field.yards).map((spot) => toScreen(spot, HEIGHT).y);
     return { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys, ...heads), y1: Math.max(...ys) + cell * (THICK + 0.1) };
   }
 
@@ -79,7 +114,7 @@ export function createBoard({ view, calm, root }) {
   function fit(rect, { unit, tilt = 62, far = 34 }) {
     let aim = null;
     let x = rect.left + rect.width / 2, y = rect.top + rect.height / 2;
-    cell = Math.min(rect.width, rect.height) / 12;
+    cell = Math.min(rect.width, rect.height) / (2 * Math.max(...rim.map(([x]) => x - 5)));
     for (let i = 0; i < 5; i++) {
       scale = cell / unit;
       aim = { x, y, unit, far: far * scale, tilt };
@@ -102,24 +137,25 @@ export function createBoard({ view, calm, root }) {
   }
 
   function draw() {
-    const slab = shape(square(-EDGE, 10 + EDGE, 1));
+    const { arms, part, track, last, house, trail, houses, yards, colors } = field, slab = shape(rim);
     const free = (corner) => corners.length > 0 && !corners.includes(corner); // этим цветом никто не играет
-    const ways = HOUSES.map((house, corner) => (free(corner) ? '' : `M${line([TRAIL[(corner * 10 + LAST) % TRACK], house[3]])}`)).join('') + shape(TRAIL);
+    const ways = houses.map((home, corner) => (free(corner) ? '' : `M${line([trail[cellOf(field, corner, last)], home[house - 1]])}`)).join('') + shape(trail);
     const parts = [
       `<path class="under" d="${slab}" fill="var(--board-side)" transform="translate(0 ${round(cell * THICK)})"/><path d="${slab}" fill="var(--board)"/>`,
       `<path class="ways" d="${ways}" fill="none" stroke="var(--die-side)" stroke-width="${round(cell * 0.13)}" stroke-linejoin="round"/>`,
-      chips('die', TRAIL.filter((_, i) => i % 10)),
+      chips('die', trail.filter((_, i) => i % part)),
     ];
-    COLORS.forEach((own, corner) => {
-      const color = free(corner) ? 'plum' : own;
-      const plate = shape(quarterTurn(square(PLATE[0], PLATE[1], 0.55), corner));
-      // Стрелка на старте: в какую сторону идти.
-      const tip = shape(quarterTurn([[-0.14, 2.72], [0.18, 3], [-0.14, 3.28], [-0.2, 3.2], [0.03, 3], [-0.2, 2.8]], corner));
+    colors.forEach((own, corner) => {
+      const color = free(corner) ? 'plum' : own, start = trail[(corner * part) % track], plate = shape(plateOf(field, corner));
+      // Белый дом не должен быть похож на дорожку, поэтому клетки в нём с точкой.
+      const dots = own === 'snow' ? `<path d="${houses[corner].map((spot) => shape(circle(spot, DISC / 2))).join('')}" fill="var(--snow-side)"/>` : '';
       parts.push(`<path d="${plate}" fill="var(--${color}-side)" transform="translate(0 ${round(cell * 0.09)})"/><path d="${plate}" fill="var(--${color})"/>
-        <path d="${YARDS[corner].map((spot) => shape(circle(spot, DISC))).join('')}" fill="var(--${color}-side)"/>
-        ${free(corner) ? chips('die', [TRAIL[corner * 10]]) + chips(color, HOUSES[corner]) : chips(color, [TRAIL[corner * 10]].concat(HOUSES[corner]))}
-        ${free(corner) ? '' : `<path d="${tip}" fill="var(--${color}-side)"/>`}`);
+        <path d="${yards[corner].map((spot) => shape(circle(spot, DISC))).join('')}" fill="var(--${color}-side)"/>
+        ${free(corner) ? chips('die', [start]) + chips(color, houses[corner]) : chips(color, [start].concat(houses[corner]))}
+        ${dots}
+        ${free(corner) ? '' : `<path d="${shape(arrowOf(field, corner))}" fill="var(--${color}-side)"/>`}`);
     });
+    if (arms > 4) parts.push(`<path d="${shape(circle([5, 5], 0.42))}" fill="var(--board-side)"/>`);
     svg.innerHTML = parts.join('');
     showOffer();
   }
@@ -130,19 +166,19 @@ export function createBoard({ view, calm, root }) {
 
   /** Клетки, через которые пройдёт фишка по дороге с from на to. */
   function route(corner, from, to, number) {
-    if (from === YARD) return [spotOf(corner, to, number)];
-    return Array.from({ length: to - from }, (_, i) => spotOf(corner, from + i + 1, number));
+    if (from === YARD) return [spotOf(field, corner, to, number)];
+    return Array.from({ length: to - from }, (_, i) => spotOf(field, corner, from + i + 1, number));
   }
 
   /** Расставить всё как в партии: сразу, без движения. */
   function place(players) {
     const fresh = players.length !== corners.length || players.some(({ corner }, i) => corners[i] !== corner);
     const list = [];
-    players.forEach(({ corner, pieces }, i) => pieces.forEach((at, k) => list.push({ who: [i, k], corner, spot: spotOf(corner, at, k) })));
+    players.forEach(({ corner, pieces }, i) => pieces.forEach((at, k) => list.push({ who: [i, k], corner, spot: spotOf(field, corner, at, k) })));
     if (fresh || list.length !== men.length) {
       corners = players.map(({ corner }) => corner);
       men = list.map(({ who }) => who);
-      crew.cast(list.map(({ corner, spot: [x, y] }) => ({ color: COLORS[corner], x, y })));
+      crew.cast(list.map(({ corner, spot: [x, y] }) => ({ color: field.colors[corner], x, y })));
       draw();
     } else list.forEach(({ spot: [x, y] }, i) => crew.put(i, x, y));
   }
@@ -162,11 +198,11 @@ export function createBoard({ view, calm, root }) {
       rings.append(el);
     };
     offered.forEach(({ piece, to }) => {
-      const goal = spotOf(corner, to, piece), color = COLORS[corner];
+      const goal = spotOf(field, corner, to, piece), color = field.colors[corner];
       put(goal, `disc ${color}`, 0.86);
       put(goal, 'disc', 0.68);
       put(goal, `disc ${color}`, 0.42);
-      put(spotOf(corner, pieces[piece], piece), 'ring', 1);
+      put(spotOf(field, corner, pieces[piece], piece), 'ring', 1);
     });
     crew.call(offered.map(({ piece }) => indexOf(who, piece)));
   }
@@ -181,6 +217,19 @@ export function createBoard({ view, calm, root }) {
       return cell;
     },
 
+    /** Доска для count игроков; после этого её надо уместить на экране заново: fit(). */
+    lay(count) {
+      const next = fieldFor(count);
+      if (next === field) return;
+      field = next;
+      rim = rimOf(field);
+      corners = [];
+      men = [];
+      asked = null;
+      offered = [];
+      crew.cast([]);
+    },
+
     /** Показать ход done, см. move() в game.js. on: step(n) — прыжок, hit() — съели, home() — пришли. */
     async walk(players, { who, piece, from, to, eaten }, on = {}) {
       const { corner } = players[who], i = indexOf(who, piece), way = route(corner, from, to, piece);
@@ -191,13 +240,13 @@ export function createBoard({ view, calm, root }) {
         if (n < way.length || !eaten) return;
         const [other, number] = eaten;
         if (on.hit) on.hit(toScreen(way[way.length - 1], HEIGHT / 2));
-        fall = crew.leap(indexOf(other, number), YARDS[players[other].corner][number], { time: 0.75, high: 3.2, spin: 1 });
+        fall = crew.leap(indexOf(other, number), field.yards[players[other].corner][number], { time: 0.75, high: 3.2, spin: 1 });
       };
       if (from === YARD) {
         await crew.leap(i, way[0], { time: 0.5, high: eaten ? 2.2 : 1.7 });
         step(1);
       } else await crew.walk(i, way, { step, high });
-      if (from <= LAST && to > LAST && on.home) on.home(toScreen(way[way.length - 1], HEIGHT / 2));
+      if (from <= field.last && to > field.last && on.home) on.home(toScreen(way[way.length - 1], HEIGHT / 2));
       await fall;
     },
 
@@ -227,8 +276,8 @@ export function createBoard({ view, calm, root }) {
       offered.forEach(({ piece, to }) => {
         // Все, кто ещё не вышел, одинаковые: годится любая из них.
         const alike = pieces.map((_, i) => i).filter((i) => i === piece || (pieces[piece] === YARD && pieces[i] === YARD));
-        alike.forEach((i) => [0.2, 0.75].forEach((up) => near(piece, spotOf(corner, pieces[i], i), HEIGHT * up)));
-        near(piece, spotOf(corner, to, piece), 0, 0.15); // сама фишка важнее места для неё
+        alike.forEach((i) => [0.2, 0.75].forEach((up) => near(piece, spotOf(field, corner, pieces[i], i), HEIGHT * up)));
+        near(piece, spotOf(field, corner, to, piece), 0, 0.15); // сама фишка важнее места для неё
       });
       return best;
     },
