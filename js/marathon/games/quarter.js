@@ -315,7 +315,8 @@ export const quarter = {
       yes.hidden = !(deal || (mini.stage === 'throw' && !thrown && !mini.rolled[key.i]));
       no.hidden = !deal;
       if (deal) {
-        yes.innerHTML = `<b>${deal[1] ? t('Надстроить') : t('Купить')}</b><span>${plural('{n} монета|{n} монеты|{n} монет', deal[0])}</span>`;
+        yes.innerHTML = `<b>${deal[1] ? t('Надстроить') : t('Купить')}</b><span></span>`;
+        yes.lastElementChild.textContent = plural('{n} монета|{n} монеты|{n} монет', deal[0]);
         no.innerHTML = `<b>${t('Не надо')}</b>`;
       } else yes.innerHTML = `<b>${t('Бросить')}</b>`;
     }

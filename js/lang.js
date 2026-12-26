@@ -58,12 +58,15 @@ function form(n) {
 /** То же, но форма зависит от числа n: plural('{n} кубик|{n} кубика|{n} кубиков', 3). */
 export function plural(forms, n) {
   const list = (words[forms] || forms).split('|');
-  return fill(list[Math.min(form(n), list.length - 1)], { n });
+  return fill(list[Math.min(form(n), list.length - 1)], { n: Number(n) });
 }
 
-/** Число и доля так, как их пишут на этом языке. */
-export const format = (n) => n.toLocaleString(now.locale);
-export const percent = (part) => part.toLocaleString(now.locale, { style: 'percent' });
+/**
+ * Число и доля так, как их пишут на этом языке. Их вставляют и прямо в разметку, а число могли
+ * прислать, поэтому здесь и в plural() выходит только число: чужая строка станет «NaN», а не тегом.
+ */
+export const format = (n) => Number(n).toLocaleString(now.locale);
+export const percent = (part) => Number(part).toLocaleString(now.locale, { style: 'percent' });
 
 /**
  * Перевести готовую разметку: у надписей в ней есть пометка data-t, а у кнопок без надписи,

@@ -184,7 +184,8 @@ export const sea = {
 
     function build() {
       const { cols, rows } = mini;
-      key.root.innerHTML = `<div class="waters" style="grid-template-columns:repeat(${cols},1fr)">${'<button><i></i></button>'.repeat(cols * rows)}</div><button class="key white bidkey"><b></b></button>`;
+      key.root.innerHTML = `<div class="waters">${'<button><i></i></button>'.repeat(cols * rows)}</div><button class="key white bidkey"><b></b></button>`;
+      key.root.firstElementChild.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
       cells = Array.from(key.root.children[0].children);
       done = key.root.children[1];
       cells.forEach((el, c) => el.addEventListener('pointerdown', () => tap(c)));

@@ -236,7 +236,7 @@ export const chapaev = {
     const mine = () => mini.men.filter(([i]) => i === key.i);
 
     function paint() {
-      const { big, edge, men } = mini, view = big + 0.2, chosen = aim && men.find(([i, k]) => i === key.i && k === aim[0]);
+      const { big, men } = mini, edge = Number(mini.edge), view = big + 0.2, chosen = aim && men.find(([i, k]) => i === key.i && k === aim[0]);
       let arrow = '';
       if (chosen) {
         const [, , x, z] = chosen, far = Math.hypot(aim[1], aim[2]) || 1, ux = aim[1] / far, uz = aim[2] / far, long = 0.55 + far * 2.6;
@@ -245,7 +245,7 @@ export const chapaev = {
       }
       svg.setAttribute('viewBox', `${-view} ${-view} ${2 * view} ${2 * view}`);
       svg.innerHTML = `<g transform="rotate(${((-spin * 180) / Math.PI).toFixed(2)})"><circle r="${edge}" fill="var(--plum-side)"/><circle r="${edge > LEAST ? edge - MELT : edge}" fill="var(--board)"/>
-        ${men.map(([i, , x, z]) => `${i === key.i ? `<circle cx="${x}" cy="${z}" r="${R + 0.09}" fill="var(--die)"/>` : ''}<circle cx="${x}" cy="${z}" r="${i === key.i ? R - 0.04 : R}" fill="var(--${key.hues[i]})"/>`).join('')}${arrow}</g>`;
+        ${men.map((man) => man.map(Number)).map(([i, , x, z]) => `${i === key.i ? `<circle cx="${x}" cy="${z}" r="${R + 0.09}" fill="var(--die)"/>` : ''}<circle cx="${x}" cy="${z}" r="${i === key.i ? R - 0.04 : R}" fill="var(--${key.hues[i]})"/>`).join('')}${arrow}</g>`;
     }
 
     touch(box, {

@@ -20,7 +20,7 @@ let list = ''; // чей список языков раскрыт: 'here' — э
 
 const switches = (now, where, some) => `
   <div class="choice wide" role="group" data-where="${where}">
-    ${some.map(({ key, name, state }) => `<button class="key" data-switch="${key}" aria-pressed="${now[key]}"><b>${name()}</b><span>${state(now[key])}</span></button>`).join('')}
+    ${some.map(({ key, name, state }) => `<button class="key" data-switch="${key}" aria-pressed="${Boolean(now[key])}"><b>${name()}</b><span>${state(now[key])}</span></button>`).join('')}
   </div>`;
 
 /** Язык и список остальных; у каждого название на нём самом, чтобы нашёл и тот, кто других не знает. */

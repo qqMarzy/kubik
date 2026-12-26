@@ -173,9 +173,10 @@ export function createDrag(root, { on, label = '' }) {
  * что уже выбрано и что нажимать нельзя.
  */
 export function createChoice(root, list, { on, kind = '' }) {
-  const el = add(root, `<div class="picks ${kind}" role="group">${list.map(({ id, html }) => `<button class="key" data-id="${id}">${html}</button>`).join('')}</div>`);
+  const el = add(root, `<div class="picks ${kind}" role="group">${list.map(({ html }) => `<button class="key">${html}</button>`).join('')}</div>`);
   const keys = Array.from(el.children);
   keys.forEach((key, i) => {
+    key.dataset.id = list[i].id;
     if (list[i].name) key.setAttribute('aria-label', list[i].name);
     key.addEventListener('pointerdown', (event) => !event.button && !key.disabled && on(list[i].id));
     key.addEventListener('click', (event) => event.detail === 0 && on(list[i].id)); // клавиатура

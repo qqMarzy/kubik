@@ -177,7 +177,7 @@ export function createTv({ view, calm }) {
     const host = person.id === room.host;
     const waiting = stage === 'lobby';
     if (what.do === 'leave') room.remove(person.id, false);
-    else if (what.do === 'kick' && host && waiting) room.remove(what.id, true);
+    else if (what.do === 'kick' && host && waiting && room.people.some(({ id }) => id === what.id)) room.remove(what.id, true);
     else if (what.do === 'set' && host && waiting) {
       const option = current.options.find(({ key }) => key === what.key);
       if (option && valuesOf(option, room.people.length).includes(what.value)) options = Object.assign({}, options, { [what.key]: what.value });

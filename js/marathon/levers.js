@@ -2,6 +2,7 @@
 // рисует сама мини-игра, см. папку games. Что показать между играми, решает тот, кто показ
 // заказал: марафон или вечер игр.
 
+import { HUES } from './hues.js';
 import { findMini } from './list.js';
 import { fillKey, fillNote } from '../farkle/words.js';
 import { pop, squeeze } from '../motion.js';
@@ -49,7 +50,8 @@ export function createLevers({ view, calm, root, act, wire, cheers, headline }) 
     mini = { def, half: null };
     mini.half = def.pad({
       root: zone, view, calm, sound, say, chat, i,
-      n: play.ids.length, names: play.names, hues: play.hues,
+      n: play.ids.length, names: play.names,
+      hues: play.hues.map((hue) => (HUES.includes(hue) ? hue : HUES[0])), // цвет бывает и в разметке: чужого там быть не должно
       act: (what) => act(Object.assign({ at: play.step, time: Math.round(wire.now()) }, what)),
       keys: (list) => wire.keys(list && [play.step % 1000].concat(list)),
       now: wire.now,

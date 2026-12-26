@@ -286,9 +286,11 @@ export function createEveningPad(kit) {
 
   /** Кнопки на выбор: list — [{ html, name, hue, off }]. */
   function choose(list, more = '') {
-    zone.innerHTML = `<div class="options ${more}">${list.map(({ html, hue, off }, k) => `<button class="key${hue ? ` hue hue-${hue}` : ''}" data-k="${k}"${off ? ' disabled' : ''}>${html}</button>`).join('')}</div>`;
-    list.forEach(({ name }, k) => {
-      if (name) zone.querySelectorAll('.key')[k].querySelector('.name').textContent = name;
+    zone.innerHTML = `<div class="options ${more}">${list.map(({ html, off }, k) => `<button class="key" data-k="${k}"${off ? ' disabled' : ''}>${html}</button>`).join('')}</div>`;
+    list.forEach(({ name, hue }, k) => {
+      const key = zone.querySelectorAll('.key')[k];
+      if (hue) key.className = `key hue hue-${hue}`;
+      if (name) key.querySelector('.name').textContent = name;
     });
     zone.querySelectorAll('.key > b').forEach(squeeze);
   }

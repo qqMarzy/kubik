@@ -234,7 +234,8 @@ export const bluff = {
       up.disabled = !can;
       no.disabled = !mine || !mini.bid;
       offer.classList.toggle('wait', !mine);
-      now.innerHTML = mini.bid ? `<b>${mini.bid[0]}</b><i>×</i>${face(mini.bid[1])}` : '';
+      now.innerHTML = mini.bid ? `<b></b><i>×</i>${face(mini.bid[1])}` : '';
+      if (mini.bid) now.firstElementChild.textContent = mini.bid[0];
     }
 
     Array.from(six.children).forEach((el, k) => el.addEventListener('pointerdown', () => {

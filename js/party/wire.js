@@ -6,6 +6,8 @@
 // пойдут обычной почтой, просто реже. Познакомиться друг с другом телефону и телевизору
 // помогает та же почта: телефон присылает приглашение, телевизор — ответ, см. room.js.
 
+import { decent } from './link.js';
+
 const HELPERS = { iceServers: [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'] }] };
 const GATHER = 1500; // мс: столько ждём, пока браузер соберёт адреса, по которым его можно найти
 const FULL = 6000; // байт в очереди: дальше копить нет смысла, устаревшее никому не нужно
@@ -32,7 +34,7 @@ function listen(line, { onNote, onChange }) {
     } catch (e) {
       return;
     }
-    if (note) onNote(note);
+    if (note && decent(note)) onNote(note);
   };
 }
 

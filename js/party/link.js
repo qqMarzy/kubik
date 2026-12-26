@@ -23,6 +23,22 @@ export function catchUp(version) {
   }
 }
 
+// Из чего состоят строки в записках: номера, слова вроде 'lobby' или 'blue-side' и сжатая карта вечера. Куда такую
+// строку ни вставь, разметкой она не станет. Имя человек пишет сам, и в нём бывает что угодно, поэтому имена выводим
+// только через textContent; sdp — приглашение к прямому проводу, его читает сам браузер.
+const PLAIN = /^[\w|;,.-]*$/;
+const FREE = ['name', 'names', 'sdp'];
+
+/**
+ * Похожа ли записка на наши. Прислать её мог любой, кто знает код, поэтому проверяем всё, что пришло: и почтой, и по
+ * прямому проводу. Не похожа — выбрасываем целиком, чинить чужое незачем: настоящая придёт следом.
+ */
+export function decent(value, key = '') {
+  if (typeof value === 'string') return FREE.includes(key) || PLAIN.test(value);
+  if (!value || typeof value !== 'object') return true;
+  return Object.keys(value).every((one) => PLAIN.test(one) && decent(value[one], Array.isArray(value) ? key : one));
+}
+
 const encoder = new TextEncoder(), decoder = new TextDecoder();
 const hex = (bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 
@@ -66,7 +82,8 @@ export function createLink({ code, side, onNote, onChange }) {
     } catch (e) {
       return; // не для нас или мусор
     }
-    if (!closed) onNote(note);
+    if (!decent(note)) console.warn('В записке лишнее, выбрасываю:', note); // новое поле с текстом назвать name или names
+    else if (!closed) onNote(note);
   }
 
   return {

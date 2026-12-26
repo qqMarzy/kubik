@@ -281,7 +281,7 @@ export function createTycoonPad({ view, calm, root, act, cheers, headline }) {
     const place = rankOf(game, i), best = ranks(game)[0], man = game.players[i];
     const row = (value, text) => `<div><b>${value}</b><span>${text}</span></div>`;
     say(place === 1 ? t('Победа!') : t('{n}-е место', { n: place }), place === 1 ? t('Касайся экрана: на телевизоре салют') : t('Первое место: {name}', { name: game.players[best].name }));
-    fill(`over${game.lap}`, () => `<p class="wealth">${man.out ? t('банкрот') : coins(worth(game, i))}</p><div class="recall">${row(format(man.got), t('собрано платы'))}${row(format(man.best), t('самая большая плата'))}${row(man.built, t('построено домов'))}</div>`);
+    fill(`over${game.lap}`, () => `<p class="wealth">${man.out ? t('банкрот') : coins(worth(game, i))}</p><div class="recall">${row(format(man.got), t('собрано платы'))}${row(format(man.best), t('самая большая плата'))}${row(format(man.built), t('построено домов'))}</div>`);
     if (leads()) {
       fillKey(firstKey, t('Ещё раз'));
       fillKey(moreKey, t('Сменить игроков'));

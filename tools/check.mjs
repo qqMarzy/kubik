@@ -6,8 +6,8 @@
 // 4. Очки Фаркла и вероятность фаркла сходятся с известными.
 // 5. Партии на 2–6 игроков идут по кругу и честно заканчиваются.
 // 6. В коде нет опечаток, из-за которых страница не откроется, и слов, которых не знают
-//    браузеры телевизоров 2020 года.
-// 7. QR-код рисуется правильно, а телевизор и телефоны слышат друг друга.
+//    браузеры телевизоров 2020 года, а правила безопасности страницы (CSP) не отстали от неё самой.
+// 7. QR-код рисуется правильно, а телевизор и телефоны слышат друг друга и не слушают записок с разметкой.
 // 8. Звуки без перегруза и щелчков по краям; музыке есть чем сыграть каждую ноту, темы чередуются и
 //    не режут слух.
 // 9. Все надписи переведены на все языки, а лишних переводов и непереводимых надписей нет.
@@ -24,6 +24,7 @@
 
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 
 import { THROWS } from '../js/dice/throws.js';
 import { simulate, FRAME, HALF } from '../js/dice/physics.js';
@@ -41,6 +42,8 @@ import { LADDERS, LAST, SIDE, SLIDES, caution, makeDeck, makeField, settle } fro
 import { NOUNS } from '../js/marathon/nouns.js';
 import { SAVE as MARATHON, another, makePlan, points, ranking, standing } from '../js/marathon/plan.js';
 import { restore, stamp } from '../js/memory.js';
+import { createLink, decent } from '../js/party/link.js';
+import { OFFICES } from '../js/party/mail.js';
 import { qrCells } from '../js/party/qr.js';
 import * as tones from '../js/sound/tones.js';
 import { SCALE, createTune } from '../js/sound/tune.js';
@@ -241,6 +244,17 @@ console.log(`Таблица: ${THROWS.length} бросков, отпечаток
     if (early.has(file) !== page.includes(`"${file}"`)) fail(early.has(file) ? `${file} нет в modulepreload` : `${file} грузят позже, в modulepreload он лишний`);
   }
   for (const [, file] of page.matchAll(/modulepreload" href="([^"]+)"/g)) if (!files.includes(file)) fail(`modulepreload: файла ${file} нет`);
+
+  // Правила безопасности страницы: чужому скрипту нельзя, а свои скрипты и серверы никто не забыл.
+  const rules = {}, [, policy = ''] = page.match(/Content-Security-Policy" content="([^"]+)"/) || [];
+  policy.split('; ').forEach((rule) => (rules[rule.split(' ')[0]] = rule.split(' ').slice(1).join(' ')));
+  const prints = Array.from(page.replace(/\r/g, '').matchAll(/<script(?! type="module")[^>]*>([^]*?)<\/script>/g), ([, code]) => `'sha256-${createHash('sha256').update(code).digest('base64')}'`);
+  const wanted = { 'default-src': `'self'`, 'script-src': ["'self'", "'unsafe-inline'"].concat(prints).join(' '), 'connect-src': ["'self'"].concat(OFFICES.map(({ url }) => url.match(/^wss:\/\/[^/]+/)[0])).join(' ') };
+  for (const what of Object.keys(wanted)) if (rules[what] !== wanted[what]) fail(`CSP в index.html, ${what} должно быть: ${wanted[what]}`);
+  for (const file of files.concat('index.html')) {
+    const found = readFileSync(new URL(file, root), 'utf8').match(/<[^<>]*\son[a-z]+=["'`]/);
+    if (found) fail(`${file}: обработчик прямо в разметке CSP не пустит: ${found[0].slice(-40)}`);
+  }
   console.log(`Старые телевизоры: ${files.length} файлов без новых слов`);
 }
 
@@ -294,7 +308,7 @@ console.log(`Таблица: ${THROWS.length} бросков, отпечаток
     fail(`приставка: не дождались — ${what}`);
   };
   const acts = [];
-  const room = createRoom({ saved: null, compose: () => ({ stage: 'lobby' }), onPeople() {}, onLink() {}, onAct: (who, what) => acts.push(`${who.name} ${what.n}`) });
+  const room = createRoom({ saved: null, compose: () => ({ stage: 'lobby' }), onPeople() {}, onLink() {}, onKeys() {}, onAct: (who, what) => acts.push(`${who.name} ${what.n}`) });
   room.seat(true, 2);
   const phone = (id, name) => {
     const one = { state: null };
@@ -322,6 +336,23 @@ console.log(`Таблица: ${THROWS.length} бросков, отпечаток
   await until(() => !anna.guest.waiting, 'все нажатия подтверждены');
   const name = room.people.find((one) => one.id === 'anna').name;
   if (acts.join() !== Array.from({ length: 40 }, (_, i) => `${name} ${i + 1}`).join()) fail(`приставка: нажатия перепутались: ${acts.join()}`);
+
+  // Кто-то узнал код и прислал разметку со скриптом: такую записку никто даже не увидит. А в имени она — просто буквы.
+  const tag = '<img src=x onerror=alert(1)>', warn = console.warn, { tv } = anna.state;
+  const spy = (side) => new Promise((done) => {
+    const link = createLink({ code: room.code, side, onNote() {}, onChange: (n) => n && done(link) });
+  });
+  let thrown = 0;
+  console.warn = () => thrown++;
+  const fake = await spy('tv'), liar = await spy('pad'), later = Date.now() + 1e6, people = [{ id: 'anna', name: tag, on: true }];
+  for (const bad of [{ people: [{ id: tag, name: 'Аня', on: true }] }, { people, play: { mini: { bid: [tag, 3] } } }, { people, options: { goal: tag } }, { people, out: { [tag]: 'full' } }, { people, play: { names: { [tag]: 1 } } }]) fake.send(Object.assign({ s: later, tv: 'fake' }, bad));
+  for (const bad of [{ acts: [[later, { do: 'set', key: tag }]] }, { lang: tag }, { k: [later, [0, tag]] }]) liar.send(Object.assign({ id: 'anna', name: 'Аня' }, bad));
+  await until(() => thrown === 4 * 5 + 2 * 3, 'записки с разметкой отбросили все: три телефона, телевизор и сами подставные');
+  if (anna.state.tv !== tv || acts.length !== 40) fail('приставка: записка с разметкой дошла');
+  if (!decent({ name: tag, names: [tag], sdp: tag })) fail('приставка: имя с любыми знаками должно проходить');
+  console.warn = warn;
+  fake.close();
+  liar.close();
 
   room.remove('other', true);
   await until(() => other.state.out.other === 'removed' && late.state.people.some((one) => one.id === 'late'), 'лишнего убрали, а ждавший вошёл сам');
@@ -461,9 +492,9 @@ console.log(`Таблица: ${THROWS.length} бросков, отпечаток
     for (const [, key] of text.matchAll(/\b(?:t|plural)\('((?:[^'\\]|\\.)*)'/g)) keys.add(plain(key));
     for (const [, key] of text.matchAll(/\bdata-t(?: [^>]*)?>([^<]+)</g)) keys.add(key);
     for (const [tag] of text.matchAll(/<[^<>]*\bdata-t-label\b[^<>]*>/g)) keys.add(tag.match(/aria-label="([^"]+)"/)[1]);
-    // Что осталось по-русски мимо перевода. Ошибки для разработчика можно не переводить.
+    // Что осталось по-русски мимо перевода. Ошибки и заметки для разработчика можно не переводить.
     if (/dice\/|party\/(mail|qr)|lang\.js|index\.html|nouns\.js/.test(file)) continue;
-    const rest = text.replace(/\bnew Error\('[^']*'\)/g, '').replace(/\b(?:t|plural)\('(?:[^'\\]|\\.)*'/g, '').replace(/\bdata-t(?: [^>]*)?>[^<]+</g, '').replace(/<[^<>]*\bdata-t-label\b[^<>]*>/g, '').replace(/\/\/.*$/gm, '');
+    const rest = text.replace(/\b(?:new Error|console\.warn)\('[^']*'/g, '').replace(/\b(?:t|plural)\('(?:[^'\\]|\\.)*'/g, '').replace(/\bdata-t(?: [^>]*)?>[^<]+</g, '').replace(/<[^<>]*\bdata-t-label\b[^<>]*>/g, '').replace(/\/\/.*$/gm, '');
     for (const line of rest.split('\n')) if (/[а-яё]/i.test(line)) fail(`${file}: надпись мимо перевода: ${line.trim().slice(0, 90)}`);
   }
   const marks = (text) => (text.match(/\{\w+\}/g) || []).sort().join();
@@ -962,6 +993,7 @@ console.log(`Таблица: ${THROWS.length} бросков, отпечаток
   for (const id of Object.keys(finish)) {
     const { form: kind, list } = saves[id];
     for (const good of list) {
+      if (!decent(good)) fail(`записки: в партии ${id} есть текст не в поле name или names, телефоны такую записку отбросят`);
       for (const path of paths(good)) {
         for (const trash of [undefined, null, 'x', '', -7, 0.5, 1e9, true, [], {}, [null]]) {
           if (Math.random() > 0.25) continue;

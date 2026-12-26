@@ -148,7 +148,8 @@ export const treasure = {
       show(mini, own) {
         if (!mini) return;
         if (!keys) {
-          key.root.innerHTML = `<div class="grid" style="grid-template-columns: repeat(${mini.cols}, 1fr)">${mini.gone.map((v, k) => `<button class="key" data-id="${k}" aria-label="${k + 1}"><i>${CHEST}</i></button>`).join('')}</div>`;
+          key.root.innerHTML = `<div class="grid">${mini.gone.map((v, k) => `<button class="key" data-id="${k}" aria-label="${k + 1}"><i>${CHEST}</i></button>`).join('')}</div>`;
+          key.root.firstElementChild.style.gridTemplateColumns = `repeat(${mini.cols}, 1fr)`;
           keys = Array.from(key.root.querySelectorAll('.key'));
           keys.forEach((button, k) => button.addEventListener('pointerdown', () => {
             if (button.disabled) return;

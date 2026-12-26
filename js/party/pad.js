@@ -305,9 +305,12 @@ export function createPad({ view, calm }) {
       others.forEach((person) => {
         const li = document.createElement('li');
         li.className = `seat tile${person.on ? '' : ' lost'}`;
-        li.innerHTML = `<b class="name"></b>${host ? `<button data-kick="${person.id}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg></button>` : ''}`;
+        li.innerHTML = `<b class="name"></b>${host ? '<button><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg></button>' : ''}`;
         li.children[0].textContent = person.name;
-        if (host) li.children[1].setAttribute('aria-label', t('Убрать: {name}', { name: person.name }));
+        if (host) {
+          li.children[1].dataset.kick = person.id;
+          li.children[1].setAttribute('aria-label', t('Убрать: {name}', { name: person.name }));
+        }
         crew.append(li);
       });
     }
