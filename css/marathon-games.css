@@ -2045,7 +2045,7 @@
   align-items: flex-end;
 }
 
-.won {
+.pairs-tv .won {
   display: flex;
   flex-flow: column-reverse wrap;
   align-content: center;
@@ -2053,7 +2053,7 @@
   max-height: calc(var(--u) * 13.4);
 }
 
-.won i {
+.pairs-tv .won i {
   flex: none;
   width: calc(var(--u) * 11);
   height: calc(var(--u) * 1.15);
@@ -2062,7 +2062,7 @@
   background: var(--face);
 }
 
-.won i:nth-child(odd) {
+.pairs-tv .won i:nth-child(odd) {
   transform: translateX(calc(var(--u) * 0.45));
 }
 
