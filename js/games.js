@@ -1,13 +1,14 @@
 // Мини-игры для приставки. У каждой две половины: стол на телевизоре и джойстик на
 // телефоне. Как добавить свою — в README.
 
+import { SAVE as farkleSave } from './farkle/game.js';
 import { createFarkleTv } from './farkle/tv.js';
 import { createFarklePad } from './farkle/pad.js';
 import { rulebook } from './farkle/rulebook.js';
 import { createLudoTv } from './ludo/tv.js';
 import { createLudoPad } from './ludo/pad.js';
 import { rulebook as ludoRules } from './ludo/rulebook.js';
-import { passed } from './ludo/game.js';
+import { SAVE as ludoSave, passed } from './ludo/game.js';
 import { choices, timePhrase, usual } from './ludo/words.js';
 import { rulebook as marathonRules } from './marathon/rulebook.js';
 import { minutesOf } from './evening/words.js';
@@ -29,6 +30,7 @@ export const GAMES = [
     createTable: createFarkleTv,
     createPad: createFarklePad,
     rules: ({ goal }) => rulebook(goal),
+    save: farkleSave, // как выглядит запись о партии: у больших игр она приедет вместе с ними, см. fetchGame()
     // Счёт в незаконченной партии play (это save() её стола); null — продолжать нечего. print — как его писать.
     board: ({ game, ids }) => (game.phase === 'over' ? null : game.players.map(({ name, score }, i) => ({ id: ids[i], name, score }))),
     print: format,
@@ -50,6 +52,7 @@ export const GAMES = [
     createTable: createLudoTv,
     createPad: createLudoPad,
     rules: ludoRules,
+    save: ludoSave,
     // Вместо счёта — какая часть пути пройдена.
     board: ({ game, ids }) => (game.phase === 'over' ? null : game.players.map((player, i) => ({ id: ids[i], name: player.name, score: passed(game, i) }))),
     print: (score) => percent(score / 100),
@@ -137,7 +140,7 @@ export function settled(game, options, players) {
 export function fetchGame(game) {
   if (game.createTable) return Promise.resolve(game);
   if (!game.going) {
-    game.going = game.load().then((parts) => Object.assign(game, { createTable: parts.createTable, createPad: parts.createPad, rules: parts.rulebook || game.rules }), (error) => {
+    game.going = game.load().then((parts) => Object.assign(game, { createTable: parts.createTable, createPad: parts.createPad, rules: parts.rulebook || game.rules, save: parts.SAVE }), (error) => {
       game.going = null; // сеть моргнула: попробуем ещё раз
       throw error;
     });

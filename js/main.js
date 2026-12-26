@@ -125,7 +125,8 @@ function start() {
   }
 
   function explain() {
-    if (excuse && current === home) document.getElementById('note').textContent = excuse; // сменится с первым же броском
+    if (!excuse || current !== home) return;
+    document.getElementById('note').textContent = excuse; // сменится с первым же броском
     excuse = '';
   }
 
@@ -148,6 +149,7 @@ function start() {
       settings.close();
       const from = current ? await leave(current) : null;
       current = next;
+      if (next !== home) excuse = ''; // открываем другое: о прошлой неудаче говорить уже незачем
       root.classList.toggle('on-tv', next === tv);
       resize();
       // Кубики ещё летят, а нажимать уже можно: конца не ждём, но если экран не откроется, узнаем.

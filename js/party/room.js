@@ -5,6 +5,7 @@
 // Потерялась записка — следующая принесёт то же самое, поэтому ни пропуски, ни
 // порядок не страшны.
 
+import { listOf, text } from '../memory.js';
 import { EDITION, createLink } from './link.js';
 import { createSwitchboard } from './wire.js';
 import { t } from '../lang.js';
@@ -15,6 +16,13 @@ const FORGET = 40000; // …а столько — и до начала игры 
 const NAME = 12; // букв в имени
 const SOON = 20; // мс: несколько перемен подряд уходят одной запиской…
 const LATER = 250; // …а ради реакций и салюта телефоны не торопим: их видно на телевизоре
+
+/** Номер телефона: его придумывает сам телефон, а прислать могут что угодно. */
+export const isId = (id) => text(id) && /^\w{4,24}$/.test(id);
+
+/** Похожа ли на комнату запись о ней, см. save(), и на людей — список тех, кто в ней был. */
+export const isCrowd = (people) => listOf(people, ({ id, name }) => isId(id) && text(name));
+export const isRoom = ({ code, removed, crew, people }) => text(code) && /^\d{6}$/.test(code) && listOf(removed, isId) && listOf(crew, isId) && isCrowd(people);
 
 const newCode = () => String(100000 + (crypto.getRandomValues(new Uint32Array(1))[0] % 900000));
 
@@ -132,7 +140,7 @@ export function createRoom({ saved, compose, onPeople, onAct, onKeys, onNewer, o
   }
 
   function receive(card) {
-    if (!card || !/^\w{4,24}$/.test(card.id)) return; // записку мог прислать кто угодно, кто знает код
+    if (!card || !isId(card.id)) return; // записку мог прислать кто угодно, кто знает код
     const { id } = card;
     const now = Date.now();
     if (card.v > EDITION) onNewer(card.v);

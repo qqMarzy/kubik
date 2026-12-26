@@ -7,7 +7,8 @@
 //        'stuck'  — такое число, что ходить нечем;
 //        'over'   — кто-то завёл все фишки в дом.
 
-import { YARD, cellOf, fieldFor } from './field.js';
+import { listOf, number, text } from '../memory.js';
+import { MOST, YARD, cellOf, fieldFor } from './field.js';
 
 export const TRIES = 3; // столько раз можно бросить, если на дорожке нет ни одной своей фишки
 
@@ -32,6 +33,24 @@ export function newGame(names, count, first = 0) {
     again: false, // выпала шестёрка, и этот бросок — ещё один
   };
 }
+
+/**
+ * Как выглядит запись о партии, см. restore() в memory.js. Поменялось то, что в ней лежит, или само поле, —
+ * прибавь к version единицу и научи older переделывать прежнюю. ids — номера телефонов, они только на приставке.
+ */
+export const SAVE = {
+  version: 1,
+  fits({ game, last, ids }) {
+    const { players, first, turn, phase, roll: value, tries, again } = game, n = players.length, field = fieldFor(n), count = players[0].pieces.length;
+    const seat = (i) => number(i, 0, n - 1), piece = (i) => number(i, 0, count - 1), place = (at) => number(at, YARD, field.last + field.house);
+    return listOf(players, ({ name, corner, pieces, ate, lost, sixes }, i) => text(name) && corner === field.seats[n][i]
+        && listOf(pieces, place, count, count) && [ate, lost, sixes].every((one) => number(one)), 2, MOST)
+      && number(count, 1, field.yards[0].length) && seat(first) && seat(turn) && number(tries, 0, TRIES) && typeof again === 'boolean' && number(value, 0, 6)
+      && (phase === 'ready' || (phase === 'stuck' && value > 0) || (phase === 'choose' && moves(game).length > 0) || (phase === 'over' && winner(game) >= 0))
+      && (!last || (number(last.n, 1) && seat(last.who) && piece(last.piece) && place(last.from) && place(last.to) && (!last.eaten || (seat(last.eaten[0]) && piece(last.eaten[1])))))
+      && (!ids || listOf(ids, text, n, n));
+  },
+};
 
 /** Стоит ли фишка на дорожке, а не дома и не в углу. */
 export const onTrack = (game, place) => place >= 0 && place <= fieldOf(game).last;

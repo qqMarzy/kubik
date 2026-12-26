@@ -4,7 +4,7 @@ import { FIGURES } from '../dice/shapes.js';
 import { fillKey } from '../farkle/words.js';
 import { HUES } from '../marathon/hues.js';
 import { format, lang, t, translate } from '../lang.js';
-import { memory } from '../memory.js';
+import { checked, listOf, memory, number, restore, stamp, text } from '../memory.js';
 import { squeeze } from '../motion.js';
 import { settings } from '../settings.js';
 import { sound } from '../sound/sound.js';
@@ -52,9 +52,13 @@ export function createTycoon({ view, calm }) {
   const [tabs, yard, back] = office.children;
   const sheet = document.getElementById('rules');
 
-  const setup = Object.assign({ count: 4, kind: 2, names: [], shapes: FIGURES.slice() }, memory.read('tycoon-setup'));
+  const setup = checked({ count: 4, kind: 2, names: [], shapes: FIGURES.slice() }, memory.read('tycoon-setup'), {
+    count: (n) => number(n, LEAST, MOST), kind: (n) => number(n, 1, 3), names: (list) => listOf(list, (name) => !name || text(name)),
+    shapes: (list) => listOf(list, (one) => FIGURES.includes(one), MOST),
+  });
   const store = () => memory.write('tycoon-setup', setup);
   let settled = 0; // когда всё улеглось
+  let lost = false; // прошлая партия не открылась: сказать об этом
   let who = 0; // чьи дела открыты
 
   const table = createTable({ view, calm, root, places, onChange: render });
@@ -83,7 +87,7 @@ export function createTycoon({ view, calm }) {
 
   function render() {
     const { game, locked } = table;
-    memory.write('tycoon', game && game.phase !== 'over' ? { game, shapes: table.shapes } : null);
+    memory.write('tycoon', game && game.phase !== 'over' ? stamp({ game, shapes: table.shapes }, rules.SAVE) : null);
     root.classList.toggle('setup', !game);
     if (!locked) settled = performance.now();
     if (!game) {
@@ -177,6 +181,7 @@ export function createTycoon({ view, calm }) {
     const list = kinds(setup.count);
     paper.className = 'leaf is-ask';
     paper.innerHTML = `
+      ${lost ? `<p>${t('Прошлая партия не открылась')}</p>` : ''}
       <p>${t('Сколько вас?')}</p>
       <div class="counter"><button class="key" data-count="-1" aria-label="${t('Меньше')}"${setup.count <= LEAST ? ' disabled' : ''}><b>−</b></button><b>${setup.count}</b><button class="key" data-count="1" aria-label="${t('Больше')}"${setup.count >= MOST ? ' disabled' : ''}><b>+</b></button></div>
       <p>${t('Какая партия')}</p>
@@ -189,6 +194,7 @@ export function createTycoon({ view, calm }) {
     const { count, kind } = button.dataset;
     if (count) setup.count = Math.max(LEAST, Math.min(MOST, setup.count + Number(count)));
     else setup.kind = Number(kind);
+    lost = false;
     store();
     render();
     if (count) table.example(setup.count, setup.shapes);
@@ -359,12 +365,13 @@ export function createTycoon({ view, calm }) {
 
     /** from — большой кубик с главного экрана и камера, под которой он стоял. */
     enter(from) {
-      const saved = memory.read('tycoon'); // прочитать раньше, чем render() запишет, что партии нет
+      const saved = restore(memory.read('tycoon'), rules.SAVE); // прочитать раньше, чем render() запишет, что партии нет
+      lost = !saved && memory.has('tycoon');
       root.hidden = false;
       requestAnimationFrame(() => root.classList.remove('away'));
       sound.music(true);
       if (!saved) render();
-      return table.open(saved, from, setup.count);
+      return memory.trial('tycoon', table.open(saved, from, setup.count));
     },
 
     /** Кубик возвращается на главный экран. home — его камера. */

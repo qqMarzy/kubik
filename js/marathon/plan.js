@@ -1,5 +1,19 @@
 // Порядок игр в марафоне, места и очки. Экрана здесь нет, поэтому всё это проверяет tools/check.mjs.
 
+import { listOf, number, text } from '../memory.js';
+import { HUES } from './hues.js';
+
+/** Как выглядит запись о марафоне, см. restore() в memory.js. Поменялось то, что в ней лежит, — прибавь к version единицу. */
+export const SAVE = {
+  version: 1,
+  fits({ party }) {
+    const { ids, names, hues, count, plan, passed = [], round, totals, wins } = party, n = ids.length;
+    return listOf(ids, text, 2, HUES.length) && listOf(names, text, n, n) && listOf(hues, (hue) => HUES.includes(hue), n, n)
+      && number(count, 1) && listOf(plan, text, 1) && listOf(passed, text) && number(round, 0, plan.length)
+      && [totals, wins].every((list) => listOf(list, (one) => number(one), n, n));
+  },
+};
+
 const PRIZES = [5, 3, 2]; // за первое, второе и третье место в перебивке…
 const REST = 1; // …а остальным
 

@@ -6,6 +6,7 @@
 //        'bust'   — фаркл, очки хода сгорели;
 //        'over'   — партия окончена.
 
+import { listOf, number, text } from '../memory.js';
 import { bestPick, score } from './rules.js';
 
 export const DICE = 6;
@@ -21,6 +22,23 @@ export function newGame(names, goal, first = 0) {
     ...fresh(),
   };
 }
+
+/**
+ * Как выглядит запись о партии, см. restore() в memory.js. Поменялось то, что в ней лежит, — прибавь к
+ * version единицу и научи older переделывать прежнюю. ids — номера телефонов, они есть только на приставке.
+ */
+export const SAVE = {
+  version: 1,
+  fits({ game, event, ids }) {
+    const { players, goal, first, turn, last, phase, roll: lying, picked, kept, bank } = game, n = players.length;
+    const seat = (i) => number(i, 0, n - 1), die = (value) => number(value, 1, 6), dice = phase === 'choose' || phase === 'bust' ? DICE : 0;
+    return listOf(players, ({ name, score: points, best = 0, busts = 0, burnt = 0 }) => text(name) && [points, best, busts, burnt].every((one) => number(one)), 2, 6)
+      && number(goal, 1, 1e5) && seat(first) && seat(turn) && (last === null || seat(last)) && ['ready', 'choose', 'bust', 'over'].includes(phase) && number(bank)
+      && listOf(lying, die) && listOf(kept, die) && kept.length + lying.length === dice && listOf(picked, (on) => typeof on === 'boolean', lying.length, lying.length)
+      && (!event || (seat(event.who) && ['take', 'bust', 'skip'].includes(event.what) && number(event.points || 0)))
+      && (!ids || listOf(ids, text, n, n));
+  },
+};
 
 const fresh = () => ({ phase: 'ready', roll: [], picked: [], kept: [], bank: 0 });
 

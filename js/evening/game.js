@@ -3,7 +3,9 @@
 //
 // Партия — обычный объект, её можно сохранить в начале любого хода и продолжить с него же.
 
-import { exits, left } from './map.js';
+import { FIGURES } from '../dice/shapes.js';
+import { listOf, number, text } from '../memory.js';
+import { THEMES, exits, left, unpack } from './map.js';
 
 export const START = 10; // монет у каждого в начале
 export const CHEST = [15, 8]; // кто дошёл до финиша раньше всех — и остальным, кто успел
@@ -53,6 +55,31 @@ export function newGame(map, count) {
     medals: [],
   };
 }
+
+/**
+ * Как выглядит запись о вечере, см. restore() в memory.js. Поменялось то, что в ней лежит, — прибавь к version
+ * единицу и научи older переделывать прежнюю. Карта в записи — одной строкой, см. pack().
+ */
+export const SAVE = {
+  version: 1,
+  fits({ ids, names, shapes, game }) {
+    const { phase, round, turn, order, deck, minis, shorts, quiet, played, men, medals } = game, n = ids.length, map = unpack(game.map);
+    const { length, spots, kinds, worth, lanes } = map, cell = (at) => number(at, 0, spots.length - 1), seat = (i) => number(i, 0, n - 1);
+    /** Доводит ли дорога от клетки at до финиша: по кругу игра пошла бы без конца. */
+    const ends = (at) => {
+      for (let steps = spots.length; at !== length && steps; steps--) at = exits(map, at)[0].cell;
+      return at === length;
+    };
+    return listOf(ids, text, 2, 8) && listOf(names, text, n, n) && listOf(shapes, (one) => FIGURES.includes(one), n, n)
+      && number(length, 1, spots.length - 1) && spots.every(([x, y]) => Number.isFinite(x + y)) && kinds.every(Boolean) && worth.every((one) => number(one))
+      && lanes.every(({ from, to, first, count, theme, toll }) => cell(from) && cell(to) && number(count, 1) && cell(first) && cell(first + count - 1) && theme in THEMES && number(toll))
+      && spots.every((spot, at) => ends(at))
+      && ['road', 'final', 'over'].includes(phase) && number(round, 1) && number(turn, 0, n) && listOf(order, seat, n, n) && number(quiet) && number(played)
+      && listOf(deck, (id) => id in CARDS) && listOf(minis, text) && listOf(shorts, text) && listOf(medals, ({ id, who }) => MEDALS.includes(id) && listOf(who, seat))
+      && listOf(men, (man) => cell(man.at) && listOf(man.trail, cell) && typeof man.two === 'boolean' && typeof man.charm === 'boolean' && number(man.place, 0, n)
+        && ['coins'].concat(MEDALS).every((key) => number(man[key])), n, n);
+  },
+};
 
 /** Сколько монет за место в игре, где участвует count человек; place 0 — не участвовал. */
 export function prize(place, count, short, double) {

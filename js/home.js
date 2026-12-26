@@ -1,7 +1,9 @@
 // Главный экран: один большой кубик, число и вход в мини-игры.
 
 import { createDice } from './dice/dice.js';
-import { memory } from './memory.js';
+import { SAVE as farkle } from './farkle/game.js';
+import { SAVE as ludo } from './ludo/game.js';
+import { memory, restore } from './memory.js';
 import { lang, t } from './lang.js';
 import { sound } from './sound/sound.js';
 
@@ -68,8 +70,9 @@ export function createHome({ view, calm }) {
   /** Надписи, которые зависят от того, что происходит. */
   function label() {
     note.textContent = throws ? t('Бросок {n}', { n: throws }) : t('Нажми, чтобы бросить');
-    $('farkle-note').textContent = memory.read('farkle') ? t('Продолжить партию') : t('2–6 игроков');
-    ['ludo', 'tycoon'].forEach((id) => ($(`${id}-note`).textContent = memory.read(id) ? t('Продолжить партию') : t('2–8 игроков')));
+    $('farkle-note').textContent = restore(memory.read('farkle'), farkle) ? t('Продолжить партию') : t('2–6 игроков');
+    $('ludo-note').textContent = restore(memory.read('ludo'), ludo) ? t('Продолжить партию') : t('2–8 игроков');
+    $('tycoon-note').textContent = memory.read('tycoon') ? t('Продолжить партию') : t('2–8 игроков'); // он ещё не загружен, и проверить запись нечем
     // Большой экран — это телевизор, маленький — джойстик к нему.
     const big = matchMedia('(min-width: 900px) and (min-height: 440px)').matches;
     const party = $('party');

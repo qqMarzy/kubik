@@ -9,6 +9,8 @@
 //        'lot'   — идут торги;         'debt' — нечем заплатить: продавай дома или закладывай места;
 //        'over'  — конец.
 
+import { FIGURES } from '../dice/shapes.js';
+import { listOf, number, text } from '../memory.js';
 import { CELLS, FLOORS, FOUNTAIN, LIFT, LOTS, RIDES, SETS, WATTS, setOf } from './city.js';
 
 export const MONEY = 1500; // столько у каждого в начале
@@ -58,6 +60,35 @@ export function newGame(names, { laps = 0, deal = 0, first = 0 } = {}) {
   for (let k = 0; k < deal; k++) names.forEach((name, i) => (game.own[free.pop()] = i));
   return game;
 }
+
+/**
+ * Как выглядит запись о партии, см. restore() в memory.js. Поменялось то, что в ней лежит, или сам город, —
+ * прибавь к version единицу и научи older переделывать прежнюю. ids — номера телефонов, они только на приставке.
+ */
+export const SAVE = {
+  version: 1,
+  fits({ game, shapes, ids }) {
+    const { players, first, turn, phase, doubles, again, dice, lap, laps, calm, pool, deck, todo, was, lot, debt, deals, count } = game, n = players.length;
+    const seat = (i) => number(i, 0, n - 1), yes = (on) => typeof on === 'boolean', place = (cell) => LOTS.includes(cell);
+    const payee = (to) => seat(to) || to === BANK || to === POOL || to === 'all'; // кому платят
+    const city = ({ own, level, pawned }) => listOf(own, (i) => i === BANK || seat(i), CELLS.length, CELLS.length) && listOf(level, (one) => number(one, 0, FLOORS), CELLS.length, CELLS.length) && listOf(pawned, yes, CELLS.length, CELLS.length);
+    const doings = {
+      free: () => true, stay: () => true, lift: () => true, land: () => true, card: () => true, end: () => true,
+      walk: ({ n: steps, to }) => (steps === undefined ? number(to, 0, CELLS.length - 1) : number(steps, -CELLS.length, CELLS.length)),
+      pay: ({ from, to, sum }) => seat(from) && payee(to) && number(sum),
+      gain: ({ who, sum }) => listOf(who, seat, 1) && number(sum),
+      house: ({ cell }) => place(cell),
+    };
+    return listOf(players, ({ name, cash, at, stuck, keys, out, got, best, built, trips }) => text(name) && number(at, 0, CELLS.length - 1) && number(stuck, 0, TRIES)
+        && (out === false || number(out, 1, n)) && [cash, keys, got, best, built, trips].every((one) => number(one)), 2, 8)
+      && city(game) && (was === null || city(was)) && seat(first) && seat(turn) && yes(again) && number(doubles, 0, 3) && number(laps, 0, 99) && number(calm, 0, 99) && number(lap, 1, 999) && number(pool) && number(count)
+      && (dice.length === 0 || listOf(dice, (value) => number(value, 1, 6), 2, 2)) && listOf(deck, (id) => id in CARDS) && listOf(todo, (one) => doings[one.do](one))
+      && listOf(deals, ({ id, from, to, give, take, sum }) => number(id, 1) && seat(from) && seat(to) && listOf(give, place) && listOf(take, place) && Number.isInteger(sum))
+      && (['ready', 'over'].includes(phase) || (todo.length > 0 && (phase === 'busy' || (phase === 'offer' && place(players[turn].at))
+        || (phase === 'lot' && place(lot.cell) && number(lot.price) && (seat(lot.who) || lot.who === BANK)) || (phase === 'debt' && seat(debt.from) && payee(debt.to) && number(debt.sum)))))
+      && (!shapes || listOf(shapes, (one) => FIGURES.includes(one), n)) && (!ids || listOf(ids, text, n, n));
+  },
+};
 
 // ---------- Что у кого ----------
 

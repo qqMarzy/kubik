@@ -2,11 +2,12 @@
 // той игрой, которая идёт на телевизоре (его рисует сама игра).
 
 import { createGuest } from './guest.js';
+import { isId } from './room.js';
 import { createCheerKeys, smear } from './cheers.js';
 import { createHandful } from '../dice/handful.js';
 import { catchUp } from './link.js';
 import { GAMES, fetchAll, fetchGame, findGame, renew, valuesOf } from '../games.js';
-import { memory } from '../memory.js';
+import { checked, memory, number, text } from '../memory.js';
 import { stayAwake } from '../awake.js';
 import { sound } from '../sound/sound.js';
 import { settings } from '../settings.js';
@@ -51,8 +52,10 @@ export function createPad({ view, calm }) {
   const one = createHandful(view, 1, { calm }); // большой кубик улетает с главного экрана и возвращается
   const cheers = createCheerKeys((id) => guest && guest.act({ do: 'cheer', id, light: 1 }));
 
-  const remembered = memory.read(KEY) || {};
-  const me = { id: remembered.id || `p${Math.random().toString(36).slice(2, 10)}`, name: remembered.name || '' };
+  const remembered = checked({ id: `p${Math.random().toString(36).slice(2, 10)}`, name: '', code: '', time: 0 }, memory.read(KEY), {
+    id: isId, name: text, code: (code) => text(code) && /^\d{6}$/.test(code), time: (time) => number(time),
+  });
+  const me = { id: remembered.id, name: remembered.name };
   let guest = null;
   let state = null; // последнее, что сказал телевизор
   let page = ''; // какая страница открыта в body

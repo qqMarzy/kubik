@@ -13,6 +13,7 @@ export default {
   '2–6 игроков': '2–6 Spieler',
   'Лудо': 'Ludo',
   'Продолжить партию': 'Weiterspielen',
+  'Прошлая партия не открылась': 'Das letzte Spiel ging nicht auf',
   'Телевизор': 'Fernseher',
   'телефон — джойстик': 'Handy als Controller',
   'Приставка': 'Am Fernseher',

@@ -19,6 +19,8 @@
 // 14. Правила одной игры в css не задевают другую.
 // 15. «Магнат»: монеты и дома не берутся из ниоткуда, партии на 2–8 игроков заканчиваются, у каждого места и
 //     сюрприза есть название и картинка.
+// 16. Сохранения: любое положение настоящей партии открывается снова, а запись другой версии или
+//     испорченная — нет; если проверка её всё же пропустила, партию можно доиграть.
 
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
@@ -29,7 +31,7 @@ import { createThrower, fairValue, topValue } from '../js/dice/throw.js';
 import { toss } from '../js/dice/toss.js';
 import { yaw } from '../js/dice/math.js';
 import { BUSTS, bestPick, score } from '../js/farkle/rules.js';
-import { diceLeft, endTurn, leaders, newGame, pot, rank, roll } from '../js/farkle/game.js';
+import { SAVE, diceLeft, endTurn, leaders, newGame, pot, rank, roll } from '../js/farkle/game.js';
 import { MOST, YARD, cellOf, fieldFor, spotOf } from '../js/ludo/field.js';
 import * as ludo from '../js/ludo/game.js';
 import { choices, timePhrase, usual } from '../js/ludo/words.js';
@@ -37,7 +39,8 @@ import { HUES } from '../js/marathon/hues.js';
 import { ICONS } from '../js/marathon/icons.js';
 import { LADDERS, LAST, SIDE, SLIDES, caution, makeDeck, makeField, settle } from '../js/marathon/layouts.js';
 import { NOUNS } from '../js/marathon/nouns.js';
-import { another, makePlan, points, ranking, standing } from '../js/marathon/plan.js';
+import { SAVE as MARATHON, another, makePlan, points, ranking, standing } from '../js/marathon/plan.js';
+import { restore, stamp } from '../js/memory.js';
 import { qrCells } from '../js/party/qr.js';
 import * as tones from '../js/sound/tones.js';
 import { SCALE, createTune } from '../js/sound/tune.js';
@@ -48,6 +51,16 @@ const fail = (text) => {
 };
 const random = (a, b) => a + Math.random() * (b - a);
 const middle = (list) => list.sort((a, b) => a - b)[list.length >> 1].toFixed(2);
+
+/** Записать партию и прочитать снова, как после перезагрузки. Часть записей откладываем: в 16 их испортим. */
+const saves = {};
+function remember(id, form, data, often = 1) {
+  if (Math.random() > often) return;
+  const copy = JSON.parse(JSON.stringify(stamp(data, form))), all = (saves[id] = saves[id] || { form, list: [], seen: 0 });
+  if (!restore(copy, form)) fail(`сохранения: ${id}, проверка не узнала настоящую партию ${JSON.stringify(data)}`);
+  const at = all.list.length < 12 ? all.list.length : Math.floor(Math.random() * ++all.seen);
+  if (at < 12) all.list[at] = copy;
+}
 
 // ---------- 1 ----------
 let sum = 0;
@@ -171,6 +184,7 @@ console.log(`Таблица: ${THROWS.length} бросков, отпечаток
         const count = diceLeft(game), before = game.phase === 'ready' ? 0 : pot(game);
         roll(game, Array.from({ length: count }, fairValue));
         if (game.kept.length + game.roll.length !== 6) fail('кубиков стало не шесть');
+        remember('farkle', SAVE, { game, event: null }, 0.2);
         if (game.phase === 'bust') {
           burnt[who] += before;
           break;
@@ -182,6 +196,7 @@ console.log(`Таблица: ${THROWS.length} бросков, отпечаток
         }
       }
       endTurn(game);
+      remember('farkle', SAVE, { game, event: { who, what: 'take', points: 300 }, ids: game.players.map((one, i) => `phone${i}`) }, 0.3);
       played[who]++;
       turns++;
       if (trigger === null && bank[who] >= goal) trigger = who;
@@ -515,9 +530,10 @@ console.log(`Таблица: ${THROWS.length} бросков, отпечаток
   for (let round = 0; round < 2100; round++) {
     const n = 2 + (round % (MOST - 1)), list = choices(n), count = list[Math.floor(round / 7) % list.length], field = fieldFor(n);
     const game = ludo.newGame(Array.from({ length: n }, (_, i) => `Игрок ${i + 1}`), count, round % n);
-    let tries = 0;
+    let tries = 0, last = null;
     for (let left = 60000; game.phase !== 'over'; left--) {
       if (!left) fail('Лудо: партия не заканчивается');
+      remember('ludo', ludo.SAVE, { game, last }, 0.1);
       const who = game.turn, { pieces } = game.players[who], before = JSON.stringify(game.players);
       if (game.phase === 'ready') {
         const value = fairValue();
@@ -539,6 +555,7 @@ console.log(`Таблица: ${THROWS.length} бросков, отпечаток
       const { piece, to } = ways[Math.floor(random(0, ways.length))], from = pieces[piece];
       if (from === YARD ? !six || to !== 0 : to - from !== game.roll) fail(`Лудо: с ${from} на ${to} при ${game.roll}`);
       const done = ludo.move(game, piece);
+      last = Object.assign({ n: (last ? last.n : 0) + 1 }, done);
       if (done.eaten && game.players[done.eaten[0]].pieces[done.eaten[1]] !== YARD) fail('Лудо: съеденная фишка осталась на поле');
       const spots = [].concat(...game.players.map(({ corner, pieces: places }) => places.map((place, k) => String(spotOf(field, corner, place, k)))));
       if (new Set(spots).size !== n * count) fail('Лудо: две фишки на одной клетке');
@@ -643,7 +660,8 @@ console.log(`Таблица: ${THROWS.length} бросков, отпечаток
 {
   const { MINIS, SHORTS } = await import('../js/marathon/list.js');
   const { THEMES, crowd, exits, left, makeMap, pack, unpack } = await import('../js/evening/map.js');
-  const { CARDS, evening, newGame: newEvening, prize, ranks, reach } = await import('../js/evening/game.js');
+  const { CARDS, SAVE: EVENING, evening, newGame: newEvening, prize, ranks, reach } = await import('../js/evening/game.js');
+  const { FIGURES } = await import('../js/dice/shapes.js');
   const { CARD_TEXTS, pictureOf } = await import('../js/evening/cards.js');
   const { MEDAL_TEXTS, THEME_HINTS, THEME_NAMES, minutesOf, roadFor } = await import('../js/evening/words.js');
   const minis = MINIS.map(({ id }) => id), shorts = SHORTS.map(({ id }) => id), any = (n) => Math.floor(Math.random() * n);
@@ -687,7 +705,7 @@ console.log(`Таблица: ${THROWS.length} бросков, отпечаток
       if (steps++ > 9000) throw new Error('вечер не кончается');
     };
     const stage = {
-      minis: () => minis, shorts: () => shorts, idle: () => n % 5 === 0 && any(4) === 0, keep: () => JSON.stringify(game), away: async () => n % 5 === 0 && any(6) === 0,
+      minis: () => minis, shorts: () => shorts, idle: () => n % 5 === 0 && any(4) === 0, keep: () => remember('evening', EVENING, { ids: men.map((one, i) => `phone${i}`), names: men.map((one, i) => `Игрок ${i + 1}`), shapes: FIGURES.slice(0, players), game: Object.assign({}, game, { map: pack(map) }) }, 0.3), away: async () => n % 5 === 0 && any(6) === 0,
       begin: async () => turns++, roll: async (i, count) => Array.from({ length: count }, fairValue),
       ask: async (i, { ways, options, rivals }) => any((ways || options || rivals || [0, 1]).length),
       card: async (i, id) => (cards[id] = (cards[id] || 0) + 1),
@@ -740,6 +758,7 @@ console.log(`Таблица: ${THROWS.length} бросков, отпечаток
   const { CARD_TEXTS, pictureFor } = await import('../js/tycoon/cards.js');
   const { sign } = await import('../js/tycoon/signs.js');
   const { DISTRICT_NAMES, PLACE_NAMES, kinds, optionsOf } = await import('../js/tycoon/words.js');
+  const { FIGURES } = await import('../js/dice/shapes.js');
   const any = (n) => Math.floor(Math.random() * n), pick = (list) => list[any(list.length)];
 
   // Город: сорок клеток, у каждой есть имя и картинка, а чем дороже место, тем дороже в нём гостить.
@@ -801,6 +820,7 @@ console.log(`Таблица: ${THROWS.length} бросков, отпечаток
         break;
       }
       const { phase, turn } = game, man = game.players[turn];
+      remember('tycoon', bank.SAVE, { game, shapes: FIGURES.slice() }, 0.1);
       if (phase === 'ready') {
         mine++;
         deal();
@@ -873,6 +893,95 @@ console.log(`Таблица: ${THROWS.length} бросков, отпечаток
   rent.push(bank.rentOf(probe, one), bank.barrier(probe, 0, SETS[1][1]));
   if (rent.join() !== '10,30,45,20,60,108,0,pawn') fail(`«Магнат»: плата не такая: ${rent}`);
   console.log(`«Магнат»: партий ${parties}, ходов ${Math.round(turns / parties)}, в полной — ${Math.round(fullTurns / full)}, первый побеждает в ${Math.round((wins / parties) * 100)}%`);
+}
+
+// ---------- 16 ----------
+{
+  // Номер вида: прежний переделывается по шагам, а будущий и непонятный не открываются.
+  const form = { version: 3, fits: ({ sum }) => sum > 0, older: { 1: ({ total }) => ({ sum: total }), 2: ({ sum }) => ({ sum: sum + 1 }) } };
+  if (restore({ total: 4 }, form).sum !== 5 || restore({ v: 2, sum: 1 }, form).sum !== 2 || restore({ v: 3, sum: 7 }, form).sum !== 7 || stamp({ sum: 1 }, form).v !== 3) fail('сохранения: старый вид не переделался в новый');
+  if (restore({ total: 4 }, form).v !== 3 || restore(restore({ total: 4 }, form), form).sum !== 5) fail('сохранения: переделанная запись осталась с прежним номером');
+  for (const data of [null, 5, 'x', true, [], {}, { v: 4, sum: 1 }, { v: 0, sum: 1 }, { v: '3', sum: 1 }, { v: 2.5, sum: 1 }, { v: 3, sum: 0 }, { v: 3 }]) if (restore(data, form) !== null) fail(`сохранения: открылась запись ${JSON.stringify(data)}`);
+
+  // Самые первые партии Фаркла: без номера, без лучших ходов и с другими новостями. Они у кого-нибудь ещё лежат.
+  const old = { game: { players: [{ name: 'Аня', score: 700 }, { name: 'Боря', score: 0 }], goal: 5000, first: 0, turn: 1, last: null, phase: 'choose', roll: [1, 2, 3], picked: [true, false, false], kept: [5, 5, 5], bank: 500 }, news: ['Аня: ', ['+700']] };
+  if (!restore(old, SAVE)) fail('сохранения: старая партия Фаркла не открылась');
+
+  for (let n = 0; n < 60; n++) {
+    const plan = makePlan(5, ['paint', 'lava', 'sea'], ['tap', 'duel']), who = Array.from({ length: 2 + (n % 7) }, (_, i) => i);
+    remember('marathon', MARATHON, { party: { ids: who.map((i) => `phone${i}`), names: who.map((i) => `Игрок ${i}`), hues: who.map((i) => HUES[i]), count: 5, plan, passed: n % 2 ? ['tap'] : [], round: n % (plan.length + 1), totals: who.map((i) => i * 3), wins: who.map(() => 0) } });
+  }
+
+  // Портим по одному месту. Проверка не должна падать, а с тем, что она пропустит, партию можно доиграть.
+  const bank = await import('../js/tycoon/game.js'), night = await import('../js/evening/game.js'), { unpack } = await import('../js/evening/map.js');
+  const any = (n) => Math.floor(Math.random() * n), few = (id) => new Error(`${id}: партия не заканчивается`);
+  const finish = {
+    farkle({ game }) {
+      for (let left = 40000; game.phase !== 'over'; left--) {
+        if (!left) throw few('Фаркл');
+        if (game.phase === 'bust' || (game.phase === 'choose' && pot(game) > 250)) endTurn(game);
+        else roll(game, Array.from({ length: diceLeft(game) }, fairValue));
+      }
+    },
+    ludo({ game }) {
+      for (let left = 60000; game.phase !== 'over'; left--) {
+        if (!left) throw few('Лудо');
+        const ways = game.phase === 'choose' ? ludo.moves(game) : [];
+        if (game.phase === 'ready') ludo.roll(game, fairValue());
+        else if (game.phase === 'stuck') ludo.skip(game);
+        else ludo.move(game, ways[any(ways.length)].piece);
+      }
+      ludo.rank(game, ludo.winner(game));
+    },
+    tycoon({ game }) {
+      for (let left = 90000; game.phase !== 'over'; left--) {
+        if (!left) throw few('«Магнат»');
+        if (game.phase === 'debt' && !game.debt) return; // ошибка в quit(), до неё дойдёт очередь
+        if (game.phase === 'ready') bank.roll(game, [fairValue(), fairValue()]);
+        else if (game.phase === 'busy') bank.step(game);
+        else if (game.phase === 'offer') bank.buy(game) || bank.decline(game);
+        else if (game.phase === 'lot') bank.sold(game);
+        else if (!bank.raise(game, game.debt.from, game.debt.sum) || !bank.settle(game)) bank.quit(game);
+      }
+      bank.ranks(game);
+    },
+    marathon({ party }) {
+      party.names.forEach((name, i) => name.length + party.totals[i].toFixed(0).length);
+    },
+    async evening({ ids, game }) {
+      let steps = 0;
+      const stage = { minis: () => ['paint', 'lava', 'sea'], shorts: () => ['tap', 'duel'], idle: () => false, keep() {}, away: async () => false, roll: async (i, count) => Array.from({ length: count }, fairValue), ask: async () => 0, contest: async (id, who) => who.map((i, place) => place + 1) };
+      for (const name of ['round', 'begin', 'hop', 'land', 'coins', 'card', 'item', 'fly', 'finish', 'prizes', 'last', 'medals', 'over']) stage[name] = async () => { if (steps++ > 30000) throw few('вечер'); };
+      await night.evening(Object.assign(game, { map: unpack(game.map) }), stage);
+      night.ranks(game).forEach((i) => ids[i].length);
+    },
+  };
+  /** Все места в записи: пути вроде ['game', 'players', 0, 'name']. */
+  const paths = (data, path = []) => (data && typeof data === 'object' ? [].concat(...Object.keys(data).map((key) => [path.concat(key)].concat(paths(data[key], path.concat(key))))) : []);
+  let spoiled = 0, passed = 0;
+  for (const id of Object.keys(finish)) {
+    const { form: kind, list } = saves[id];
+    for (const good of list) {
+      for (const path of paths(good)) {
+        for (const trash of [undefined, null, 'x', '', -7, 0.5, 1e9, true, [], {}, [null]]) {
+          if (Math.random() > 0.25) continue;
+          const copy = JSON.parse(JSON.stringify(good)), last = path[path.length - 1], at = path.slice(0, -1).reduce((one, key) => one[key], copy);
+          if (trash === undefined) delete at[last];
+          else at[last] = trash;
+          const data = restore(JSON.parse(JSON.stringify(copy)), kind);
+          spoiled++;
+          if (!data) continue;
+          passed++;
+          try {
+            await finish[id](data);
+          } catch (error) {
+            fail(`сохранения: ${id}, ${path.join('.')} = ${JSON.stringify(trash)} прошло проверку, а партия сломалась: ${error.message}`);
+          }
+        }
+      }
+    }
+  }
+  console.log(`Сохранения: испорчено ${spoiled}, из них не помешали игре ${passed}, остальные игра не открыла`);
 }
 
 if (!process.exitCode) console.log('✓ всё сходится');

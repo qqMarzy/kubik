@@ -1,12 +1,12 @@
 // Фаркл на одном телефоне: выбор игроков, кнопки под столом и правила. Сам стол и
 // ход партии — в table.js.
 
-import { DICE, diceLeft, leaders, pot } from './game.js';
+import { DICE, SAVE, diceLeft, leaders, pot } from './game.js';
 import { createTable } from './table.js';
 import { rulebook } from './rulebook.js';
 import { dicePhrase, eventPhrase, fillKey, fillNote, goalPhrase, sumUp, winPhrase } from './words.js';
 import { format, lang, t } from '../lang.js';
-import { memory } from '../memory.js';
+import { checked, listOf, memory, number, restore, stamp, text } from '../memory.js';
 import { sound } from '../sound/sound.js';
 
 const GOALS = [5000, 10000];
@@ -23,10 +23,13 @@ export function createFarkle({ view, calm }) {
   const takeKey = $('take');
   const sheet = $('rules');
 
-  const setup = Object.assign({ count: 2, goal: 10000, names: [] }, memory.read('farkle-setup'));
+  const setup = checked({ count: 2, goal: 10000, names: [] }, memory.read('farkle-setup'), {
+    count: (n) => number(n, 2, 6), goal: (n) => GOALS.includes(n), names: (list) => listOf(list, (name) => !name || text(name)),
+  });
   const saved = memory.read('farkle-again');
   let hints = saved === null ? 3 : saved; // сколько ещё раз подсказать про касание кубиков
   let settled = 0; // когда кубики улеглись после броска
+  let lost = false; // прошлая партия не открылась: сказать об этом
 
   const table = createTable({ view, calm, root, ring, kept: $('kept'), purse: takeKey, makeSeat, biggest: 76, onChange: render });
   const { middle } = table;
@@ -58,7 +61,7 @@ export function createFarkle({ view, calm }) {
 
   function render() {
     const { game, event, locked } = table;
-    memory.write('farkle', game && game.phase !== 'over' ? { game, event } : null);
+    memory.write('farkle', game && game.phase !== 'over' ? stamp({ game, event }, SAVE) : null);
     root.classList.toggle('setup', !game);
     if (!game) {
       renderSetup();
@@ -141,7 +144,7 @@ export function createFarkle({ view, calm }) {
       <div class="choice" role="group" aria-labelledby="ask-goal">
         ${GOALS.map((n) => `<button class="key" data-goal="${n}" aria-pressed="${n === setup.goal}"><b>${format(n)}</b></button>`).join('')}
       </div>
-      <p>${t('Имена на плитках можно поменять')}</p>`;
+      <p>${lost ? t('Прошлая партия не открылась') : t('Имена на плитках можно поменять')}</p>`;
     note('');
     fillKey(rollKey, t('Начать'), '', !table.locked);
     fillKey(takeKey, '');
@@ -151,6 +154,7 @@ export function createFarkle({ view, calm }) {
     const button = event.target.closest('[data-count], [data-goal]');
     if (!button) return;
     const { count, goal } = button.dataset;
+    lost = false;
     if (count) {
       setup.count = Number(count);
       table.seatPlayers(setup.count);
@@ -229,7 +233,9 @@ export function createFarkle({ view, calm }) {
       root.hidden = false;
       requestAnimationFrame(() => root.classList.remove('away'));
       sound.music(true);
-      return table.open(memory.read('farkle'), setup.count, from);
+      const saved = restore(memory.read('farkle'), SAVE);
+      lost = !saved && memory.has('farkle');
+      return memory.trial('farkle', table.open(saved, setup.count, from));
     },
 
     /** Кубики разлетаются, один возвращается на главный экран. home — его камера. */

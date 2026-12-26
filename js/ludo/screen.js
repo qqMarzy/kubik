@@ -3,13 +3,13 @@
 
 import { createTable } from './table.js';
 import { MOST, fieldFor } from './field.js';
-import { housed, newGame, rank, winner } from './game.js';
+import { SAVE, housed, newGame, rank, winner } from './game.js';
 import { rulebook } from './rulebook.js';
 import { chancePhrase, choices, pegs, timePhrase, usual } from './words.js';
 import { fillKey } from '../farkle/words.js';
 import { CROWN } from '../art.js';
 import { lang, t, translate } from '../lang.js';
-import { memory } from '../memory.js';
+import { checked, listOf, memory, number, restore, stamp, text } from '../memory.js';
 import { settings } from '../settings.js';
 import { sound } from '../sound/sound.js';
 
@@ -48,10 +48,13 @@ export function createLudo({ view, calm }) {
   const [rollKey, extraKey] = panel.querySelectorAll('.key');
   const sheet = document.getElementById('rules');
 
-  const setup = Object.assign({ count: 2, pieces: 4, names: [] }, memory.read('ludo-setup'));
+  const setup = checked({ count: 2, pieces: 4, names: [] }, memory.read('ludo-setup'), {
+    count: (n) => number(n, 2, MOST), pieces: (n) => number(n, 1, 4), names: (list) => listOf(list, (name) => !name || text(name)),
+  });
   /** По скольку фишек: что выбрали, а если столько не бывает — обычное число. */
   const amount = () => (choices(setup.count).includes(setup.pieces) ? setup.pieces : usual(setup.count));
   let settled = 0; // когда всё улеглось
+  let lost = false; // прошлая партия не открылась: сказать об этом
   let shown = ''; // чьи плитки на экране
 
   const seats = [];
@@ -103,7 +106,7 @@ export function createLudo({ view, calm }) {
 
   function render() {
     const { game, last, locked } = table;
-    memory.write('ludo', game && game.phase !== 'over' ? { game, last } : null);
+    memory.write('ludo', game && game.phase !== 'over' ? stamp({ game, last }, SAVE) : null);
     root.classList.toggle('setup', !game);
     const players = game ? game.players : preview().players;
     seatPlayers(players);
@@ -160,7 +163,7 @@ export function createLudo({ view, calm }) {
         ${list.map((n) => `<button class="key" data-${name}="${n}" aria-pressed="${n === chosen}"><b>${n}</b></button>`).join('')}
       </div>`;
     ask.innerHTML = row('count', t('Сколько вас?'), setup.count, Array.from({ length: MOST - 1 }, (_, i) => i + 2)) + row('pieces', t('Фишек у каждого'), amount(), choices(setup.count));
-    tally.textContent = t('Партия — примерно {time}', { time: timePhrase(setup.count, amount()) });
+    tally.textContent = lost ? t('Прошлая партия не открылась') : t('Партия — примерно {time}', { time: timePhrase(setup.count, amount()) });
     fillKey(rollKey, t('Начать'), '', !table.locked);
     fillKey(extraKey, '');
   }
@@ -170,6 +173,7 @@ export function createLudo({ view, calm }) {
     if (!button || table.locked) return;
     const { count, pieces } = button.dataset, name = count ? 'count' : 'pieces';
     setup[name] = Number(count || pieces);
+    lost = false;
     memory.write('ludo-setup', setup);
     render();
     table.example(preview().players);
@@ -250,7 +254,9 @@ export function createLudo({ view, calm }) {
       root.hidden = false;
       requestAnimationFrame(() => root.classList.remove('away'));
       sound.music(true);
-      return table.open(memory.read('ludo'), from, preview().players);
+      const saved = restore(memory.read('ludo'), SAVE);
+      lost = !saved && memory.has('ludo');
+      return memory.trial('ludo', table.open(saved, from, preview().players));
     },
 
     /** Кубик возвращается на главный экран. home — его камера. */
