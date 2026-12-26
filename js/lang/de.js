@@ -884,8 +884,8 @@ export default {
   'Поехали… и не доехали': 'Los geht’s … oder auch nicht',
   'Запасной ключ': 'Ein Ersatzschlüssel',
   'Откроет двери лифта, когда тот застрянет': 'Öffnet den Aufzug, wenn er klemmt',
-  'Строители ошиблись адресом': 'Bauleute an der falschen Adresse',
-  'Лишний дом — твой. Бесплатно!': 'Ein Haus für dich, ganz umsonst!',
+  'Лишний дом': 'Ein Haus zu viel',
+  'Строители ошиблись адресом. Дом твой!': 'Die Bauleute haben sich in der Adresse geirrt. Es gehört dir!',
 
   // Магнат: правила
   'Бросай два кубика и веди фигурку по городу. Свободное место можно купить. Не берёшь — его разыграют на торгах, и ставки делают все.': 'Wirf zwei Würfel und zieh deine Figur durch die Stadt. Freie Orte kannst du kaufen. Willst du nicht, werden sie versteigert, und alle bieten mit.',

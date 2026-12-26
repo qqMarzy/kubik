@@ -284,7 +284,7 @@
   position: absolute;
   top: calc(var(--k) * 1);
   left: calc(var(--k) * 17.5);
-  width: calc(var(--k) * 36);
+  width: calc(var(--k) * 37.5);
 }
 
 .ticket .about b {
@@ -293,6 +293,12 @@
   font-size: calc(var(--k) * 4.4);
   font-weight: 700;
   line-height: 1.12;
+}
+
+/* Под названием района сразу цена, поэтому длинное название мельчает, а не переносится. */
+.plaza:not(.tall) .ticket .about b {
+  overflow: hidden;
+  white-space: nowrap;
 }
 
 .ticket .about span {

@@ -884,8 +884,8 @@ export default {
   'Поехали… и не доехали': 'Yola çıktı… ama varamadı',
   'Запасной ключ': 'Yedek anahtar',
   'Откроет двери лифта, когда тот застрянет': 'Asansör bozulunca kapıyı açar',
-  'Строители ошиблись адресом': 'İnşaatçılar adresi karıştırdı',
-  'Лишний дом — твой. Бесплатно!': 'Sana bedava bir ev!',
+  'Лишний дом': 'Fazladan bir ev',
+  'Строители ошиблись адресом. Дом твой!': 'İnşaatçılar adresi karıştırdı. Artık senin!',
 
   // Магнат: правила
   'Бросай два кубика и веди фигурку по городу. Свободное место можно купить. Не берёшь — его разыграют на торгах, и ставки делают все.': 'İki zar at ve figürünü şehirde yürüt. Boş yeri satın alabilirsin. Almazsan açık artırmaya çıkar, herkes teklif verir.',
