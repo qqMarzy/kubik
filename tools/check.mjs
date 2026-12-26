@@ -10,6 +10,7 @@
 // 7. QR-код рисуется правильно, а телевизор и телефоны слышат друг друга.
 // 8. Звуки без перегруза и щелчков по краям, музыка играет без пропусков и не вылезает из нот.
 // 9. Все надписи переведены на все языки, а лишних переводов и непереводимых надписей нет.
+// 10. Для каждого цвета из картинок есть краска, которую не испортит браузер Samsung.
 
 import { readFileSync, readdirSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
@@ -377,6 +378,18 @@ console.log(`Таблица: ${THROWS.length} бросков, отпечаток
   }
   console.log(`Языки: ${LANGS.length}, надписей ${keys.size}`);
   if (process.argv.includes('--keys')) console.log([...keys].join('\n'));
+}
+
+// ---------- 10 ----------
+{
+  const read = (file) => readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
+  const layer = read('css/repaint.css'), colours = read('css/style.css');
+  for (const [mark] of read('js/art.js').matchAll(/(fill|stroke)="var\(--[\w-]+\)"/g)) {
+    if (!layer.includes(`[${mark.replace(/"/g, "'")}]`)) fail(`css/repaint.css: нет краски для ${mark} из js/art.js`);
+  }
+  for (const [, name] of layer.matchAll(/url\(#(?:paint|line|fill)-([\w-]+)\)/g)) {
+    if (!new RegExp(`--${name}: #[\\da-f]{6};`).test(colours)) fail(`css/repaint.css: цвета --${name} нет в :root`);
+  }
 }
 
 if (!process.exitCode) console.log('✓ всё сходится');

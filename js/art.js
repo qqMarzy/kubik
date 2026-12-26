@@ -27,7 +27,9 @@ const cube = (inside) =>
 
 const eyes = (y, r = 3.7) => `<circle cx="15" cy="${y}" r="${r}" fill="var(--pip)"/><circle cx="33" cy="${y}" r="${r}" fill="var(--pip)"/>`;
 
-const LEAF = 'M24 22.4C18 18.8 13.8 15.2 14.6 9.6 15.3 4.6 21.2 3.4 24 6.4 26.8 3.4 32.7 4.6 33.4 9.6 34.2 15.2 30 18.8 24 22.4Z';
+const LEAVES = [0, 90, 180, 270]
+  .map((turn) => `<path d="M24 22.4C18 18.8 13.8 15.2 14.6 9.6 15.3 4.6 21.2 3.4 24 6.4 26.8 3.4 32.7 4.6 33.4 9.6 34.2 15.2 30 18.8 24 22.4Z" transform="rotate(${turn} 24 24)"/>`)
+  .join('');
 
 export const FACES = {
   laugh: cube(`<path d="M10 20.5q4.6-6.6 9.2 0M28.8 20.5q4.6-6.6 9.2 0" ${LINE}/>
@@ -41,7 +43,7 @@ export const FACES = {
     <path d="M8.6 14.6h13.6v4.2a6.8 6.8 0 0 1-13.6 0zM25.8 14.6h13.6v4.2a6.8 6.8 0 0 1-13.6 0z" fill="var(--pip)" stroke="var(--pip)" stroke-width="2" stroke-linejoin="round"/>
     <path d="M13 20.4l3.6-3.6M30.2 20.4l3.6-3.6" stroke="var(--die)" stroke-width="2.4" stroke-linecap="round"/>
     <path d="M16.6 34.4q8 5.2 15.4-2.6" ${LINE}/>`),
-  luck: cube(`<g fill="var(--olive)" stroke="var(--die)" stroke-width="1.8" transform="translate(-1.2 -1.4) rotate(45 24 24)">${[0, 90, 180, 270].map((a) => `<path d="${LEAF}" transform="rotate(${a} 24 24)"/>`).join('')}</g>
+  luck: cube(`<g transform="translate(-1.2 -1.4) rotate(45 24 24)"><g fill="var(--olive)">${LEAVES}</g><g fill="none" stroke="var(--die)" stroke-width="1.8">${LEAVES}</g></g>
     <path d="M22.8 24q-.2 10 3 16.4" fill="none" stroke="var(--olive-side)" stroke-width="2.6" stroke-linecap="round"/>`),
   tomato: `<svg viewBox="0 0 48 50" aria-hidden="true">
     <path d="M24 14.4c11.6-4.6 21.6 2 21.6 14.8C45.6 41 36 48.4 24 48.4S2.4 41 2.4 29.2C2.4 16.4 12.4 9.8 24 14.4z" fill="var(--tomato-side)"/>

@@ -11,6 +11,7 @@ import { createTv } from './party/tv.js';
 import { createPad } from './party/pad.js';
 import { settings } from './settings.js';
 import { lang, t } from './lang.js';
+import { mixPaints } from './repaint.js';
 
 const root = document.documentElement;
 const css = getComputedStyle(root);
@@ -20,6 +21,7 @@ const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const TV = /SMART-TV|SmartTV|Web0S|webOS\.TV|NetCast|HbbTV|BRAVIA|Android TV|Google ?TV|\bAFT[A-Z]|VIDAA|Viera|PhilipsTV|Roku/i;
 
 function start() {
+  mixPaints();
   const view = createRenderer(document.getElementById('dice'), {
     table: color('table'),
     shade: color('shade'),

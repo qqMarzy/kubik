@@ -1,0 +1,340 @@
+/* Настоящие цвета в браузере Samsung.
+
+   Этот браузер на телефоне по умолчанию сам перекрашивает сайты в тёмное и просьбы сайта
+   (color-scheme) не слушает: фон становится почти чёрным, плитки — бурыми. Меняет он
+   только цвета из css, а прозрачность и фильтры не трогает. Поэтому здесь всё цветное
+   закрашивается заново фильтрами paint-…: их готовит js/repaint.js из цветов в :root.
+   Белые и очень светлые надписи браузер оставляет как есть, их закрашивать не надо.
+
+   Класс repaint ставит index.html, на других браузерах ничего из этого не работает. */
+
+.repaint {
+  /* Светлее, чем в :root, но полупрозрачные: на столе и на листе получается тот же цвет. */
+  --ink: rgba(231, 214, 253, 0.61);
+  --on-sheet: rgba(255, 244, 255, 0.8);
+}
+
+/* ---------- Стол ---------- */
+
+.repaint body {
+  background: none;
+}
+
+.repaint body::before {
+  content: '';
+  position: fixed;
+  z-index: -1;
+  top: -10%;
+  right: 0;
+  bottom: -10%;
+  left: 0;
+  background: var(--table);
+  filter: url(#paint-table);
+}
+
+/* ---------- Плитки и кнопки: лицо с нижней гранью лежит отдельным слоем под надписью ---------- */
+
+.repaint .tile,
+.repaint .key {
+  --paint: url(#paint-olive);
+  position: relative;
+  isolation: isolate;
+  background: none;
+  box-shadow: none;
+}
+
+.repaint .tile::before,
+.repaint .key::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  border-radius: inherit;
+  background: var(--face);
+  filter: var(--paint) drop-shadow(0 var(--deep) 0 var(--side)) drop-shadow(0 5px 6px rgba(23, 15, 48, 0.32));
+}
+
+.repaint .pad .start {
+  position: sticky;
+}
+
+.repaint .lobby .full {
+  position: absolute;
+}
+
+.repaint .key.white,
+.repaint .qr {
+  --paint: url(#paint-die);
+}
+
+.repaint .key.citron,
+.repaint .seat.turn,
+.repaint .choice .key[aria-pressed='true'] {
+  --paint: url(#paint-citron);
+}
+
+.repaint .sheet .choice.wide [aria-pressed='false'] {
+  --paint: url(#paint-plum);
+}
+
+/* Тёмные надписи на светлых плитках. */
+.repaint .key.white > *,
+.repaint .qr svg {
+  filter: url(#paint-pip);
+}
+
+.repaint .key.citron > *,
+.repaint .choice .key[aria-pressed='true'] > *,
+.repaint .seat.turn > .name,
+.repaint .seat.turn > .points,
+.repaint .row.active > :not(.way) {
+  filter: url(#paint-on-citron);
+}
+
+/* ---------- Цветные надписи и значки ---------- */
+
+.repaint .tally em,
+.repaint .pad .message,
+.repaint .farkle-pad[data-scene='took'] h2,
+.repaint .farkle-pad.won .words h2 {
+  filter: url(#paint-one);
+}
+
+.repaint .icon svg {
+  stroke: var(--flash);
+  filter: url(#paint-ink);
+}
+
+.repaint .bar.hot .icon svg {
+  filter: url(#paint-flash);
+}
+
+.repaint .crew .seat svg {
+  filter: url(#paint-on-olive);
+}
+
+.repaint .stamp {
+  text-shadow: none;
+  filter: drop-shadow(0 3px 0 var(--pip)) drop-shadow(0 6px 13px rgba(23, 15, 48, 0.75));
+}
+
+.repaint .gain {
+  text-shadow: none;
+  filter: url(#paint-citron) drop-shadow(0 2px 0 var(--on-citron)) drop-shadow(0 0 4px rgba(23, 15, 48, 0.9));
+}
+
+/* ---------- Круг игроков и гонка ---------- */
+
+.repaint .track .line {
+  filter: url(#paint-wave);
+}
+
+.repaint .track .arrows {
+  filter: url(#paint-ink);
+}
+
+.repaint .track .runner {
+  filter: url(#paint-citron);
+}
+
+.repaint .row {
+  isolation: isolate;
+}
+
+.repaint .row.active,
+.repaint .row.me {
+  box-shadow: none;
+}
+
+.repaint .row.active {
+  background: none;
+}
+
+.repaint .row.active::before,
+.repaint .row.me:not(.active)::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  border-radius: inherit;
+}
+
+.repaint .row.active::before {
+  background: var(--citron);
+  filter: url(#paint-citron) drop-shadow(0 5px 0 var(--citron-side)) drop-shadow(0 5px 6px rgba(23, 15, 48, 0.3));
+}
+
+.repaint .row.me:not(.active)::before {
+  box-shadow: inset 0 0 0 2px var(--flash);
+  filter: url(#paint-ink);
+  opacity: 0.55;
+}
+
+.repaint .way div {
+  filter: url(#paint-ink);
+}
+
+.repaint .row.me .way div {
+  filter: url(#paint-flash);
+}
+
+.repaint .row.active .way div {
+  filter: url(#paint-on-citron);
+}
+
+.repaint .row.active .way div:last-child {
+  filter: url(#paint-die);
+}
+
+.repaint .dots .on {
+  filter: url(#paint-one);
+}
+
+.repaint .dots .on:nth-child(n + 4) {
+  filter: url(#paint-tomato);
+}
+
+/* ---------- Вход ---------- */
+
+.repaint .pad .digits b:not(.full) {
+  box-shadow: none;
+}
+
+.repaint .pad .digits b:not(.full)::before {
+  background: none;
+  box-shadow: inset 0 0 0 2px var(--wave);
+  filter: url(#paint-wave);
+  opacity: 0.4;
+}
+
+.repaint .pad .digits input:focus ~ b:not(.full)::before {
+  filter: url(#paint-one);
+  opacity: 1;
+}
+
+.repaint .field-name:focus {
+  outline: none;
+}
+
+.repaint .pad form {
+  position: relative;
+}
+
+.repaint .pad form:focus-within::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 60px;
+  border-radius: 13px;
+  box-shadow: 0 0 0 2px var(--one);
+  filter: url(#paint-one);
+  pointer-events: none;
+}
+
+.repaint .alarm {
+  isolation: isolate;
+  background: none;
+}
+
+.repaint .alarm::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  border-radius: inherit;
+  background: var(--alarm);
+  filter: url(#paint-alarm);
+}
+
+/* ---------- Лист правил и настроек ---------- */
+
+/* Лист прокручивается, поэтому залит не слоем под ним, а целиком. */
+.repaint .sheet {
+  background: none;
+  backdrop-filter: url(#fill-sheet);
+}
+
+.repaint .sheet .actions {
+  background: none;
+}
+
+.repaint .sheet .actions::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  background: linear-gradient(transparent, var(--sheet) 24px);
+  filter: url(#paint-sheet);
+}
+
+/* У списка своих слоёв быть не может: плитка под ним и стрелка в нём принадлежат строке. */
+.repaint .voice {
+  position: relative;
+  isolation: isolate;
+}
+
+.repaint .voice select {
+  background: none;
+  box-shadow: none;
+}
+
+.repaint .voice::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  right: 0;
+  width: 184px;
+  height: 48px;
+  border-radius: 13px;
+  background: var(--olive);
+  filter: url(#paint-olive) drop-shadow(0 5px 0 var(--olive-side));
+}
+
+.repaint .voice::after {
+  content: '';
+  position: absolute;
+  top: 17px;
+  right: 18px;
+  width: 8px;
+  height: 8px;
+  border: solid var(--on-olive);
+  border-width: 0 2.4px 2.4px 0;
+  transform: rotate(45deg);
+  filter: url(#paint-on-olive);
+  pointer-events: none;
+}
+
+/* ---------- Картинки из js/art.js ---------- */
+
+.repaint svg [fill='var(--die)'] { filter: url(#paint-die); }
+.repaint svg [fill='var(--die-side)'] { filter: url(#paint-die-side); }
+.repaint svg [fill='var(--pip)'] { filter: url(#paint-pip); }
+.repaint svg [fill='var(--one)'] { filter: url(#paint-one); }
+.repaint svg [fill='var(--olive)'] { filter: url(#paint-olive); }
+.repaint svg [fill='var(--on-olive)'] { filter: url(#paint-on-olive); }
+.repaint svg [fill='var(--citron)'] { filter: url(#paint-citron); }
+.repaint svg [fill='var(--citron-side)'] { filter: url(#paint-citron-side); }
+.repaint svg [fill='var(--tomato)'] { filter: url(#paint-tomato); }
+.repaint svg [fill='var(--tomato-side)'] { filter: url(#paint-tomato-side); }
+.repaint svg [fill='var(--wave)'] { filter: url(#paint-wave); }
+.repaint svg [stroke='var(--die)'] { filter: url(#line-die); }
+.repaint svg [stroke='var(--pip)'] { filter: url(#line-pip); }
+.repaint svg [stroke='var(--olive)'] { filter: url(#line-olive); }
+.repaint svg [stroke='var(--olive-side)'] { filter: url(#line-olive-side); }
+.repaint svg [stroke='var(--citron)'] { filter: url(#line-citron); }
+.repaint svg [stroke='var(--citron-side)'] { filter: url(#line-citron-side); }

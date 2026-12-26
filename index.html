@@ -6,6 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="description" content="Белый 3D-кубик и мини-игры вокруг него: на одном телефоне или на телевизоре, где телефоны — джойстики">
   <meta name="theme-color" content="#5c4d6d">
+  <meta name="color-scheme" content="dark">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Кубик">
@@ -19,6 +20,12 @@
   <link rel="stylesheet" href="css/style.css">
   <link rel="stylesheet" href="css/farkle.css">
   <link rel="stylesheet" href="css/party.css">
+  <script>
+    // Браузер Samsung на телефоне сам перекрашивает страницы в тёмное: как от этого
+    // уберечься, написано в css/repaint.css
+    if (/SamsungBrowser/.test(navigator.userAgent) && !/TV|Tizen/i.test(navigator.userAgent)) document.documentElement.className = 'repaint';
+  </script>
+  <link rel="stylesheet" href="css/repaint.css">
 
   <link rel="modulepreload" href="js/home.js">
   <link rel="modulepreload" href="js/memory.js">
@@ -27,6 +34,7 @@
   <link rel="modulepreload" href="js/games.js">
   <link rel="modulepreload" href="js/settings.js">
   <link rel="modulepreload" href="js/art.js">
+  <link rel="modulepreload" href="js/repaint.js">
   <link rel="modulepreload" href="js/fx.js">
   <link rel="modulepreload" href="js/motion.js">
   <link rel="modulepreload" href="js/sound/sound.js">

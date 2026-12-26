@@ -451,8 +451,8 @@
   padding: 22px 20px max(22px, env(safe-area-inset-bottom));
   border: 0;
   border-radius: 24px 24px 0 0;
-  background: #483a57;
-  color: #d9cfe3;
+  background: var(--sheet);
+  color: var(--on-sheet);
   font-size: 16px;
   line-height: 1.45;
   overflow-y: auto;
@@ -567,7 +567,7 @@
 }
 
 .voice option {
-  background: #483a57;
+  background: var(--sheet);
 }
 
 .sheet .choice.wide .key {
@@ -582,9 +582,9 @@
 }
 
 .sheet .choice.wide [aria-pressed='false'] {
-  --face: #574768;
-  --side: #3b2f4a;
-  color: #d9cfe3;
+  --face: var(--plum);
+  --side: var(--plum-side);
+  color: var(--on-sheet);
 }
 
 .sheet .actions {
@@ -592,7 +592,7 @@
   bottom: calc(max(22px, env(safe-area-inset-bottom)) * -1);
   margin: 12px -20px calc(max(22px, env(safe-area-inset-bottom)) * -1);
   padding: 26px 20px max(24px, calc(env(safe-area-inset-bottom) + 8px));
-  background: linear-gradient(transparent, #483a57 24px);
+  background: linear-gradient(transparent, var(--sheet) 24px);
 }
 
 /* ---------- Маленький телефон ---------- */
