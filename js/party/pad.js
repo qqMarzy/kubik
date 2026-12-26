@@ -236,6 +236,13 @@ export function createPad({ view, calm }) {
     body.querySelector('button').onclick = again;
   }
 
+  /** Изменилось ли то, что показано в el? Если нет, не трогаем: иначе кнопка исчезнет прямо под пальцем. */
+  function fresh(el, shows) {
+    const changed = el.shows !== shows;
+    el.shows = shows;
+    return changed;
+  }
+
   /** Все в сборе? Имя, соседи, а у ведущего ещё правила и кнопка «Начать». */
   function showLobby(mine) {
     const game = findGame(state.game);
@@ -277,16 +284,18 @@ export function createPad({ view, calm }) {
     const input = body.querySelector('.name');
     if (document.activeElement !== input) input.value = mine.name;
 
-    const crew = body.querySelector('.crew');
-    crew.textContent = '';
-    state.people.filter((person) => person.id !== me.id).forEach((person) => {
-      const li = document.createElement('li');
-      li.className = `seat tile${person.on ? '' : ' lost'}`;
-      li.innerHTML = `<b class="name"></b>${host ? `<button data-kick="${person.id}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg></button>` : ''}`;
-      li.children[0].textContent = person.name;
-      if (host) li.children[1].setAttribute('aria-label', t('Убрать: {name}', { name: person.name }));
-      crew.append(li);
-    });
+    const crew = body.querySelector('.crew'), others = state.people.filter((person) => person.id !== me.id);
+    if (fresh(crew, JSON.stringify([host, others.map(({ id, name, on }) => [id, name, on])]))) {
+      crew.textContent = '';
+      others.forEach((person) => {
+        const li = document.createElement('li');
+        li.className = `seat tile${person.on ? '' : ' lost'}`;
+        li.innerHTML = `<b class="name"></b>${host ? `<button data-kick="${person.id}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg></button>` : ''}`;
+        li.children[0].textContent = person.name;
+        if (host) li.children[1].setAttribute('aria-label', t('Убрать: {name}', { name: person.name }));
+        crew.append(li);
+      });
+    }
 
     // Прошлую партию не доиграли: ведущий, который в ней был, может её вернуть.
     const board = (state.paused && state.paused.board) || [];
@@ -299,7 +308,7 @@ export function createPad({ view, calm }) {
     }
 
     const settings = body.querySelector('.settings'), total = state.people.length;
-    settings.innerHTML = !host ? '' : `
+    const rows = !host ? '' : `
       <div class="choice wide" role="group" aria-label="${t('Мини-игры')}">
         ${GAMES.map(({ id, title: name, players }) => `<button class="key" data-game="${id}" aria-pressed="${id === game.id}"><b>${name()}</b><span>${players()}</span></button>`).join('')}
       </div>
@@ -308,6 +317,7 @@ export function createPad({ view, calm }) {
       <div class="choice" role="group" aria-label="${ask()}">
         ${values.map((value) => `<button class="key" data-key="${key}" data-value="${value}" aria-pressed="${state.options[key] === value}"><b>${print(value)}</b>${hint ? `<span>${hint(value, total)}</span>` : ''}</button>`).join('')}
       </div>`).join('')}`;
+    if (fresh(settings, rows)) settings.innerHTML = rows;
 
     const enough = total >= game.min, many = total > game.max;
     const leader = state.people.find((person) => person.id === state.host);

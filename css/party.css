@@ -857,6 +857,10 @@
   font-size: 17px;
 }
 
+.pad .settings {
+  width: 100%;
+}
+
 .pad .settings p {
   font-size: 16px;
   font-weight: 500;
@@ -872,6 +876,10 @@
 
 .pad .settings .choice.wide .key {
   flex: 0 1 150px;
+}
+
+.pad .settings .choice.wide span {
+  white-space: nowrap;
 }
 
 /* Если всё не поместилось, кнопка «Начать» остаётся на виду, а остальное можно прокрутить. */
