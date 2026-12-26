@@ -248,6 +248,7 @@ export default {
   '{n} очко|{n} очка|{n} очков': '{n} puan',
   'Погнали!': 'Haydi!',
   'Другая игра': 'Başka oyun',
+  'Что выпадет?': 'Sırada ne var?',
   'Ждём: {names}': 'Bekleniyor: {names}',
   'Всего {n} очко|Всего {n} очка|Всего {n} очков': 'Toplam {n} puan',
   'очков за марафон': 'maraton puanı',

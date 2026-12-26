@@ -30,6 +30,7 @@ export function createMarathonTv({ view, calm, root, changed, tell }) {
   let life = 0; // меняется, когда череда начинается заново: старая дальше не идёт
   let now = null; // текущая мини-игра: { def, half, scene, players }
   let ready = []; // кто уже нажал «Погнали!»
+  let spin = false; // названия ещё мелькают: телефонам рано знать, что выпало
   let places = [];
   let gains = [];
   let hurry = null; // разбудить ожидание раньше времени
@@ -138,6 +139,7 @@ export function createMarathonTv({ view, calm, root, changed, tell }) {
     const def = findMini(party.plan[party.round]);
     clearStage();
     ready = [];
+    spin = !calm;
     enter('intro');
     showFolk();
     const minis = party.plan.filter((id) => !findMini(id).short), at = party.plan.slice(0, party.round + 1).filter((id) => !findMini(id).short).length;
@@ -158,6 +160,8 @@ export function createMarathonTv({ view, calm, root, changed, tell }) {
       await pause(gap);
       if (me !== life) return;
     }
+    spin = false;
+    changed();
     title.className = '';
     title.textContent = def.title();
     squeeze(title);
@@ -358,7 +362,7 @@ export function createMarathonTv({ view, calm, root, changed, tell }) {
       return {
         step, stage, phase: stage === 'over' ? 'over' : 'play',
         ids: party.ids, names: party.names, hues: party.hues, totals: party.totals,
-        id: def.id, short: Boolean(def.short), last: last(), ready, until,
+        id: def.id, short: Boolean(def.short), last: last(), ready, spin: stage === 'intro' && spin, until,
         places: stage === 'board' ? places : [], gains: stage === 'board' ? gains : [],
         mini: playing && now.half.state ? now.half.state() : null, own,
       };

@@ -90,17 +90,20 @@ export function createMarathonPad({ view, calm, root, act, wire, cheers, headlin
     const { play, host, people } = now, i = me();
     if (i < 0) return;
     const def = findMini(play.id), leads = host === now.me.id;
-    const key = `${play.stage}${play.step}`, fresh = key !== scene;
+    const key = `${play.stage}${play.step}${play.spin ? '?' : ''}`, fresh = key !== scene;
     scene = key;
     root.dataset.stage = play.stage;
     root.className = root.className.replace(/ ?hue-\w+/g, '') + ` hue-${play.hues[i]}`;
-    headline(play.stage === 'over' ? t('Марафон') : def.title());
+    headline(play.stage === 'over' || play.spin ? t('Марафон') : def.title());
     if (play.stage !== 'play') close();
     fillNote(tally, []);
     fillKey(mainKey, '');
     fillKey(moreKey, '');
 
-    if (play.stage === 'intro') {
+    if (play.stage === 'intro' && play.spin) {
+      say(t('Что выпадет?'), t('Смотри на телевизор'));
+      chat(false);
+    } else if (play.stage === 'intro') {
       if (fresh) {
         sound.next();
         if (navigator.vibrate) navigator.vibrate(40);

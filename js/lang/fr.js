@@ -248,6 +248,7 @@ export default {
   '{n} очко|{n} очка|{n} очков': '{n} point|{n} points',
   'Погнали!': 'C’est parti !',
   'Другая игра': 'Un autre jeu',
+  'Что выпадет?': 'On joue à quoi ?',
   'Ждём: {names}': 'On attend {names}',
   'Всего {n} очко|Всего {n} очка|Всего {n} очков': '{n} point au total|{n} points au total',
   'очков за марафон': 'points au marathon',
