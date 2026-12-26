@@ -321,9 +321,9 @@ export function createPad({ view, calm }) {
       <div class="choice wide" role="group" aria-label="${t('Мини-игры')}">
         ${GAMES.map(({ id, title: name, players }) => `<button class="key" data-game="${id}" aria-pressed="${id === game.id}"><b>${name()}</b><span>${players()}</span></button>`).join('')}
       </div>
-      ${game.options.map((option) => [option, valuesOf(option, total)]).map(([{ key, title: ask, hint, print = String }, values]) => `
+      ${game.options.map((option) => [option, valuesOf(option, total)]).map(([{ key, title: ask, hint, named, print = String }, values]) => `
       <p>${ask()}</p>
-      <div class="choice" role="group" aria-label="${ask()}">
+      <div class="choice${named ? ' named' : ''}" role="group" aria-label="${ask()}">
         ${values.map((value) => `<button class="key" data-key="${key}" data-value="${value}" aria-pressed="${state.options[key] === value}"><b>${print(value)}</b>${hint ? `<span>${hint(value, total)}</span>` : ''}</button>`).join('')}
       </div>`).join('')}`;
     if (fresh(settings, rows)) settings.innerHTML = rows;

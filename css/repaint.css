@@ -464,6 +464,32 @@
 .repaint .waters .hurt i { filter: url(#paint-board-side); }
 .repaint .waters .pick i { filter: url(#paint-citron); }
 
+/* ---------- Вечер игр ---------- */
+
+.repaint .evening-pad .seat.me,
+.repaint .evening-pad .options .hue {
+  --paint: var(--hue);
+}
+
+/* Тёмные надписи на жёлтом, оранжевом и белом. */
+.repaint .evening-pad .hue-yellow .name,
+.repaint .evening-pad .hue-yellow .value b,
+.repaint .evening-pad .hue-yellow em { filter: url(#paint-on-yellow); }
+.repaint .evening-pad .hue-orange .name,
+.repaint .evening-pad .hue-orange .value b,
+.repaint .evening-pad .hue-orange em { filter: url(#paint-on-orange); }
+.repaint .evening-pad .hue-snow .name,
+.repaint .evening-pad .hue-snow .value b,
+.repaint .evening-pad .hue-snow em { filter: url(#paint-pip); }
+
+.repaint .turnoff svg { filter: url(#paint-flash); }
+.repaint .turnoff.yellow svg { filter: url(#paint-yellow); }
+.repaint .turnoff.pink svg { filter: url(#paint-pink); }
+
+.repaint .dot::before { filter: url(#paint-shade); }
+.repaint .dot.mine::before { filter: url(#paint-flash); }
+.repaint .dot::after { filter: var(--hue); }
+
 /* ---------- Картинки из js/art.js, доска Лудо и цвета марафона ---------- */
 
 .repaint svg [fill='var(--die)'] { filter: url(#paint-die); }

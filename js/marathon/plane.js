@@ -155,7 +155,8 @@ export function createPlane({ view, root, w, d, rect, tilt = 61, far = 2.8 * Mat
   return plane;
 }
 
-function createFigure({ view, plane, parts, tag, aim }) {
+/** Фигура на поле plane: ей нужны только plane.spot() и plane.cell. aim() — камера для её портрета. */
+export function createFigure({ view, plane, parts, tag, aim }) {
   const el = document.createElement('div');
   el.className = 'man';
   const shade = document.createElement('canvas'), body = document.createElement('canvas');

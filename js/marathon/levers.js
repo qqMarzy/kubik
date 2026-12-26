@@ -1,0 +1,160 @@
+// Показ одной мини-игры на телефоне: правила и кнопка «Погнали!», потом рычаги этой игры. Рычаги
+// рисует сама мини-игра, см. папку games. Что показать между играми, решает тот, кто показ
+// заказал: марафон или вечер игр.
+
+import { findMini } from './list.js';
+import { fillKey, fillNote } from '../farkle/words.js';
+import { pop, squeeze } from '../motion.js';
+import { sound } from '../sound/sound.js';
+import { t } from '../lang.js';
+
+/** wire — быстрая связь: { keys, now, direct }, см. party/guest.js; остальное как у других джойстиков. */
+export function createLevers({ view, calm, root, act, wire, cheers, headline }) {
+  root.innerHTML = `
+    <div class="words"><h2></h2><p></p></div>
+    <div class="zone"></div>
+    <footer class="panel">
+      <p class="tally"></p>
+      <div class="actions">
+        <button class="key white"><b></b><span></span></button>
+        <button class="key citron"><b></b><span></span></button>
+      </div>
+    </footer>`;
+  const [words, zone, panel] = root.children, [title, note] = words.children;
+  const tally = panel.children[0], [mainKey, moreKey] = panel.querySelectorAll('.key');
+
+  let now = null; // последнее от телевизора: { play, me, host, people }
+  let scene = ''; // что показано: этап и его номер
+  let mini = null; // половина мини-игры: { def, half }
+  let pressed = 0; // на какой странице уже нажали «Погнали!»
+
+  function say(big, small = '') {
+    if (title.textContent !== big) {
+      title.textContent = big;
+      squeeze(title);
+    }
+    if (note.textContent !== small) note.textContent = small;
+  }
+
+  function chat(on) {
+    if (on && cheers.parentNode !== panel) panel.insertBefore(cheers, panel.lastElementChild);
+    cheers.hidden = !on;
+  }
+
+  /** Открыть рычаги мини-игры; i — какой я по счёту среди тех, кто играет. */
+  function open(def, i) {
+    close();
+    const { play } = now;
+    zone.className = `zone ${def.id}-pad`;
+    mini = { def, half: null };
+    mini.half = def.pad({
+      root: zone, view, calm, sound, say, chat, i,
+      n: play.ids.length, names: play.names, hues: play.hues,
+      act: (what) => act(Object.assign({ at: play.step, time: Math.round(wire.now()) }, what)),
+      keys: (list) => wire.keys(list && [play.step % 1000].concat(list)),
+      now: wire.now,
+      buzz: (time) => navigator.vibrate && navigator.vibrate(time),
+      /** Рычаги больше не нужны: выбываешь или уже выбор сделан. */
+      rest(big, small = '') {
+        zone.classList.add('off');
+        wire.keys(null);
+        say(big, small);
+        chat(true);
+      },
+      wake() {
+        zone.classList.remove('off');
+        chat(false);
+      },
+    });
+  }
+
+  function close() {
+    if (!mini) return;
+    if (mini.half && mini.half.stop) mini.half.stop();
+    mini = null;
+    wire.keys(null);
+    zone.textContent = '';
+    zone.className = 'zone';
+  }
+
+  mainKey.addEventListener('click', () => {
+    if (!now || now.play.stage !== 'intro') return;
+    pressed = now.play.step;
+    act({ do: 'ready', at: pressed });
+    show();
+  });
+
+  /** Правила, отсчёт и сама игра. */
+  function show(fresh = false) {
+    const { play, me, people } = now, i = play.ids.indexOf(me.id), def = findMini(play.id);
+    headline(play.spin ? t('Мини-игра') : def.title());
+    if (play.stage === 'intro' && play.spin) {
+      say(t('Что выпадет?'), t('Смотри на телевизор'));
+      chat(false);
+    } else if (play.stage === 'intro') {
+      if (fresh) {
+        sound.next();
+        if (navigator.vibrate) navigator.vibrate(40);
+        pop(title);
+      }
+      const done = i < 0 || play.ready.includes(i) || pressed === play.step;
+      say(def.title(), i < 0 ? t('Смотри на телевизор') : def.how(play.ids.length));
+      fillKey(mainKey, done ? '' : t('Погнали!'));
+      chat(done);
+      const wait = play.names.filter((name, k) => !play.ready.includes(k) && (people.find((one) => one.id === play.ids[k]) || {}).on);
+      fillNote(tally, done && wait.length ? [t('Ждём: {names}', { names: wait.join(', ') })] : []);
+    } else if (play.stage === 'count' || i < 0) {
+      say(def.title(), t('Смотри на телевизор'));
+      chat(i < 0);
+    } else {
+      if (!mini || mini.def !== def) {
+        chat(false);
+        open(def, i);
+      }
+      mini.half.show(play.mini, play.own[me.id] || null);
+    }
+  }
+
+  return {
+    words, title, zone, panel, tally, mainKey, moreKey, say, chat, close,
+
+    /**
+     * Пришло состояние от телевизора. Вернёт { mine, fresh }: mine — показана мини-игра, и рисовать
+     * больше нечего, fresh — этап новый.
+     */
+    render(next) {
+      now = next;
+      const { play } = now, key = `${play.stage}${play.step}${play.spin ? '?' : ''}`, fresh = key !== scene;
+      scene = key;
+      root.dataset.stage = play.stage;
+      if (play.stage !== 'play') close();
+      fillNote(tally, []);
+      fillKey(mainKey, '');
+      fillKey(moreKey, '');
+      const mine = ['intro', 'count', 'play'].includes(play.stage);
+      if (mine) show(fresh);
+      return { mine, fresh };
+    },
+
+    /** Телевизор шепнул что-то этому телефону. */
+    tell: (what) => mini && mini.half && mini.half.tell && mini.half.tell(what),
+
+    layout() {
+      if (mini && mini.half && mini.half.layout) mini.half.layout();
+    },
+
+    /** Экран открыли: заранее пробуем протянуть прямой провод к телевизору. */
+    start() {
+      scene = '';
+      view.draw({ dice: [] });
+      wire.direct();
+    },
+
+    stop() {
+      close();
+      now = null;
+      scene = '';
+      view.draw({ dice: [] });
+    },
+  };
+}

@@ -871,26 +871,39 @@
 }
 
 .pad .settings .choice.wide {
+  flex-wrap: wrap;
   margin-bottom: 18px;
 }
 
+/* Игры по две в ряд. */
 .pad .settings .choice.wide .key {
-  flex: 0 1 150px;
+  flex: 0 0 calc(50% - 6px);
+  max-width: 180px;
   min-width: 0;
   padding: 0 4px;
 }
 
-/* Три игры в ряд: «Марафон» должен поместиться и на узком телефоне. */
 .pad .settings .choice.wide b {
-  font-size: 19px;
-  font-size: min(22px, 5.1vw);
+  font-size: 21px;
 }
 
 .pad .settings .choice span {
   white-space: nowrap;
 }
 
-.pad .settings .choice:not(.wide) .key {
+.pad .settings .choice.named .key {
+  flex: 1 1 0;
+  max-width: 150px;
+  min-width: 0;
+  padding: 0 4px;
+}
+
+.pad .settings .choice.named b {
+  font-size: 18px;
+  font-size: min(19px, 4.6vw);
+}
+
+.pad .settings .choice:not(.wide):not(.named) .key {
   flex: 0 1 86px;
   min-width: 0;
   padding: 0 3px;

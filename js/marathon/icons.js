@@ -1,13 +1,13 @@
 // Картинки для «Найди пару»: тридцать одна, все разные и по форме, и по цвету. Лежат на тёмной
 // плитке, поэтому светлые здесь светятся, а совсем тёмных нет.
 
-const fill = (color) => `fill="var(--${color})"`;
-const line = (color, wide = 6) => `fill="none" stroke="var(--${color})" stroke-width="${wide}" stroke-linecap="round" stroke-linejoin="round"`;
-const shape = (d, color, more = '') => `<path d="${d}" ${fill(color)}${more}/>`;
+export const fill = (color) => `fill="var(--${color})"`;
+export const line = (color, wide = 6) => `fill="none" stroke="var(--${color})" stroke-width="${wide}" stroke-linecap="round" stroke-linejoin="round"`;
+export const shape = (d, color, more = '') => `<path d="${d}" ${fill(color)}${more}/>`;
 /** Вещь с тёмной нижней гранью, как у плиток. */
-const solid = (d, color, deep = 5) => `${shape(d, `${color}-side`, ` transform="translate(0 ${deep})"`)}${shape(d, color)}`;
-const spot = (x, y, r, color) => `<circle cx="${x}" cy="${y}" r="${r}" ${fill(color)}/>`;
-const shine = (d, wide = 6) => `<path d="${d}" ${line('flash', wide)} opacity="0.5"/>`;
+export const solid = (d, color, deep = 5) => `${shape(d, `${color}-side`, ` transform="translate(0 ${deep})"`)}${shape(d, color)}`;
+export const spot = (x, y, r, color) => `<circle cx="${x}" cy="${y}" r="${r}" ${fill(color)}/>`;
+export const shine = (d, wide = 6) => `<path d="${d}" ${line('flash', wide)} opacity="0.5"/>`;
 const eye = (x, y, r = 5) => spot(x, y, r, 'pip') + spot(x + r * 0.3, y - r * 0.35, r * 0.35, 'flash');
 
 const ART = [

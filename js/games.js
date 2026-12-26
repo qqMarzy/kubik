@@ -10,6 +10,7 @@ import { rulebook as ludoRules } from './ludo/rulebook.js';
 import { passed } from './ludo/game.js';
 import { choices, timePhrase, usual } from './ludo/words.js';
 import { rulebook as marathonRules } from './marathon/rulebook.js';
+import { minutesOf } from './evening/words.js';
 import { format, percent, plural, t } from './lang.js';
 
 export const GAMES = [
@@ -21,7 +22,7 @@ export const GAMES = [
     max: 6,
     // Что выбирает ведущий: values — из чего, usual — обычное значение (иначе первое); и то и другое
     // может зависеть от числа игроков. print — как его писать, а hint(значение, сколько игроков) —
-    // мелко под ним.
+    // мелко под ним; named — значения словами, им нужно больше места.
     options: [{ key: 'goal', title: () => t('Играем до'), values: [5000, 10000], print: format }],
     about: ({ goal }) => t('Фаркл до {goal}', { goal: format(goal) }),
     createTable: createFarkleTv,
@@ -73,6 +74,28 @@ export const GAMES = [
     board: ({ party }) => (party.round >= party.plan.length ? null : party.names.map((name, i) => ({ id: party.ids[i], name, score: party.totals[i] }))),
     print: format,
   },
+  {
+    id: 'evening',
+    title: () => t('Вечер игр'),
+    players: () => t('2–8 игроков'),
+    min: 2,
+    max: 8,
+    options: [{
+      key: 'length',
+      title: () => t('Какой вечер'),
+      values: [1, 2, 3],
+      usual: 2,
+      print: (length) => [t('Короткий'), t('Обычный'), t('Долгий')][length - 1],
+      named: true,
+      hint: (length, players) => t('{n} мин', { n: minutesOf(players, length) }),
+    }],
+    about: ({ length }) => [t('Короткий вечер игр'), t('Вечер игр'), t('Долгий вечер игр')][length - 1],
+    load: () => import('./evening/index.js'),
+    // Правила с картинками клеток приедут вместе с самой игрой, см. fetchGame().
+    rules: () => `<p>${t('Загружаю игру…')}</p>`,
+    board: ({ game, ids, names }) => (!game || game.phase === 'over' ? null : names.map((name, i) => ({ id: ids[i], name, score: game.men[i].coins }))),
+    print: format,
+  },
 ];
 
 /** Из чего выбирает ведущий, когда игроков столько. */
@@ -92,7 +115,7 @@ export function settled(game, options, players) {
 export function fetchGame(game) {
   if (game.createTable) return Promise.resolve(game);
   if (!game.going) {
-    game.going = game.load().then((parts) => Object.assign(game, { createTable: parts.createTable, createPad: parts.createPad }), (error) => {
+    game.going = game.load().then((parts) => Object.assign(game, { createTable: parts.createTable, createPad: parts.createPad, rules: parts.rulebook || game.rules }), (error) => {
       game.going = null; // сеть моргнула: попробуем ещё раз
       throw error;
     });

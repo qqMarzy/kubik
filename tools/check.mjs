@@ -15,6 +15,8 @@
 // 11. Лудо: поле как на настоящей доске, ходы по правилам, партии на 2–4 игроков заканчиваются.
 // 12. Марафон: порядок игр, очки и места; у каждой мини-игры есть всё, что нужно, а у «Художника» —
 //     поровну слов на всех языках.
+// 13. Вечер игр: на картах клеткам не тесно и все дороги ведут к финишу, вечера заканчиваются вовремя.
+// 14. Правила одной игры в css не задевают другую.
 
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
@@ -633,6 +635,100 @@ console.log(`Таблица: ${THROWS.length} бросков, отпечаток
     if (words.length !== NOUNS.ru.length || new Set(words).size !== words.length || words.some((word) => !word.trim())) fail(`слова «Художника» на языке ${id}: ${words.length} вместо ${NOUNS.ru.length} или повторы`);
   }
   console.log(`Марафон: мини-игр ${MINIS.length}, перебивок ${SHORTS.length}, вечеров ${evenings}, слов у «Художника» ${NOUNS.ru.length}`);
+}
+
+// ---------- 13 ----------
+{
+  const { MINIS, SHORTS } = await import('../js/marathon/list.js');
+  const { THEMES, crowd, exits, left, makeMap, pack, unpack } = await import('../js/evening/map.js');
+  const { CARDS, evening, newGame: newEvening, prize, ranks, reach } = await import('../js/evening/game.js');
+  const { CARD_TEXTS, pictureOf } = await import('../js/evening/cards.js');
+  const { MEDAL_TEXTS, THEME_HINTS, THEME_NAMES, minutesOf, roadFor } = await import('../js/evening/words.js');
+  const minis = MINIS.map(({ id }) => id), shorts = SHORTS.map(({ id }) => id), any = (n) => Math.floor(Math.random() * n);
+
+  // Карты: до финиша можно дойти по любой дороге, назад ни одна не ведёт, клеткам не тесно.
+  let maps = 0, forks = 0, tight = 9;
+  for (let players = 2; players <= 8; players++) {
+    for (const size of [1, 2, 3]) {
+      const length = roadFor(players, size);
+      for (let n = 0; n < 8; n++) {
+        const map = makeMap(length, players), { spots, lanes, kinds } = map;
+        for (let cell = 0; cell < spots.length; cell++) {
+          const ways = exits(map, cell);
+          if ((cell === length) !== !ways.length) fail(`карта на ${length}: клетка ${cell} — тупик`);
+          if (ways.length > 1 !== (kinds[cell] === 'fork')) fail(`карта на ${length}: развилка ${cell} не отмечена`);
+          ways.forEach((way) => Math.hypot(spots[way.cell][0] - spots[cell][0], spots[way.cell][1] - spots[cell][1]) > 2.3 && fail(`карта на ${length}: от клетки ${cell} далеко до следующей`));
+          if (left(map, cell) > 200) fail(`карта на ${length}: дорога из клетки ${cell} ходит по кругу`);
+        }
+        lanes.forEach(({ theme, first, count }) => (!THEMES[theme] || count < 2 || first <= length) && fail(`карта на ${length}: ответвление ${theme} не такое`));
+        if (!lanes.length) fail(`карта на ${length} без развилок`);
+        tight = Math.min(tight, map.near);
+        const text = pack(map), again = unpack(text);
+        if (pack(again) !== text || again.kinds.join() !== kinds.join() || text.length > 1700) fail('карта испортилась в дороге к телефонам');
+        maps++;
+        forks += lanes.length;
+      }
+    }
+  }
+  if (tight < 1.25) fail(`на карте клетки в ${tight.toFixed(2)} шага друг от друга: тесно`);
+
+  // Вечера: ответы случайные, а правила настоящие.
+  const cards = {};
+  let turns = 0, played = 0, parties = 0;
+  for (let n = 0; n < 420; n++) {
+    const players = 2 + (n % 7), size = 1 + (n % 3), game = newEvening(makeMap(roadFor(players, size), players), players), { men, map } = game;
+    let steps = 0, games = 0, coins = 0;
+    const look = () => {
+      coins = men.reduce((sum, man) => sum + man.coins, 0);
+      if (men.some((man) => man.coins < 0 || !Number.isInteger(man.coins))) fail('вечер: монет меньше нуля');
+      if (men.some(({ at }) => !map.spots[at])) fail('вечер: фишка вне карты');
+      if (steps++ > 9000) throw new Error('вечер не кончается');
+    };
+    const stage = {
+      minis: () => minis, shorts: () => shorts, idle: () => n % 5 === 0 && any(4) === 0, keep: () => JSON.stringify(game), away: async () => n % 5 === 0 && any(6) === 0,
+      begin: async () => turns++, roll: async (i, count) => Array.from({ length: count }, fairValue),
+      ask: async (i, { ways, options, rivals }) => any((ways || options || rivals || [0, 1]).length),
+      card: async (i, id) => (cards[id] = (cards[id] || 0) + 1),
+      contest: async (id, who, { short }) => {
+        if (short !== shorts.includes(id)) fail(`вечер: ${id} — перебивка или нет?`);
+        games++;
+        return ranking(who.map(() => any(5)));
+      },
+      over: async () => {},
+    };
+    for (const name of ['round', 'hop', 'land', 'coins', 'item', 'fly', 'finish', 'prizes', 'last', 'medals']) stage[name] = async () => look();
+    await evening(game, stage);
+    if (game.phase !== 'over' || !men.some(({ place }) => place) || games < 3) fail('вечер закончился не так');
+    if (men[ranks(game)[0]].coins !== Math.max(...men.map((man) => man.coins))) fail('вечер: победил не тот');
+    if (!coins) fail('вечер: монеты кончились у всех');
+    played += games;
+    parties++;
+  }
+  for (const id of Object.keys(CARDS)) {
+    if (!cards[id]) fail(`сюрприз ${id} ни разу не выпал`);
+    if (!CARD_TEXTS[id] || !pictureOf(id).includes('<path')) fail(`у сюрприза ${id} нет слов или картинки`);
+  }
+  for (const id of Object.keys(THEMES)) if (!THEME_NAMES[id] || !THEME_HINTS[id]) fail(`у улицы ${id} нет названия`);
+  if (Object.keys(MEDAL_TEXTS).length !== 6 || !minutesOf(2, 1)) fail('вечер: наград не столько');
+  if (prize(1, 4, false) !== 8 || prize(4, 4, false) !== -4 || prize(1, 2, true, true) !== 10 || prize(0, 3, false) !== 0) fail('вечер: монеты за место не те');
+  if (crowd(8, 'start').length !== 8 || crowd(1, 'plain').length !== 1 || reach(unpack(pack(makeMap(20, 2))), 0, 3).length !== 3) fail('вечер: фишки стоят не так');
+  console.log(`Вечер игр: карт ${maps}, развилок на каждой ${(forks / maps).toFixed(1)}, вечеров ${parties}, ходов ${Math.round(turns / parties)}, игр ${(played / parties).toFixed(1)}`);
+}
+
+// ---------- 14 ----------
+{
+  // Все css загружены сразу, поэтому правило просто про «.won» из одной игры испортит экран другой.
+  const folder = new URL('../css/', import.meta.url), names = {}, bare = {};
+  const SHARED = ['value', 'first', 'key', 'tile', 'seat', 'seats', 'name', 'cheers', 'cheer', 'words', 'panel', 'tally', 'actions', 'call', 'choice', 'crown', 'icon', 'bar', 'info', 'gain', 'stamp', 'sheet', 'middle', 'kept', 'ring', 'spark', 'setup', 'track', 'deeds', 'lit', 'tv', 'reminder', 'card', 'folk', 'fuse', 'aloft', 'badge', 'picks', 'plane', 'podium', 'tag', 'touch', 'marathon-pad', 'float', 'of-7', 'of-8'];
+  readdirSync(folder).filter((file) => file.endsWith('.css') && file !== 'repaint.css').forEach((file) => {
+    const text = readFileSync(new URL(file, folder), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    (text.match(/[^{}]+(?=\{)/g) || []).forEach((group) => group.split(',').map((one) => one.trim()).forEach((selector) => {
+      (selector.match(/\.[a-z][\w-]*/gi) || []).forEach((name) => ((names[name.slice(1)] = names[name.slice(1)] || new Set()).add(file)));
+      const first = selector.match(/^\.([a-z][\w-]*)(?:[:\s>].*)?$/i);
+      if (first) (bare[first[1]] = bare[first[1]] || new Set()).add(file);
+    }));
+  });
+  for (const name of Object.keys(bare)) if (names[name].size > 1 && !SHARED.includes(name)) fail(`css: правило «.${name}» из ${Array.from(bare[name]).join(', ')} задевает ${Array.from(names[name]).join(', ')}`);
 }
 
 if (!process.exitCode) console.log('✓ всё сходится');
