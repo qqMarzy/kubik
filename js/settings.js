@@ -16,17 +16,21 @@ let remote = null; // управление телевизором с телеф�
 let mute = false; // на джойстике музыки нет, она играет на телевизоре
 let drawn = ''; // что известно о телевизоре на нарисованном листе
 let refused = false; // телефон не дал следить за движением
+let list = ''; // чей список языков раскрыт: 'here' — этого телефона, 'tv' — телевизора
 
-const switches = (now, where, list) => `
+const switches = (now, where, some) => `
   <div class="choice wide" role="group" data-where="${where}">
-    ${list.map(({ key, name, state }) => `<button class="key" data-switch="${key}" aria-pressed="${now[key]}"><b>${name()}</b><span>${state(now[key])}</span></button>`).join('')}
+    ${some.map(({ key, name, state }) => `<button class="key" data-switch="${key}" aria-pressed="${now[key]}"><b>${name()}</b><span>${state(now[key])}</span></button>`).join('')}
   </div>`;
 
-/** Список языков; у каждого название на нём самом, чтобы нашёл и тот, кто других не знает. */
+/** Язык и список остальных; у каждого название на нём самом, чтобы нашёл и тот, кто других не знает. */
 const voices = (where, chosen, label) => `
-  <label class="voice"><span>${label}</span>
-    <select data-voice="${where}">${LANGS.map(({ id, name }) => `<option value="${id}"${id === chosen ? ' selected' : ''}>${name}</option>`).join('')}</select>
-  </label>`;
+  <div class="voice"><span>${label}</span>
+    <button class="key" data-list="${where}" aria-expanded="${list === where}"><b>${LANGS.find(({ id }) => id === chosen).name}</b><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9.5l6 6 6-6"/></svg></button>
+  </div>
+  ${list !== where ? '' : `<div class="choice langs" role="group" aria-label="${label}">
+    ${LANGS.map(({ id, name }) => `<button class="key" lang="${id}" data-voice="${where}" aria-pressed="${id === chosen}"><b>${name}</b></button>`).join('')}
+  </div>`}`;
 
 function draw() {
   const tv = remote && remote();
@@ -48,7 +52,20 @@ function draw() {
 sheet.addEventListener('click', async (event) => {
   const button = event.target.closest('button');
   if (event.target === sheet || (button && button.hasAttribute('data-close'))) sheet.close();
-  if (!button || !button.dataset.switch) return;
+  if (!button) return;
+  const { list: other, voice } = button.dataset;
+  if (other) {
+    list = list === other ? '' : other;
+    draw();
+    sheet.querySelector(`[data-list="${other}"]`).focus({ preventScroll: true });
+  } else if (voice) {
+    list = '';
+    if (voice === 'tv') remote().speak(button.lang);
+    else lang.choose(button.lang);
+    draw();
+    sheet.querySelector(`[data-list="${voice}"]`).focus({ preventScroll: true });
+  }
+  if (!button.dataset.switch) return;
   const key = button.dataset.switch, value = button.getAttribute('aria-pressed') !== 'true';
   const { where } = button.parentElement.dataset;
   if (key === 'shake') refused = !(await shake.turn(value));
@@ -58,17 +75,13 @@ sheet.addEventListener('click', async (event) => {
   sheet.querySelector(`[data-where="${where}"] [data-switch="${key}"]`).focus({ preventScroll: true });
 });
 
-sheet.addEventListener('change', ({ target }) => {
-  if (target.dataset.voice === 'tv') remote().speak(target.value);
-  else if (target.dataset.voice) lang.choose(target.value);
-});
-
 export const settings = {
   /** pad — это джойстик; tv — см. remote наверху, только для ведущего. */
   open({ pad = false, tv = null } = {}) {
     mute = pad;
     remote = tv;
     refused = false;
+    list = '';
     draw();
     sheet.showModal();
     sheet.scrollTop = 0;
@@ -78,7 +91,7 @@ export const settings = {
     if (sheet.open) sheet.close();
   },
 
-  /** Телевизор прислал новое: обновить открытый лист. Зря не трогаем: вдруг как раз выбирают язык. */
+  /** Телевизор прислал новое: обновить открытый лист. Зря не трогаем: вдруг как раз нажимают кнопку. */
   refresh() {
     if (sheet.open && remote && JSON.stringify(remote()) !== drawn) draw();
   },

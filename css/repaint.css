@@ -281,42 +281,8 @@
   filter: url(#paint-sheet);
 }
 
-/* У списка своих слоёв быть не может: плитка под ним и стрелка в нём принадлежат строке. */
-.repaint .voice {
-  position: relative;
-  isolation: isolate;
-}
-
-.repaint .voice select {
-  background: none;
-  box-shadow: none;
-}
-
-.repaint .voice::before {
-  content: '';
-  position: absolute;
-  z-index: -1;
-  top: 0;
-  right: 0;
-  width: 184px;
-  height: 48px;
-  border-radius: 13px;
-  background: var(--olive);
-  filter: url(#paint-olive) drop-shadow(0 5px 0 var(--olive-side));
-}
-
-.repaint .voice::after {
-  content: '';
-  position: absolute;
-  top: 17px;
-  right: 18px;
-  width: 8px;
-  height: 8px;
-  border: solid var(--on-olive);
-  border-width: 0 2.4px 2.4px 0;
-  transform: rotate(45deg);
+.repaint .voice .key svg {
   filter: url(#paint-on-olive);
-  pointer-events: none;
 }
 
 /* ---------- Картинки из js/art.js ---------- */
