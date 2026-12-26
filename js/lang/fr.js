@@ -102,7 +102,7 @@ export default {
   // Фаркл: конец партии
   'Победа!': 'Victoire !',
   'Ничья!': 'Égalité !',
-  '{n}-е место': '{n}e place',
+  '{n}-е место': 'Rang {n}',
   'Отрыв от второго места: {points}': 'Avance sur le deuxième : {points}',
   'До победы не хватило {points}': 'Il manquait {points} pour gagner',
   'лучший ход': 'meilleur tour',

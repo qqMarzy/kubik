@@ -179,7 +179,7 @@ export function createShow({ view, calm, root, changed, tell, moods = {} }) {
   async function play() {
     const me = life;
     enter('count');
-    card.className = 'card away';
+    card.classList.add('away'); // остальные классы нужны, пока карточка тает
     names();
     changed();
     if (def.count !== false) {
@@ -392,7 +392,7 @@ export function createShow({ view, calm, root, changed, tell, moods = {} }) {
       stage = 'rest';
       document.body.classList.remove('veiled');
       root.querySelectorAll('.digits-in').forEach((el) => el.remove());
-      card.className = 'card away';
+      card.classList.add('away');
     },
   };
 }

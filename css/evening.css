@@ -47,14 +47,22 @@
   transition: opacity 0.35s;
 }
 
-.evening-tv[data-stage='medals'] .road,
-.evening-tv.ended .road {
+.evening-tv[data-stage='medals'] .road {
   opacity: 0.3;
+}
+
+/* На пьедестале подписи лежат прямо на фоне: клетки под ними только мешали бы. */
+.evening-tv.ended .road {
+  opacity: 0;
 }
 
 .evening-tv[data-stage='road'] .scene,
 .evening-tv[data-stage='cast'] .scene,
-.evening-tv[data-stage='medals'] .scene {
+.evening-tv[data-stage='medals'] .scene,
+.evening-tv[data-stage='intro'] .status,
+.evening-tv[data-stage='count'] .status,
+.evening-tv[data-stage='play'] .status,
+.evening-tv[data-stage='board'] .status {
   display: none;
 }
 
@@ -545,6 +553,20 @@
 .evening-pad .seat.me .float {
   top: 0;
   left: 50%;
+}
+
+/* В конце — своя фигурка и сколько монет собрано. */
+.evening-pad .hero {
+  position: absolute;
+  bottom: calc(50% + 74px);
+  left: 0;
+  width: 100%;
+  pointer-events: none;
+}
+
+.evening-pad .hero canvas {
+  display: block;
+  margin: 0 auto;
 }
 
 /* Во время мини-игры, правил и отсчёта — только сама игра. */

@@ -127,7 +127,7 @@ export function createEveningTv({ view, calm, root, changed, tell }) {
 
   /** Что происходит у того, чей ход. */
   function tellStatus() {
-    if (!game || turn < 0 || show.stage !== 'road') return;
+    if (!game || turn < 0 || !doing || show.stage !== 'road') return; // doing пуст — уже начинается мини-игра
     const kind = wanted ? wanted.kind : '';
     say(names[turn], !online(turn) && wanted ? t('Не в сети, ждём') : shaking ? t('Трясёт кубик…') : statusOf(doing, kind, dice), hues[turn]);
   }
@@ -643,7 +643,7 @@ export function createEveningTv({ view, calm, root, changed, tell }) {
   function onRoad() {
     if (show.stage === 'road') return;
     enter('road');
-    card.className = 'card away';
+    card.classList.add('away'); // остальные классы нужны, пока карточка тает
     if (folk.children.length !== ids.length || !folk.querySelector('.idol')) seatAll();
     folk.childNodes.forEach((seat) => (seat.dataset.mood = ''));
     road.aim();
@@ -793,7 +793,7 @@ export function createEveningTv({ view, calm, root, changed, tell }) {
       packed = pack(game.map);
       idols = [];
       enter('road');
-      card.className = 'card away';
+      card.classList.add('away');
       road.lay(game.map);
       road.cast(ids.map((id, i) => ({ shape: shapes[i], hue: hues[i], name: names[i] })));
       seatAll();
@@ -865,6 +865,10 @@ export function createEveningTv({ view, calm, root, changed, tell }) {
     save: () => ({ ids, names, shapes, game: kept }),
 
     relabel() {
+      if (show.stage === 'cast') {
+        card.children[0].textContent = t('Выбирайте фигурки на телефонах');
+        squeeze(card.children[0]);
+      }
       if (!game) return;
       road.fit();
       showFolk();
@@ -880,6 +884,7 @@ export function createEveningTv({ view, calm, root, changed, tell }) {
       show.layout();
       if (!game) return;
       road.fit();
+      if (event.dataset.id) squeeze(event.children[1]);
       idols = [];
       if (show.stage === 'road') seatAll();
     },

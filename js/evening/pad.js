@@ -376,7 +376,7 @@ export function createEveningPad(kit) {
       root.classList.toggle('won', best);
       pop(title, 420);
       if (best) fx.rain(3.5, 40);
-      zone.innerHTML = `<p class="sum"><b>${format(coins[i])}</b><span>${plural('монета|монеты|монет', coins[i])}</span></p>`;
+      zone.innerHTML = `<div class="hero"></div><p class="sum"><b>${format(coins[i])}</b><span>${plural('монета|монеты|монет', coins[i])}</span></p>`;
     }
     const first = names[coins.indexOf(Math.max(...coins))];
     say(best ? t('Победа!') : t('{n}-е место', { n: place }), best ? t('Касайся экрана: на телевизоре салют') : t('Первое место: {name}', { name: first }));
@@ -388,6 +388,10 @@ export function createEveningPad(kit) {
       const leader = people.find((one) => one.id === now.host);
       if (leader) fillNote(tally, [t('Дальше решает {name}', { name: leader.name })]);
     }
+    if (!fresh) return;
+    // Своя фигурка над числом — если над ним хватает места.
+    const { shapes, hues } = now.play.party, room = zone.clientHeight / 2 - 90;
+    if (shapes[i] && room > 90) zone.children[0].append(portrait(shapes[i], hues[i], Math.min(100, room / 1.9)));
   }
 
   zone.addEventListener('pointerdown', ({ clientX: x, clientY: y }) => {
@@ -460,6 +464,7 @@ export function createEveningPad(kit) {
     render,
     relabel() {
       drawn = '';
+      if (scene === 'wait') zone.textContent = ''; // подписи под картой тоже переведутся
       if (now) render(now);
     },
     start() {
