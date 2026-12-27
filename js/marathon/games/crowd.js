@@ -110,7 +110,7 @@ export const crowd = {
         if (!guess[i]) scene.seat(i, '…');
         guess[i] = scene.clamp(Math.round(value), 1, MOST);
       },
-      act(i, { do: what, value }) {
+      act(i, { do: what, value = 1 }) {
         if (what !== 'sure' || stage !== 'ask' || sure[i]) return;
         sure[i] = true;
         guess[i] = scene.clamp(Math.round(value), 1, MOST);

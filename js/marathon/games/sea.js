@@ -144,8 +144,8 @@ export const sea = {
         scene.changed();
       },
       act(i, what) {
-        if (what.do === 'ship' && stage === 'hide' && Array.isArray(what.at)) {
-          ships[i] = inside(what.at.map((v) => Math.round(Number(v)) || 0), cols, rows);
+        if (what.do === 'ship' && stage === 'hide' && Array.isArray(what.place)) {
+          ships[i] = inside([0, 1, 2].map((k) => what.place[k] || 0), cols, rows);
           ready[i] = Boolean(what.ready);
           show(i, ready[i] ? 'done' : '');
           if (ready[i]) scene.sound.mark(true, 1);
@@ -191,7 +191,7 @@ export const sea = {
       cells.forEach((el, c) => el.addEventListener('pointerdown', () => tap(c)));
       done.addEventListener('click', () => {
         sure = true;
-        key.act({ do: 'ship', at: ship, ready: true });
+        key.act({ do: 'ship', place: ship, ready: true });
         paint();
       });
     }
@@ -202,7 +202,7 @@ export const sea = {
         const mine = cellsOf(ship, cols), [x, y, down] = ship;
         // Коснулся корабля — он поворачивается, коснулся моря — плывёт туда.
         ship = mine.includes(c) ? inside([x, y, down ? 0 : 1], cols, rows) : inside([c % cols, Math.floor(c / cols), down], cols, rows);
-        key.act({ do: 'ship', at: ship });
+        key.act({ do: 'ship', place: ship });
         key.sound.mark(true, 1);
         paint();
       } else if (stage === 'aim') {

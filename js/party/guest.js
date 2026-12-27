@@ -1,6 +1,7 @@
 // Телефон в комнате: рассказывает телевизору, кто он и что нажато, и слушает ответ.
 
-import { EDITION, createLink } from './link.js';
+import { EDITION, createLink, decent } from './link.js';
+import { createSeal } from './seal.js';
 import { createWire } from './wire.js';
 import { lang } from '../lang.js';
 
@@ -23,11 +24,14 @@ const MUTE = [2600, 6500]; // столько мс провод молчит: п�
 export function createGuest({ code, id, name, onState, onQuiet, onLink, onTell = () => {} }) {
   let acts = []; // нажатия, которых телевизор ещё не видел: [номер, что нажато]
   let count = 0;
-  let last = 0; // номер последнего состояния
+  let last = 0; // номер последнего состояния…
+  let shown = 0; // …и последнего, которое показали: личное в нём открывается не сразу
   let tv = '';
   let heard = Date.now();
   let nudged = 0;
   let quiet = false;
+  let closed = false;
+  const sealing = createSeal(); // чем открываем личное
   let checks = []; // сверки часов: { trip — сколько шла записка, ahead — на сколько часы телевизора впереди, time }
 
   /** Записка ушла в sent, телевизор получил её в came, ответил в left (по своим часам). */
@@ -83,7 +87,10 @@ export function createGuest({ code, id, name, onState, onQuiet, onLink, onTell =
     },
   });
 
-  const send = () => link.send({ id, name, v: EDITION, lang: lang.id, got: last, acts, c: Date.now() });
+  async function send() {
+    const seal = await sealing;
+    link.send({ id, name, v: EDITION, lang: lang.id, got: last, acts, c: Date.now(), key: seal ? seal.key : '' });
+  }
 
   function act(what) {
     if (what.light && acts.length >= FEW) return;
@@ -117,10 +124,18 @@ export function createGuest({ code, id, name, onState, onQuiet, onLink, onTell =
     pump = setTimeout(turnKeys, Math.max(wait, FAST / 2));
   }
 
-  function receive(state) {
+  /** Нас в комнате не видят или не знают нашего ключа: рассказываем о себе, но не чаще, чем нужно. */
+  function nudge() {
+    if (Date.now() - nudged <= 800) return;
+    nudged = Date.now();
+    send();
+  }
+
+  async function receive(state) {
     if (!state || !state.s) return;
     if (state.tv === tv && state.s <= last) return; // пришло позже, чем более новое
     if (tv && state.tv !== tv) again();
+    if (state.tv !== tv) shown = 0;
     tv = state.tv;
     last = state.s;
     heard = Date.now();
@@ -128,14 +143,21 @@ export function createGuest({ code, id, name, onState, onQuiet, onLink, onTell =
     if (state.pong && state.pong[id]) compare(state.pong[id][0], state.pong[id][1], state.s);
     if (state.wires && state.wires[id] && state.wires[id].n === asked) wire.accept(state.wires[id].sdp);
     if (quiet) onQuiet((quiet = false));
+    const seat = state.people && state.people.find((one) => one.id === id);
     // Нас там нет или мы «пропали» — например, страницу на телевизоре открыли заново.
-    if (state.people && !(state.out && state.out[id])) {
-      const seat = state.people.find((one) => one.id === id);
-      if (!(seat && seat.on) && Date.now() - nudged > 800) {
-        nudged = Date.now();
-        send();
+    if (state.people && !(state.out && state.out[id]) && !(seat && seat.on)) nudge();
+    // Личное запечатано нашим ключом. Не открылось — телевизор ещё не знает нового ключа, и следующее состояние откроется.
+    const own = state.play && state.play.own;
+    if (seat && own && typeof own[id] === 'string') {
+      const seal = await sealing, mine = seal && (await seal.open(state.key, own[id]));
+      if (closed || state.tv !== tv || state.s < shown) return; // пока открывали, показали более новое
+      if (!mine || !decent(mine)) {
+        nudge();
+        return;
       }
+      own[id] = mine;
     }
+    shown = state.s;
     onState(state);
   }
 
@@ -199,6 +221,7 @@ export function createGuest({ code, id, name, onState, onQuiet, onLink, onTell =
     hello: send,
 
     close() {
+      closed = true;
       clearInterval(beat);
       clearInterval(remind);
       clearInterval(watch);

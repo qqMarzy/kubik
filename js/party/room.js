@@ -7,6 +7,7 @@
 
 import { listOf, text } from '../memory.js';
 import { EDITION, createLink } from './link.js';
+import { createSeal, isKey } from './seal.js';
 import { createSwitchboard } from './wire.js';
 import { t } from '../lang.js';
 
@@ -28,7 +29,8 @@ const newCode = () => String(100000 + (crypto.getRandomValues(new Uint32Array(1)
 
 /**
  * saved   — комната до перезагрузки страницы, см. save();
- * compose — что ещё положить в состояние: { stage, game, options, play };
+ * compose — что ещё положить в состояние: { stage, game, options, play }; в play.own — личное: { номер телефона:
+ *           что покажут только ему }, остальные его не прочтут;
  * onPeople() — кто-то пришёл, ушёл или пропал; onAct(человек, нажатие);
  * onKeys(человек, рычаги) — где сейчас палец: их телефон шлёт потоком, пока идёт игра на ловкость;
  * onNewer(версия) — у телефона страница новее, чем здесь;
@@ -50,6 +52,7 @@ export function createRoom({ saved, compose, onPeople, onAct, onKeys, onNewer, o
   let due = 0;
   let linked = 0;
   let answers = {}; // ответы на приглашения к прямому проводу, см. wire.js
+  const sealing = createSeal(); // чем запечатываем личное
 
   const wires = createSwitchboard({
     onNote(id, note) {
@@ -75,8 +78,9 @@ export function createRoom({ saved, compose, onPeople, onAct, onKeys, onNewer, o
     if (queued && Date.now() + wait >= due) return;
     clearTimeout(queued);
     due = Date.now() + wait;
-    queued = setTimeout(() => {
+    queued = setTimeout(async () => {
       queued = 0;
+      const seal = await sealing;
       last = Math.max(last + 1, Date.now());
       const acks = {};
       people.forEach((one) => (acks[one.id] = one.done));
@@ -84,18 +88,36 @@ export function createRoom({ saved, compose, onPeople, onAct, onKeys, onNewer, o
       Object.keys(refused).forEach((id) => (out[id] = refused[id].why));
       people.forEach((one) => one.ping && (pong[one.id] = one.ping));
       people.forEach((one) => (one.ping = null));
-      link.send(Object.assign({
+      const note = Object.assign({
         s: last,
         v: EDITION,
         tv: me,
+        key: seal ? seal.key : '',
         host: host(),
         people: people.map(({ id, name, on }) => ({ id, name, on })),
         acks,
         out,
         pong,
         wires: answers,
-      }, compose()));
+      }, compose());
+      if (note.play && note.play.own) note.play = Object.assign({}, note.play, { own: await hide(note.play.own, seal) });
+      link.send(note);
     }, wait);
+  }
+
+  /** Личное — каждому, кто в комнате, под его ключом: записка одна на всех, но прочтёт свою часть только хозяин. */
+  async function hide(own, seal) {
+    const hidden = {}, ids = Object.keys(own);
+    await Promise.all(people.filter(({ id }) => ids.includes(id)).map(async ({ id, key }) => {
+      hidden[id] = ''; // ключа ещё не слышали: телефон увидит, что личное есть, и пришлёт его
+      if (key === null) return;
+      try {
+        hidden[id] = seal && key ? await seal.close(key, own[id]) : own[id]; // браузер так не умеет: открытым, иначе не сыграть
+      } catch (e) {
+        hidden[id] = own[id];
+      }
+    }));
+    return hidden;
   }
 
   /** Ведущий — кто раньше всех вошёл и сейчас на связи: он начинает и меняет правила. */
@@ -104,8 +126,8 @@ export function createRoom({ saved, compose, onPeople, onAct, onKeys, onNewer, o
     return first ? first.id : null;
   }
 
-  /** stayed — страница у него так и была открыта: он не вошёл, а вернулся. */
-  const newcomer = (id, name = '') => ({ id, name, raw: null, lang: '', on: false, stayed: false, seen: Date.now(), done: 0, keyed: 0, ping: null });
+  /** stayed — страница у него так и была открыта: он не вошёл, а вернулся; key — открытый ключ, '' — у телефона его нет. */
+  const newcomer = (id, name = '') => ({ id, name, raw: null, lang: '', on: false, stayed: false, seen: Date.now(), done: 0, keyed: 0, ping: null, key: null });
 
   /** Имя без лишних пробелов; двум Аням разные номера. */
   function naming(raw, id) {
@@ -123,7 +145,8 @@ export function createRoom({ saved, compose, onPeople, onAct, onKeys, onNewer, o
   }
 
   /** Рычаги: старые записки могут прийти позже новых, их не слушаем. */
-  function turn(one, [n, keys]) {
+  function turn(one, note) {
+    const [n, keys] = Array.isArray(note) ? note : [];
     if (!(n > one.keyed)) return;
     one.keyed = n;
     one.seen = Date.now();
@@ -194,14 +217,16 @@ export function createRoom({ saved, compose, onPeople, onAct, onKeys, onNewer, o
       changed = true;
     }
     if (changed) onPeople();
+    const key = isKey(card.key) ? card.key : '', rekeyed = key !== one.key;
+    one.key = key;
 
-    const fresh = (card.acts || []).filter(([n]) => n > one.done);
+    const fresh = (Array.isArray(card.acts) ? card.acts : []).filter((act) => Array.isArray(act) && act[0] > one.done);
     for (const [n, act] of fresh) {
       one.done = n;
       if (act && act.do === 'wire') connect(one, act);
       else if (act && people.includes(one)) onAct(one, act);
     }
-    if (changed || fresh.length || card.got !== last) send(!changed && fresh.length && fresh.every(([, act]) => act && act.light) ? LATER : SOON);
+    if (changed || rekeyed || fresh.length || card.got !== last) send(!changed && !rekeyed && fresh.length && fresh.every(([, act]) => act && act.light) ? LATER : SOON);
   }
 
   // Кто давно молчит — не на связи. Если связи нет у самого телевизора, никого не виним.

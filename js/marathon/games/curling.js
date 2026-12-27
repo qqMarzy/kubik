@@ -89,7 +89,7 @@ export const curling = {
 
     return {
       start: serve,
-      act(i, { do: what, x, y }) {
+      act(i, { do: what, x = 0, y = 0 }) {
         const stone = stones.find((one) => one.i === i && one.turn === turn);
         if (what !== 'throw' || !live || !stone || stone.thrown) return;
         // Вверх на телефоне — это к мишени, где бы игрок ни стоял.

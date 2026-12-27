@@ -9,6 +9,7 @@ import { CROWN, face, write } from '../art.js';
 import { fx } from '../fx.js';
 import { center, count, pop, squeeze } from '../motion.js';
 import { standing } from './plan.js';
+import { isKeys, tidy } from './press.js';
 import { panAt, sound } from '../sound/sound.js';
 
 const SPIN = 1500; // мс: столько мелькают названия, пока выбирается следующая игра
@@ -40,6 +41,7 @@ export function createShow({ view, calm, root, changed, tell, moods = {} }) {
   let spin = false; // названия ещё мелькают: телефонам рано знать, что выпало
   let hurry = null; // разбудить ожидание раньше времени
   let until = 0; // когда начнём, даже если нажали не все
+  let began = 0; // когда началась сама игра
   let step = Date.now() % 1e9; // номер этапа: нажатие годится, только если телефон видел именно его
   let beat = 0;
   let before = 0;
@@ -202,6 +204,7 @@ export function createShow({ view, calm, root, changed, tell, moods = {} }) {
     cast.forEach((one, i) => now.scene.seat(i, '', ''));
     label();
     if (def.count !== false) sound.go();
+    began = Date.now();
     now.half.start();
     changed();
     const places = await now.over;
@@ -351,14 +354,17 @@ export function createShow({ view, calm, root, changed, tell, moods = {} }) {
         return true;
       }
       if (stage !== 'play' || !now || !now.half.act) return false;
-      now.half.act(i, what);
+      const press = tidy(what, began);
+      if (press) safely(() => now.half.act(i, press));
+      else console.warn('Нажатие не похоже на настоящее, см. press.js:', what);
       return true;
     },
 
     /** Куда игрок сдвинул палец: только для игр на ловкость. Впереди — номер игры: запоздавшее от прошлой не нужно. */
-    keys({ id }, [game, ...keys]) {
-      const i = cast.findIndex((one) => one.id === id);
-      if (i >= 0 && game === step % 1000 && now && now.half.keys) now.half.keys(i, keys);
+    keys({ id }, note) {
+      const i = cast.findIndex((one) => one.id === id), [game, ...keys] = Array.isArray(note) ? note : [];
+      if (i < 0 || game !== step % 1000 || !now || !now.half.keys || !isKeys(keys, now.def.letters)) return;
+      safely(() => now.half.keys(i, keys));
     },
 
     /** Что о показе должны знать телефоны, см. levers.js. */

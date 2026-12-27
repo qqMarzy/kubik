@@ -52,7 +52,7 @@ export function createLevers({ view, calm, root, act, wire, cheers, headline }) 
       root: zone, view, calm, sound, say, chat, i,
       n: play.ids.length, names: play.names,
       hues: play.hues.map((hue) => (HUES.includes(hue) ? hue : HUES[0])), // цвет бывает и в разметке: чужого там быть не должно
-      act: (what) => act(Object.assign({ at: play.step, time: Math.round(wire.now()) }, what)),
+      act: (what) => act(Object.assign({ time: Math.round(wire.now()) }, what, { at: play.step })), // at занят: по нему видно, что нажатие от этой игры
       keys: (list) => wire.keys(list && [play.step % 1000].concat(list)),
       now: wire.now,
       buzz: (time) => navigator.vibrate && navigator.vibrate(time),

@@ -17,7 +17,7 @@ export function createWalkers(scene, plane, players, spots, { size = 0.72, speed
   function step(passed) {
     for (const one of list) {
       if (!one.on) continue;
-      const fast = speed(one.i), [kx, kz] = one.keys, far = Math.hypot(kx, kz), k = far > 1 ? 1 / far : 1;
+      const fast = speed(one.i), [kx, kz = 0] = one.keys, far = Math.hypot(kx, kz), k = far > 1 ? 1 / far : 1;
       const ease = 1 - Math.exp(-EASE * passed);
       one.vx += (kx * k * fast - one.vx) * ease;
       one.vz += (kz * k * fast - one.vz) * ease;

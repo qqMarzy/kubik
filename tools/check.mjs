@@ -7,14 +7,15 @@
 // 5. Партии на 2–6 игроков идут по кругу и честно заканчиваются.
 // 6. В коде нет опечаток, из-за которых страница не откроется, и слов, которых не знают
 //    браузеры телевизоров 2020 года, а правила безопасности страницы (CSP) не отстали от неё самой.
-// 7. QR-код рисуется правильно, а телевизор и телефоны слышат друг друга и не слушают записок с разметкой.
+// 7. QR-код рисуется правильно, а телевизор и телефоны слышат друг друга, не слушают записок с разметкой и не
+//    читают чужого личного.
 // 8. Звуки без перегруза и щелчков по краям; музыке есть чем сыграть каждую ноту, темы чередуются и
 //    не режут слух.
 // 9. Все надписи переведены на все языки, а лишних переводов и непереводимых надписей нет.
 // 10. Для каждого цвета из картинок есть краска, которую не испортит браузер Samsung.
 // 11. Лудо: поле как на настоящей доске, ходы по правилам, партии на 2–8 игроков заканчиваются.
 // 12. Марафон: порядок игр, очки и места; у каждой мини-игры есть всё, что нужно, а у «Художника» —
-//     поровну слов на всех языках.
+//     поровну слов на всех языках. Мусор вместо нажатия до мини-игры не доходит.
 // 13. Вечер игр: на картах клеткам не тесно и все дороги ведут к финишу, вечера заканчиваются вовремя.
 // 14. Правила одной игры в css не задевают другую.
 // 15. «Магнат»: монеты и дома не берутся из ниоткуда, партии на 2–8 игроков заканчиваются, у каждого места и
@@ -41,6 +42,7 @@ import { ICONS } from '../js/marathon/icons.js';
 import { LADDERS, LAST, SIDE, SLIDES, caution, makeDeck, makeField, settle } from '../js/marathon/layouts.js';
 import { NOUNS } from '../js/marathon/nouns.js';
 import { SAVE as MARATHON, another, makePlan, points, ranking, standing } from '../js/marathon/plan.js';
+import { isKeys, tidy } from '../js/marathon/press.js';
 import { restore, stamp } from '../js/memory.js';
 import { createLink, decent } from '../js/party/link.js';
 import { OFFICES } from '../js/party/mail.js';
@@ -308,7 +310,8 @@ console.log(`Таблица: ${THROWS.length} бросков, отпечаток
     fail(`приставка: не дождались — ${what}`);
   };
   const acts = [];
-  const room = createRoom({ saved: null, compose: () => ({ stage: 'lobby' }), onPeople() {}, onLink() {}, onKeys() {}, onAct: (who, what) => acts.push(`${who.name} ${what.n}`) });
+  const own = { anna: { dice: [1, 2, 3] }, other: { dice: [4, 5, 6] }, ghost: { dice: [6, 6, 6] } }; // личное: ghost ещё не вошёл
+  const room = createRoom({ saved: null, compose: () => ({ stage: 'lobby', play: { own } }), onPeople() {}, onLink() {}, onKeys() {}, onAct: (who, what) => acts.push(`${who.name} ${what.n}`) });
   room.seat(true, 2);
   const phone = (id, name) => {
     const one = { state: null };
@@ -337,11 +340,22 @@ console.log(`Таблица: ${THROWS.length} бросков, отпечаток
   const name = room.people.find((one) => one.id === 'anna').name;
   if (acts.join() !== Array.from({ length: 40 }, (_, i) => `${name} ${i + 1}`).join()) fail(`приставка: нажатия перепутались: ${acts.join()}`);
 
+  // Личное открывается только у хозяина, а тот, кто узнал код и слушает всё подряд, видит одни печати.
+  let overheard = null;
+  const spy = (side) => new Promise((done) => {
+    const link = createLink({ code: room.code, side, onNote: (note) => (overheard = note), onChange: (n) => n && done(link) });
+  });
+  const ear = await spy('pad');
+  room.send();
+  await until(() => overheard, 'посторонний услышал записку');
+  const mine = (one, id) => JSON.stringify(one.state.play.own[id]) === JSON.stringify(own[id]);
+  if (!mine(anna, 'anna') || !mine(other, 'other')) fail('личное: хозяин не прочёл своё');
+  for (const [who, seen] of [['Аня', anna.state.play.own.other], ['посторонний', overheard.play.own.anna], ['посторонний', overheard.play.own.other]]) if (typeof seen !== 'string' || seen.length < 40) fail(`личное: ${who} видит чужое: ${JSON.stringify(seen)}`);
+  if (overheard.play.own.ghost !== undefined) fail('личное: того, кого в комнате нет, разослали всем');
+  ear.close();
+
   // Кто-то узнал код и прислал разметку со скриптом: такую записку никто даже не увидит. А в имени она — просто буквы.
   const tag = '<img src=x onerror=alert(1)>', warn = console.warn, { tv } = anna.state;
-  const spy = (side) => new Promise((done) => {
-    const link = createLink({ code: room.code, side, onNote() {}, onChange: (n) => n && done(link) });
-  });
   let thrown = 0;
   console.warn = () => thrown++;
   const fake = await spy('tv'), liar = await spy('pad'), later = Date.now() + 1e6, people = [{ id: 'anna', name: tag, on: true }];
@@ -612,6 +626,23 @@ console.log(`Таблица: ${THROWS.length} бросков, отпечаток
     for (const part of ['title', 'rule', 'how', 'tv', 'pad']) if (typeof game[part] !== 'function') fail(`мини-игра ${game.id}: нет ${part}`);
     if (Boolean(game.short) !== short.has(game.id)) fail(`мини-игра ${game.id}: перебивка она или нет?`);
   }
+
+  // Нажатия. Поля at и time заняты: своё поле с таким именем телевизор примет за номер игры и нажатие выбросит.
+  for (const id of ids) {
+    const code = readFileSync(new URL(`../js/marathon/games/${id}.js`, import.meta.url), 'utf8');
+    for (const [press] of code.matchAll(/key\.act\(\{[^}]*\}/g)) if (/\b(at|time)\b/.test(press)) fail(`мини-игра ${id}: в нажатии заняты поля at и time: ${press}`);
+  }
+  // Настоящие проходят как есть, а мусор — нет. Время — не раньше начала игры и не позже, чем сейчас.
+  const now = Date.now(), press = { do: 'aim', at: 7, time: now - 500, id: 3, sum: 0, x: -0.4, y: 1.25, yes: false, ready: true, list: [], values: [6, 1], place: [2, 0, 1] };
+  if (JSON.stringify(tidy(press, now - 9000)) !== JSON.stringify(press)) fail('нажатия: настоящее не прошло или изменилось');
+  if (tidy(press, now - 100).time !== now - 100 || tidy(Object.assign({}, press, { time: now + 1e7 }), 0).time > Date.now()) fail('нажатия: время не в пределах игры');
+  for (const key of Object.keys(press)) {
+    for (const trash of [null, undefined, 'x', '', '5', {}, [null], ['x'], [0.5], [[1]], NaN, Infinity, -1e300, ...(['x', 'y'].includes(key) ? [] : [0.5]), ...(['yes', 'ready'].includes(key) ? [1] : [true]), ...(['list', 'values', 'place'].includes(key) ? [1, Array(41).fill(1)] : [[1]])]) {
+      if ((key === 'do' && typeof trash === 'string') || (key === 'time' && typeof trash === 'number')) continue;
+      if (tidy(Object.assign({}, press, { [key]: trash }), 0)) fail(`нажатия: прошло ${key} = ${String(JSON.stringify(trash))}`);
+    }
+  }
+  if (!isKeys([0, -0.5]) || !isKeys([1, 2, '9280....'], true) || [[], [NaN], ['x'], [null], [1, '9280'], [[1]], [true], [1e300]].some((keys) => isKeys(keys))) fail('рычаги: проверка пропускает не то');
 
   // Порядок игр: сколько просили, без повторов подряд и без любимчиков.
   const seen = {};
