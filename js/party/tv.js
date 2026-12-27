@@ -294,10 +294,10 @@ export function createTv({ view, calm }) {
 
   function start(saved, from) {
     if (!current.createTable) {
-      // Игру выбрали раньше, чем она загрузилась.
-      const next = current;
+      // Игру выбрали раньше, чем она загрузилась. Попросят ещё раз — ждать будет только последняя просьба.
+      const next = current, mine = ++nth;
       hint.textContent = t('Загружаю игру…');
-      fetchGame(next).then(() => room && stage === 'lobby' && current === next && start(saved, from), () => renew() || (hint.textContent = t('Не получилось загрузить игру. Проверь интернет')));
+      fetchGame(next).then(() => room && mine === nth && stage === 'lobby' && current === next && start(saved, from), () => renew() || (hint.textContent = t('Не получилось загрузить игру. Проверь интернет')));
       return;
     }
     const play = saved ? reread(current, saved) : null;
@@ -306,6 +306,7 @@ export function createTv({ view, calm }) {
       forget();
       return;
     }
+    paused = null; // только теперь: пока игра загружалась, страницу могли открыть заново
     stage = 'game';
     options = chosen();
     room.seat(false, MOST);
@@ -440,7 +441,6 @@ export function createTv({ view, calm }) {
 
   function resume() {
     const { game, options: rules, play, people } = paused;
-    paused = null;
     current = findGame(game);
     options = rules;
     room.gather(people);
