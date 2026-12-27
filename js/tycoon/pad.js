@@ -254,11 +254,12 @@ export function createTycoonPad({ view, calm, root, act, cheers, headline }) {
   }
 
   function showWait({ busy, hold, game, phase }, i) {
-    const { turn, players, deals } = game, name = players[turn].name, man = players[i], sentDeal = deals.find(({ from }) => from === i);
-    const lost = now.people.every(({ id, on }) => id !== now.play.ids[turn] || !on);
+    const { turn, players, deals, debt } = game, man = players[i], sentDeal = deals.find(({ from }) => from === i);
+    const who = phase === 'debt' && debt ? debt.from : turn, { name } = players[who]; // ждём того, чей ход, а с долгом — должника
+    const lost = now.people.every(({ id, on }) => id !== now.play.ids[who] || !on);
     if (man.out) say(t('Банкрот'), t('Досматривай на телевизоре и кидай помидоры'));
-    else if (turn === i) say(t('Твой ход!'), t('Смотри на телевизор'));
-    else say(t('Ходит {name}', { name }), lost ? t('Не в сети, ждём') : hold ? t('Трясёт кубики…') : phase === 'ready' && !busy ? t('Берёт кубики') : phase === 'offer' ? t('Думает, покупать ли') : phase === 'debt' ? t('Ищет, чем заплатить') : t('Смотри на телевизор'));
+    else if (who === i) say(t('Твой ход!'), t('Смотри на телевизор'));
+    else say(who === turn ? t('Ходит {name}', { name }) : name, lost ? t('Не в сети, ждём') : hold ? t('Трясёт кубики…') : phase === 'ready' && !busy ? t('Берёт кубики') : phase === 'offer' ? t('Думает, покупать ли') : phase === 'debt' ? t('Ищет, чем заплатить') : t('Смотри на телевизор'));
     if (sentDeal) fillNote(tally, [t('Ждём ответа: {name}', { name: players[sentDeal.to].name })]);
     if (lost && leads() && !busy && ['ready', 'offer', 'debt'].includes(phase)) fillKey(firstKey, t('Передать ход дальше'));
   }

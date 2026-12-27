@@ -387,11 +387,13 @@ export function quit(game, i = game.debt && game.debt.from) {
   game.deals = game.deals.filter((one) => fair(game, one));
   if (game.lot && game.lot.who === i) Object.assign(game.lot, { who: BANK, price: 0 });
   if (debt) game.debt = null;
+  game.todo = game.todo.filter((one) => one.from !== i); // платить он больше не будет
   game.todo.concat(game.debt || []).forEach((one) => one.to === i && (one.to = BANK)); // кому платили, тот вышел
   if (i === game.turn) {
     // Чужой ход не трогаем, а свой заканчиваем.
     Object.assign(game, { todo: [{ do: 'end' }], again: false, phase: 'busy', lot: null });
   } else if (alive(game).length < 2) Object.assign(game, { todo: [{ do: 'end' }], phase: 'busy', lot: null });
+  else if (debt) game.phase = 'busy'; // должник был не тот, чей ход: ход идёт дальше с того места, где ждали денег
   return { do: 'broke', i, to: heir, sum, cells: mine };
 }
 

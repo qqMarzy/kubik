@@ -94,7 +94,7 @@ export function createTycoon({ view, calm }) {
       renderSetup();
       return;
     }
-    const { phase, turn, debt } = game, man = game.players[turn], over = phase === 'over';
+    const { phase, turn, debt } = game, man = game.players[debt ? debt.from : turn], over = phase === 'over';
     root.dataset.scene = phase;
     headline.textContent = over ? t('Победа!') : game.laps ? t('Круг {n} из {all}', { n: Math.min(game.lap, game.laps), all: game.laps }) : t('Круг {n}', { n: game.lap });
     bar.classList.toggle('hot', over);

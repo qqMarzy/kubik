@@ -19,7 +19,7 @@
 // 13. Вечер игр: на картах клеткам не тесно и все дороги ведут к финишу, вечера заканчиваются вовремя.
 // 14. Правила одной игры в css не задевают другую.
 // 15. «Магнат»: монеты и дома не берутся из ниоткуда, партии на 2–8 игроков заканчиваются, у каждого места и
-//     сюрприза есть название и картинка.
+//     сюрприза есть название и картинка. Должник сдаётся в свой ход и в чужой, и игра идёт дальше.
 // 16. Сохранения: любое положение настоящей партии открывается снова, а запись другой версии или
 //     испорченная — нет; если проверка её всё же пропустила, партию можно доиграть.
 
@@ -834,7 +834,27 @@ console.log(`Таблица: ${THROWS.length} бросков, отпечаток
   });
   for (let n = 2; n <= 8; n++) for (const kind of [1, 2, 3]) if (kinds(n).length !== 3 || (optionsOf(n, kind).laps === 0) !== (kind === 3)) fail('«Магнат»: партия не та');
 
-  const cards = {}, seenDo = {};
+  // Сдача должника. from сдаётся, ход у Ани (0); дальше по очереди — платёж Вики (2) и конец хода, если их не отменили.
+  const broke = (names, from, to, paid = true) => {
+    const game = bank.newGame(names, { first: 0 }), [cell] = LOTS;
+    Object.assign(game.players[from], { cash: 10, keys: 1 });
+    game.own[cell] = from;
+    const debt = { from, to, sum: 30, why: 'birthday' };
+    Object.assign(game, { phase: 'debt', debt, todo: [Object.assign({ do: 'pay' }, debt)].concat(paid ? { do: 'pay', from: 2, to: 0, sum: 30, why: 'birthday' } : [], { do: 'end' }) });
+    const event = bank.quit(game), after = game.phase, did = [];
+    for (let next = bank.step(game); next && did.length < 9; next = bank.step(game)) did.push(next.do);
+    return [event.do, after, did.join('+'), game.phase, game.turn, game.players.map(({ cash, out }) => (out ? 'нет' : cash)).join('/'), game.own[cell], game.players[Math.max(to, 0)].keys].join(' ');
+  };
+  const names = ['Аня', 'Боря', 'Вика'];
+  for (const [text, has, wants] of [
+    ['в чужой ход: Аня получает своё и от Вики, ходит Вика', broke(names, 1, 0), 'broke busy pay+turn ready 2 1540/нет/1470 0 1'],
+    ['в свой ход: очередь отменяется, ходит Боря', broke(names, 0, 2), 'broke busy turn ready 1 нет/1500/1510 2 1'],
+    ['в чужой ход, должен банку: место снова ничьё', broke(names, 1, bank.BANK, false), 'broke busy turn ready 2 1500/нет/1500 -1 0'],
+    ['в чужой ход вдвоём: партия окончена', broke(names.slice(0, 2), 1, 0, false), 'broke busy over over 0 1510/нет 0 1'],
+    ['в свой ход вдвоём: партия окончена', broke(names.slice(0, 2), 0, 1, false), 'broke busy over over 0 нет/1510 1 1'],
+  ]) if (has !== wants) fail(`«Магнат»: сдача должника ${text}. Должно быть «${wants}», а вышло «${has}»`);
+
+  const cards = {}, seenDo = {}, quits = { own: 0, foreign: 0 };
   let parties = 0, turns = 0, full = 0, fullTurns = 0, wins = 0;
   for (let round = 0; round < 420; round++) {
     const n = 2 + (round % 7), kind = 1 + (round % 3), options = Object.assign(optionsOf(n, kind), { first: round % n });
@@ -876,6 +896,13 @@ console.log(`Таблица: ${THROWS.length} бросков, отпечаток
       look();
     });
 
+    /** Посреди чужого хода игрок i раздаёт почти всё, что у него есть: платить по сюрпризу ему станет нечем. */
+    const splurge = (i) => {
+      const to = pick(bank.alive(game)), give = LOTS.filter((cell) => game.own[cell] === i && setOf(cell).every((near) => !game.level[near]));
+      const id = bank.propose(game, { from: i, to, give, take: [], sum: Math.max(0, game.players[i].cash - any(60)) });
+      if (id) bank.accept(game, id);
+    };
+
     for (let left = 60000; game.phase !== 'over'; left--) {
       if (!left) {
         fail('«Магнат»: партия не заканчивается');
@@ -895,6 +922,8 @@ console.log(`Таблица: ${THROWS.length} бросков, отпечаток
         look();
         if (any(6) === 0) game = JSON.parse(JSON.stringify(game)); // страницу открыли заново
       } else if (phase === 'busy') {
+        const [due] = game.todo;
+        if (round % 4 === 0 && due.do === 'pay' && due.from !== turn && any(2)) splurge(due.from);
         const event = bank.step(game);
         if (!event) fail('«Магнат»: дел нет, а игра ждёт');
         seenDo[event.do] = 1;
@@ -915,15 +944,18 @@ console.log(`Таблица: ${THROWS.length} бросков, отпечаток
         const event = spent(bank.sold);
         if ((event.do === 'bought') !== (who >= 0) || (who >= 0 && (game.own[cell] !== who || game.players[who].cash !== before - price))) fail('«Магнат»: торги закончились не так');
       } else {
-        const { from, sum } = game.debt, able = man.cash + bank.reserve(game, from) >= sum;
-        if (from !== turn || man.cash >= sum) fail('«Магнат»: долг не у того');
+        const { from, sum } = game.debt, debtor = game.players[from], able = debtor.cash + bank.reserve(game, from) >= sum;
+        if (debtor.out || debtor.cash >= sum) fail('«Магнат»: долг не у того');
         if (spent(bank.raise, from, sum) !== able) fail('«Магнат»: собрать на долг получилось не так, как обещали');
         if (able) bank.settle(game);
         else {
           const event = spent(bank.quit);
           seenDo.broke = 1;
-          if (event.do !== 'broke' || !man.out) fail('«Магнат»: банкрот остался в игре');
+          quits[from === turn ? 'own' : 'foreign']++;
+          if (event.do !== 'broke' || !debtor.out) fail('«Магнат»: банкрот остался в игре');
+          if (game.turn !== turn || game.todo.some((one) => one.from === from || one.to === from)) fail('«Магнат»: после сдачи очередь не та');
         }
+        if (game.phase !== 'busy' || game.debt === undefined) fail('«Магнат»: после долга игра встала');
         look();
       }
     }
@@ -954,6 +986,8 @@ console.log(`Таблица: ${THROWS.length} бросков, отпечаток
   probe.pawned[one] = true;
   rent.push(bank.rentOf(probe, one), bank.barrier(probe, 0, SETS[1][1]));
   if (rent.join() !== '10,30,45,20,60,108,0,pawn') fail(`«Магнат»: плата не такая: ${rent}`);
+  if (!quits.foreign) fail('«Магнат»: никто не сдался в чужой ход');
+  console.log(`«Магнат»: сдались в свой ход ${quits.own}, в чужой ${quits.foreign}, и партии шли дальше`);
   console.log(`«Магнат»: партий ${parties}, ходов ${Math.round(turns / parties)}, в полной — ${Math.round(fullTurns / full)}, первый побеждает в ${Math.round((wins / parties) * 100)}%`);
 }
 
@@ -998,7 +1032,6 @@ console.log(`Таблица: ${THROWS.length} бросков, отпечаток
     tycoon({ game }) {
       for (let left = 90000; game.phase !== 'over'; left--) {
         if (!left) throw few('«Магнат»');
-        if (game.phase === 'debt' && !game.debt) return; // ошибка в quit(), до неё дойдёт очередь
         if (game.phase === 'ready') bank.roll(game, [fairValue(), fairValue()]);
         else if (game.phase === 'busy') bank.step(game);
         else if (game.phase === 'offer') bank.buy(game) || bank.decline(game);

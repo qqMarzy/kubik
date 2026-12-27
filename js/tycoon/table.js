@@ -148,6 +148,12 @@ export function createTable({ view, calm, root, places, pads = false, onChange }
   /** Про того, чей ход. */
   const tell = (small) => say(nameOf(game.turn), small, HUES[game.turn]);
 
+  /** Кому не хватает денег и сколько: из-за сюрприза должником бывает и тот, чей ход не сейчас. */
+  function dun() {
+    const { from, sum } = game.debt;
+    say(nameOf(from), t('Нужно {sum}, не хватает {n}', { sum: format(sum), n: format(Math.max(0, sum - game.players[from].cash)) }), HUES[from]);
+  }
+
   /** Коротко о том, что сделали не в свой ход. */
   function whisper(text) {
     wire.textContent = text;
@@ -350,7 +356,7 @@ export function createTable({ view, calm, root, places, pads = false, onChange }
     } else if (phase === 'offer') offer();
     else if (phase === 'lot') openLot(FIRST);
     else if (phase === 'debt') {
-      tell(t('Нужно {sum}, не хватает {n}', { sum: format(game.debt.sum), n: format(game.debt.sum - man.cash) }));
+      dun();
       sound.wrong();
     } else if (phase === 'over') finale();
   }
@@ -782,7 +788,7 @@ export function createTable({ view, calm, root, places, pads = false, onChange }
       const { phase, turn } = game;
       if (phase === 'ready') tell(game.players[turn].stuck ? t('В лифте! Двери откроет дубль') : pads ? t('Кубики в телефоне — бросай!') : t('Нажми, чтобы бросить'));
       else if (phase === 'offer') tell(t('Свободно! Берёшь?'));
-      else if (phase === 'debt') tell(t('Нужно {sum}, не хватает {n}', { sum: format(game.debt.sum), n: format(Math.max(0, game.debt.sum - game.players[turn].cash)) }));
+      else if (phase === 'debt') dun();
     },
 
     /** Сменился язык: всё на доске и на плитках пишем заново. */
