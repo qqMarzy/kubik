@@ -1,0 +1,21 @@
+// Настройки пробного сайта на Cloudflare: игра и сервер по одному адресу. Собирает его сам Cloudflare
+// после каждого пуша в stage-2-relay, на сайт для всех это не влияет. Что нажать в его кабинете — в README.
+{
+  "name": "kubik-test", // то же имя, что в кабинете: иначе сборка не пойдёт
+  "main": "worker.js",
+  "compatibility_date": "2026-12-17", // каким правилам платформы следовать; новые сами не включатся
+  "workers_dev": true, // адрес kubik-test.….workers.dev
+  "preview_urls": false, // по адресу на каждую сборку не нужно
+
+  // Файлы игры — весь репозиторий, кроме названного в .assetsignore.
+  "assets": { "directory": ".." },
+
+  // Объекты с памятью. На бесплатном тарифе бывают только такие, на SQLite.
+  "durable_objects": { "bindings": [{ "name": "PULSE", "class_name": "Pulse" }] },
+  "exports": { "Pulse": { "type": "durable-object", "storage": "sqlite" } },
+
+  "version_metadata": { "binding": "BUILD" }, // когда собрано: видно на /health
+
+  // Журнал выключен: туда попали бы сетевые адреса тех, кто играет.
+  "observability": { "enabled": false }
+}
