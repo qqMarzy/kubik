@@ -298,10 +298,15 @@ export function createPad({ view, calm }) {
     else showCode(why === 'none' ? t('Комнаты с таким кодом нет. Сверь с экраном') : t('На телевизоре теперь другой код'));
   }
 
-  /** Разорвать связь с телевизором. */
+  /** Разорвать связь с телевизором. Забываем её раньше, чем закрываем: последние её вести нас уже не касаются. */
   function drop() {
-    if (guest) guest.close();
+    const old = guest;
     guest = null;
+    if (old) {
+      old.close();
+      settings.close(); // и в листах то, чего больше нет
+      if (sheet.open) sheet.close();
+    }
     state = null;
     inside = taken = quiet = false;
     waiting = '';
@@ -579,9 +584,9 @@ export function createPad({ view, calm }) {
     return sheet;
   }
 
-  /** Ведущий отсюда же настраивает звук и язык телевизора. */
+  /** Владелец отсюда же настраивает звук и язык телевизора. Права могут и перейти, пока лист открыт. */
   function openSettings() {
-    const leads = guest && state && state.sound && guest.owner.id === me.id;
+    const leads = () => guest && state && state.sound && guest.owner.id === me.id;
     // Не ждём ответа телевизора, чтобы кнопка переключилась сразу.
     const turnSound = (key, value) => {
       state.sound.on[key] = value;
@@ -591,7 +596,7 @@ export function createPad({ view, calm }) {
       state.lang = id;
       guest.act({ do: 'lang', id });
     };
-    settings.open({ pad: true, room: owner.items, tv: leads ? () => Object.assign({ turn: turnSound, speak, lang: state.lang }, state.sound) : null });
+    settings.open({ pad: true, room: owner.items, tv: () => (leads() ? Object.assign({ turn: turnSound, speak, lang: state.lang }, state.sound) : null) });
   }
 
   function goHome() {

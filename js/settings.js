@@ -12,7 +12,7 @@ const SWITCHES = [
 const SHAKE = [{ key: 'shake', name: () => t('Встряхнуть телефон'), state: (on) => (on ? t('включено') : t('выключено')) }];
 
 const sheet = document.getElementById('settings');
-let remote = null; // управление телевизором с телефона владельца: () => ({ on, locked, turn(что, да или нет), lang, speak(язык) })
+let remote = () => null; // управление телевизором с телефона владельца: () => ({ on, locked, turn(что, да или нет), lang, speak(язык) }) или null
 let room = () => []; // раздел «Комната»: [{ key, name, state, on, off, run(), leaves }]; off — нажать нельзя, leaves — откроется другой лист
 let mute = false; // на джойстике музыки нет, она играет на телевизоре
 let drawn = ''; // что известно о телевизоре на нарисованном листе
@@ -34,7 +34,7 @@ const voices = (where, chosen, label) => `
   </div>`}`;
 
 /** Что известно о телевизоре и комнате: поменялось — лист пора нарисовать заново. */
-const known = () => JSON.stringify([remote && remote(), room()]);
+const known = () => JSON.stringify([remote(), room()]);
 
 /** Кнопки комнаты по две в ряд. Что включено, то ярче, а остальные просто кнопки. */
 const rooms = (items) => (!items.length ? '' : `
@@ -44,7 +44,7 @@ const rooms = (items) => (!items.length ? '' : `
   </div>`);
 
 function draw() {
-  const tv = remote && remote();
+  const tv = remote();
   drawn = known();
   sheet.innerHTML = `
     <h2>${t('Настройки')}</h2>
@@ -65,15 +65,15 @@ sheet.addEventListener('click', async (event) => {
   const button = event.target.closest('button');
   if (event.target === sheet || (button && button.hasAttribute('data-close'))) sheet.close();
   if (!button) return;
-  const { list: other, voice } = button.dataset;
+  const { list: other, voice } = button.dataset, tv = remote();
   if (other) {
     list = list === other ? '' : other;
     draw();
     sheet.querySelector(`[data-list="${other}"]`).focus({ preventScroll: true });
   } else if (voice) {
     list = '';
-    if (voice === 'tv') remote().speak(button.lang);
-    else lang.choose(button.lang);
+    if (voice === 'here') lang.choose(button.lang);
+    else if (tv) tv.speak(button.lang);
     draw();
     sheet.querySelector(`[data-list="${voice}"]`).focus({ preventScroll: true });
   } else if (button.dataset.room) {
@@ -85,15 +85,15 @@ sheet.addEventListener('click', async (event) => {
   const key = button.dataset.switch, value = button.getAttribute('aria-pressed') !== 'true';
   const { where } = button.parentElement.dataset;
   if (key === 'shake') refused = !(await shake.turn(value));
-  else if (where === 'tv') remote().turn(key, value);
-  else sound.turn(key, value);
+  else if (where === 'here') sound.turn(key, value);
+  else if (tv) tv.turn(key, value);
   draw();
   sheet.querySelector(`[data-where="${where}"] [data-switch="${key}"]`).focus({ preventScroll: true });
 });
 
 export const settings = {
   /** pad — это джойстик; tv и room — см. наверху, только для владельца комнаты. */
-  open({ pad = false, tv = null, room: items = () => [] } = {}) {
+  open({ pad = false, tv = () => null, room: items = () => [] } = {}) {
     mute = pad;
     remote = tv;
     room = items;
