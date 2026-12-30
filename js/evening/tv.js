@@ -200,14 +200,14 @@ export function createEveningTv({ view, calm, root, changed, tell }) {
   /** Дождаться ответа игрока who; null — не дождались. */
   function want(who, kind, seconds, data = {}) {
     return new Promise((done) => {
-      const mine = (wanted = { n: ++asked, who, kind, data, until: Date.now() + seconds * 1000, answer: null, timer: 0 });
+      const mine = (wanted = { n: ++asked, who, kind, data, until: Date.now() + seconds * 1000, answer: null, timer: 0 }), me = life;
       mine.answer = (value) => {
         if (wanted !== mine) return;
         clearTimeout(mine.timer);
         wanted = null;
         nudged = false;
         burn(0);
-        done(value);
+        if (me === life) done(value); // вечер убрали: стола уже нет, ходить дальше некому
       };
       hasten();
       tellStatus();
