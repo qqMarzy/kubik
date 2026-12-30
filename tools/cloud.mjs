@@ -154,6 +154,7 @@ export function createCloud(server, settings, clock) {
       const { reply } = this.object;
       if (reply && data === reply.request) {
         this.answered = new Date(clock.time); // ответила сама платформа: объект об этом не узнает
+        this.object.pings++;
         this.send(reply.response);
       } else run(this.object, (code) => code.webSocketMessage(this, data));
     }
@@ -195,7 +196,7 @@ export function createCloud(server, settings, clock) {
   /** Диск и будильник переживают всё, соединения — только сон, а сам код — ничего. */
   function objectOf(kind, name) {
     const key = `${kind} ${name}`;
-    if (!objects.has(key)) objects.set(key, { kind, name, disk: new Map(), alarm: null, lines: new Set(), code: null, life: null, heard: 0, reply: null, writes: 0, calls: 0, rings: 0 });
+    if (!objects.has(key)) objects.set(key, { kind, name, disk: new Map(), alarm: null, lines: new Set(), code: null, life: null, heard: 0, reply: null, writes: 0, calls: 0, rings: 0, pings: 0 });
     return objects.get(key);
   }
 
@@ -349,7 +350,7 @@ export function createCloud(server, settings, clock) {
 
     /** Что лежит на диске: пустых не считаем. */
     stored: (kind) => all(kind).filter(({ disk }) => disk.size).map(({ name, disk }) => ({ name, data: Object.fromEntries(disk) })),
-    /** Сколько было запросов и записок к объектам (calls), будильников (rings) и записей на диск (writes). */
+    /** Сколько было запросов и записок к объектам (calls), вопросов «на месте ли ты» (pings), будильников (rings) и записей на диск (writes). */
     count: (kind, what = 'calls') => all(kind).reduce((sum, object) => sum + object[what], 0),
 
     close() {

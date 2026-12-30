@@ -930,7 +930,10 @@ async function party(names, play) {
         compose: () => ({ stage: 'lobby', play: tv.play }),
         onAct: ({ id }, { n }) => tv.acts.push([id, n]),
         onEnd: (why) => (tv.over = why),
-        onLink: (n) => (tv.linked = n),
+        onLink(n) {
+          tv.linked = n;
+          if (!n) tv.vote = null; // так же делают и страницы: вернётся связь — сервер расскажет заново
+        },
         onVote: (vote) => (tv.vote = vote),
         onPeople() {}, onKeys() {}, onNewer() {}, onDoor() {},
       });
@@ -950,7 +953,10 @@ async function party(names, play) {
         onRoom: (next) => (pad.key = next),
         onState: (state) => (pad.state = state),
         onQuiet: (quiet) => (pad.quiet = quiet),
-        onLink: (n) => (pad.linked = n),
+        onLink(n) {
+          pad.linked = n;
+          if (!n) pad.vote = null;
+        },
         onOwner: ({ id }) => (pad.owner = id),
         onWait: (why) => pad.waits.push(why),
         onEnd: (why) => (pad.over = why),
@@ -1004,12 +1010,53 @@ cases['Телевизор: обрыв, перезагрузка, вторая в
   if (!again.linked || second.over !== 'taken') fail('вернуть комнату в первую вкладку не вышло');
 });
 
-cases['Телевизор: пустое приглашение почти ничего не стоит'] = () => party([], async ({ tv, cloud, pass }) => {
-  const all = () => cloud.count('Room') + cloud.count('Room', 'rings');
+cases['Сколько стоит приставка: пустое приглашение и партия'] = () => party([], async ({ tv, cloud, pass, phone }) => {
+  const calls = () => cloud.count('Room') + cloud.count('Room', 'rings'), pings = () => cloud.count('Room', 'pings');
   await pass(10 * SECOND);
-  const calls = all();
+  const [woken, asked] = [calls(), pings()];
   await pass(HOUR);
-  if (!tv.linked || all() - calls > 2) fail(`за час пустого приглашения комнату будили ${all() - calls} раз`);
+  const cost = calls() - woken + (pings() - asked) / 20; // двадцать записок — один оплаченный запрос
+  if (!tv.linked || calls() - woken > 2 || cost > 20) fail(`за час пустого приглашения комнату будили ${calls() - woken} раз, оплаченных запросов ${cost}`);
+  await phone('Аня');
+  await phone('Боря');
+  const before = pings();
+  await pass(10 * MINUTE);
+  if (pings() !== before) fail('кто-то играет, а страницы всё равно спрашивают, на месте ли сервер');
+});
+
+cases['Соединение пропало молча: за сколько это видно'] = () => party(['Аня', 'Боря'], async ({ tv, pass, browser }, anya, borya) => {
+  /** Сколько секунд прошло, пока это не заметили. */
+  const until = async (test) => {
+    let ms = 0;
+    for (; !test() && ms < MINUTE; ms += 100) await pass(100);
+    return ms / SECOND;
+  };
+  const vanish = async (own) => {
+    browser.dark.add(own);
+    await browser.cut(own, true);
+  };
+  const heal = async () => {
+    browser.dark.clear();
+    await browser.wake();
+    await pass(20 * SECOND);
+  };
+  const { pass: own } = borya.key, { pass: big } = tv.room.save().key, worst = [0, 0];
+  for (let shift = 0; shift < 4; shift++) { // телефон и телевизор напоминают о себе раз в четыре секунды: пробуем с разных мест
+    await pass(shift * SECOND + 100);
+    await vanish(own);
+    worst[0] = Math.max(worst[0], await until(() => !tv.room.people[1].on));
+    await heal();
+    await vanish(big);
+    worst[1] = Math.max(worst[1], await until(() => anya.quiet));
+    await heal();
+  }
+  if (worst[0] > 11 || worst[1] > 10) fail(`телевизор заметил пропажу телефона за ${worst[0]} с, а телефон — телевизора за ${worst[1]} с`);
+  anya.guest.close();
+  borya.guest.close();
+  await pass(MINUTE);
+  await vanish(big);
+  const alone = await until(() => !tv.linked);
+  if (alone > 15) fail(`в пустом приглашении телевизор заметил, что связи нет, за ${alone} с`);
 });
 
 cases['Телевизор: новая комната'] = () => party([], async ({ tv, cloud, pass, screen, browser }) => {
@@ -1375,6 +1422,167 @@ export async function evening(number, stats) {
   });
 }
 
+const HABITS = {
+  enter: 12, reload: 6, press: 24, cut: 6, dark: 3, light: 8, order: 9, vote: 12, ballot: 14, leave: 2, table: 4, finish: 9, screen: 3, crash: 2, fuse: 2, sleep: 2, ring: 2, time: 16,
+};
+const SACK = Object.keys(HABITS).flatMap((name) => Array(HABITS[name]).fill(name));
+
+/**
+ * Такой же вечер, но телевизор и телефоны настоящие, из js/party: обрывы, перезагрузки, исключения и голосования вперемешку
+ * с нажатиями. В конце, когда всё успокоилось, телевизор, телефоны и сервер должны думать одинаково, а каждое нажатие —
+ * дойти ровно один раз.
+ */
+export async function gathering(number, stats) {
+  seed = Math.imul(number, 2246822519) >>> 0;
+  const { random: real } = Math;
+  Math.random = chance; // страницы ждут случайное время: пусть и оно повторяется
+  await party([], async (world) => {
+    const { cloud, browser, pass, phone, screen, record } = world, { dark } = browser;
+    const count = (what) => (stats[what] = (stats[what] || 0) + 1);
+    const wrong = (what) => fail(`вечер со страницами № ${number}, ${step}: ${what}`);
+    const people = Array.from({ length: 2 + random(5) }, (_, i) => ({ name: `№ ${i + 1}`, mark: mark(), door: null, pad: null, key: null })), screens = [world.tv];
+    let step = 'начало', open = true, last = 0;
+    const some = (test) => one(people.filter(test).concat(null)) || people.find(test), live = ({ pad }) => Boolean(pad) && !pad.over;
+    const boss = () => people.find((guest) => live(guest) && guest.pad.key && guest.pad.owner === guest.pad.key.id);
+
+    /** Открыть страницу: своим пропуском, а если его нет или он отозван — по коду, который в адресе. */
+    async function visit(guest) {
+      if (guest.pad) guest.pad.guest.close();
+      guest.pad = Object.assign(await phone(guest.name, guest.key || Object.assign({ mark: guest.mark }, guest.door)), { sent: [], orders: 0 });
+    }
+    /** Кого убрали, у того пропуска больше нет. */
+    function look() {
+      people.forEach((guest) => {
+        const { pad } = guest;
+        if (!pad) return;
+        guest.key = pad.over ? null : pad.key || guest.key;
+        if (!pad.over) return;
+        count(pad.over);
+        pad.guest.close();
+        guest.pad = null;
+      });
+      const seen = world.tv.acts.map(([, n]) => n);
+      if (new Set(seen).size !== seen.length) wrong('одно нажатие сработало дважды');
+    }
+
+    const steps = {
+      async enter() {
+        const guest = some((it) => !it.pad), { code, ticket } = world.tv.room.door || {};
+        if (!guest || !(guest.key || code)) return;
+        guest.door = { code, ticket }; // навели камеру на экран
+        await visit(guest);
+      },
+      async reload() {
+        const guest = some(live);
+        if (guest) await visit(guest);
+      },
+      press() {
+        const guest = some(live);
+        if (!guest) return;
+        guest.pad.sent.push(++last);
+        guest.pad.guest.act({ n: last });
+        count('нажатий');
+      },
+      async cut() {
+        const guest = some(({ key }) => key), { pass: own } = chance() < 0.25 || !guest ? world.tv.room.save().key : guest.key;
+        if (own) await browser.cut(own, chance() < 0.5);
+      },
+      async dark() {
+        const guest = some(({ key }) => key), { pass: own } = chance() < 0.25 || !guest ? world.tv.room.save().key : guest.key;
+        if (!own) return;
+        dark.add(own);
+        if (chance() < 0.5) await browser.cut(own);
+      },
+      async light() {
+        dark.clear();
+        if (chance() < 0.5) await browser.wake();
+      },
+      order() {
+        const guest = boss(), other = one(people), t = one(['give', 'kick', 'ban', 'unban', 'code', 'hide', 'shut']);
+        if (!guest) return;
+        const known = Object.keys(record().phones);
+        guest.pad.orders++;
+        guest.pad.guest.order(t, { id: other.pad && other.pad.key ? other.pad.key.id : one(known), on: chance() < 0.3 });
+        count('команд');
+      },
+      async vote() {
+        const guest = some(live), other = some(live);
+        if (!guest || !other.pad.key) return;
+        const { vote: before } = record();
+        guest.pad.guest.propose(other.pad.key.id);
+        await pass(0);
+        if (!before && record().vote) count('голосований');
+      },
+      ballot() {
+        const guest = some((it) => live(it) && it.pad.vote && it.pad.vote.can);
+        if (!guest) return;
+        guest.pad.guest.ballot(guest.pad.vote.vote, chance() < 0.7);
+        count('голосов');
+      },
+      leave() {
+        const guest = some(live);
+        if (!guest) return;
+        guest.pad.guest.leave();
+        guest.pad.guest.close();
+        guest.pad = null;
+      },
+      table() {
+        open = !open;
+        world.tv.room.seat(open, 8);
+      },
+      finish: () => void world.tv.room.finish(),
+      async screen() {
+        const saved = world.tv.room.save();
+        if (!saved.key.pass) return;
+        world.tv.room.close(false);
+        screens.push(await screen(saved));
+        world.tv.room.seat(open, 8);
+        count('перезагрузок телевизора');
+      },
+      crash: () => void (count('аварий'), cloud.crash()),
+      fuse: () => cloud.fuse(1 + random(3), one(['Room', 'Room', 'Door'])),
+      sleep: () => cloud.sleep(),
+      ring: () => cloud.ring(),
+      time: () => pass(one([100, 700, 2 * SECOND, 6 * SECOND, 13 * SECOND, 40 * SECOND, 70 * SECOND])),
+    };
+
+    for (let i = 0; i < 90 && !process.exitCode; i++) {
+      step = one(SACK);
+      await steps[step]();
+      await pass(chance() < 0.5 ? 0 : 60);
+      look();
+      if (world.tv.over) return wrong(`телевизор потерял комнату: ${world.tv.over}`);
+    }
+
+    // Всё наладилось: сеть есть, сервер не падает, вход открыт.
+    step = 'конец вечера';
+    cloud.fuse(0);
+    dark.clear();
+    world.tv.room.seat(true, 8);
+    await pass(3 * MINUTE);
+    look();
+    await pass(SECOND);
+    const { tv } = world, { owner, room: { code, hidden, shut }, vote: poll } = record(), here = people.filter(live), done = new Set(screens.flatMap(({ acts }) => acts.map(([, n]) => n)));
+    const seated = tv.room.people.filter(({ on }) => on).map(({ id }) => id).sort().join(), waits = here.filter(({ pad }) => !pad.key);
+    if (seated !== here.filter(({ pad }) => pad.key).map(({ pad }) => pad.key.id).sort().join()) wrong(`за столом ${seated}, а страниц открыто ${here.map(({ pad }) => (pad.key ? pad.key.id : pad.waits.slice(-1)))}`);
+    if (waits.some(({ pad }) => !shut && !['closed', 'slow'].includes(pad.waits.slice(-1)[0]))) wrong(`вход открыт, а кто-то всё ещё снаружи: ${waits.map(({ name, pad }) => `${name} ${pad.waits.join() || 'не ответили'}`)}`);
+    if (poll || (tv.vote && !tv.vote.end)) wrong('голосование пережило свой срок, или телевизор о нём ещё пишет');
+    if (tv.room.host !== owner.id || tv.room.door.code !== code || tv.room.door.hidden !== hidden || tv.room.door.shut !== shut) wrong('телевизор и сервер думают о владельце или о коде разное');
+    here.filter(({ pad }) => pad.key).forEach(({ name, pad }) => {
+      const { guest, sent, orders, replies, quiet, linked, state } = pad, leads = pad.key.id === owner.id;
+      if (!linked || quiet || !state) wrong(`${name}: всё наладилось, а связи нет`);
+      if (pad.owner !== owner.id) wrong(`${name} считает владельцем не того`);
+      if (Boolean(guest.door) !== leads || (leads && guest.door.code !== code)) wrong(`${name}: код знает не только владелец, или он не тот`);
+      if (pad.vote && !pad.vote.end) wrong(`${name}: голосования нет, а телефон о нём ещё спрашивает`);
+      if (guest.waiting || sent.some((n) => !done.has(n))) wrong(`${name}: нажатие не дошло`);
+      if (orders !== replies.filter((one) => !/^(vote|ballot) /.test(one)).length) wrong(`${name}: команд ${orders}, а ответов ${replies.length}: ${replies}`);
+    });
+    count('вечеров');
+    return undefined;
+  });
+  Math.random = real;
+}
+
 /** evenings — сколько случайных вечеров, from — номер первого. */
 export async function checkRelay(evenings = 150, from = 1 + Math.floor(Math.random() * 1e6)) {
   let crashes = 0;
@@ -1390,8 +1598,10 @@ export async function checkRelay(evenings = 150, from = 1 + Math.floor(Math.rand
     process.exitCode = process.exitCode || failed;
   }
   const stats = {};
+  const list = (all) => Object.keys(all).map((what) => `${what} ${all[what]}`).join(', '), pages = {};
   for (let i = 0; i < evenings && !process.exitCode; i++) await evening(from + i, stats);
-  console.log(`Комнаты: ${Object.keys(cases).length} случаев, аварий на каждом шаге ${crashes}; случайных вечеров ${evenings}: ${Object.keys(stats).map((what) => `${what} ${stats[what]}`).join(', ')}`);
+  for (let i = 0; i < evenings / 3 && !process.exitCode; i++) await gathering(from + i, pages); // они дольше
+  console.log(`Комнаты: ${Object.keys(cases).length} случаев, аварий на каждом шаге ${crashes}; случайных вечеров ${evenings}: ${list(stats)}; со страницами — ${list(pages)}`);
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {

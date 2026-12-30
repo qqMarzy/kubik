@@ -53,10 +53,14 @@ export function createPad({ view, calm }) {
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.8 9.2a3.3 3.3 0 1 1 4.9 2.9c-1.1.6-1.7 1.3-1.7 2.4M12 18.2v.1"/></svg>
       </button>
     </header>
-    <div class="body"></div>
-    <div class="notes"><p class="alarm" role="status" hidden></p></div>`;
+    <div class="body"></div>`;
   translate(root);
-  const [bar, body, notes] = root.children, [alarm] = notes.children;
+  const [bar, body] = root.children, notes = document.getElementById('notes');
+  const alarm = document.createElement('p');
+  alarm.className = 'alarm';
+  alarm.setAttribute('role', 'status');
+  alarm.hidden = true;
+  notes.append(alarm);
   const headline = bar.children[1], help = bar.children[3];
   const sheet = document.getElementById('rules');
   const one = createHandful(view, 1, { calm }); // большой кубик улетает с главного экрана и возвращается
@@ -241,7 +245,7 @@ export function createPad({ view, calm }) {
         settings.refresh();
         render();
       },
-      onVote() {},
+      onVote: owner.onVote,
       onReply: owner.onReply,
       onNews: owner.onNews,
       onWait(why) {
@@ -261,6 +265,7 @@ export function createPad({ view, calm }) {
         if (Date.now() - me.time > FRESH) remember(); // игра идёт долго, а помним мы комнату не вечно
         render();
         settings.refresh();
+        owner.look();
         // В тебя попали помидором: он долетает и до телефона.
         if (!next.hit) return;
         if (hits >= 0 && next.hit.n !== hits && next.hit.to === me.id) smear();
@@ -273,6 +278,7 @@ export function createPad({ view, calm }) {
       onLink(n) {
         linked = n;
         if (n) waiting = '';
+        else owner.onVote({ end: 'off' }); // вернётся связь — сервер расскажет заново, если ещё голосуют
         render();
       },
     });
@@ -506,7 +512,7 @@ export function createPad({ view, calm }) {
     if (!pads[game.id]) {
       const place = document.createElement('section');
       place.className = `play ${game.id}-pad`;
-      root.insertBefore(place, notes);
+      root.append(place);
       const act = (what) => guest && guest.act(what);
       try {
         pads[game.id] = Object.assign(game.createPad({ view, calm, root: place, act, wire, cheers, headline: title }), { place });

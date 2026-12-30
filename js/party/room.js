@@ -14,7 +14,7 @@ import { t } from '../lang.js';
 
 const BEAT = 4000; // как часто напоминаем телефонам, что мы здесь
 const BLINK = 3000; // соединение закрылось: телефоны часто теряют сеть на мгновение, столько молчим об этом
-const GONE = 11000; // столько телефон молчит — он не на связи…
+const GONE = 10500; // столько телефон молчит — он не на связи…
 const FORGET = 40000; // …а столько — и до начала игры его место свободно
 const NAME = 12; // букв в имени
 const SOON = 20; // мс: несколько перемен подряд уходят одной запиской…
@@ -63,6 +63,7 @@ export function createRoom({ saved, compose, onPeople, onAct, onKeys, onNewer, o
   const names = {}; // как звали тех, кого владелец убрал…
   const outs = new Set(); // …и их номера
   const comers = {}; // номер телефона → под каким номером его исключали
+  const handled = {}; // …и последнее нажатие, которое мы сделали: помним, даже если места у него уже нет
   const sealing = createSeal(); // чем запечатываем личное
 
   const find = (id) => people.find((one) => one.id === id);
@@ -119,7 +120,7 @@ export function createRoom({ saved, compose, onPeople, onAct, onKeys, onNewer, o
       const seal = await sealing;
       last = Math.max(last + 1, Date.now());
       const acks = {}, pong = {}, extras = {}; // extras — что добавить кому-то одному
-      people.forEach((one) => (acks[one.id] = one.done));
+      people.forEach(({ id }) => (acks[id] = handled[id] || 0));
       people.forEach((one) => one.ping && (pong[one.id] = one.ping));
       people.forEach((one) => (one.ping = null));
       const add = (id, what) => (extras[id] = Object.assign({}, extras[id], what));
@@ -181,7 +182,7 @@ export function createRoom({ saved, compose, onPeople, onAct, onKeys, onNewer, o
   }
 
   /** stayed — страница у него так и была открыта: он не вошёл, а вернулся; key — открытый ключ, '' — у телефона его нет. */
-  const newcomer = (id, name = '') => ({ id, name, raw: null, lang: '', on: false, stayed: false, seen: Date.now(), lost: 0, done: 0, keyed: 0, ping: null, key: null });
+  const newcomer = (id, name = '') => ({ id, name, raw: null, lang: '', on: false, stayed: false, seen: Date.now(), lost: 0, keyed: 0, ping: null, key: null });
 
   /** Имя без лишних пробелов; двум Аням разные номера. */
   function naming(raw, id) {
@@ -316,9 +317,9 @@ export function createRoom({ saved, compose, onPeople, onAct, onKeys, onNewer, o
     const theirs = isKey(card.key) ? card.key : '', rekeyed = theirs !== one.key;
     one.key = theirs;
 
-    const fresh = (Array.isArray(card.acts) ? card.acts : []).filter((act) => Array.isArray(act) && act[0] > one.done);
+    const fresh = (Array.isArray(card.acts) ? card.acts : []).filter((act) => Array.isArray(act) && act[0] > (handled[id] || 0));
     for (const [n, act] of fresh) {
-      one.done = n;
+      handled[id] = n;
       if (act && act.do === 'wire') connect(one, act);
       else if (act && people.includes(one)) onAct(one, act);
     }
@@ -343,7 +344,7 @@ export function createRoom({ saved, compose, onPeople, onAct, onKeys, onNewer, o
     }
     Object.keys(refused).forEach((id) => now - refused[id].seen > GONE && delete refused[id]);
     if (news) changed();
-  }, 1000);
+  }, 500);
   const beat = setInterval(() => send(), BEAT);
 
   return {

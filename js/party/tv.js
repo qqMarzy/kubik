@@ -71,6 +71,11 @@ export function createTv({ view, calm }) {
   const $ = (selector) => root.querySelector(selector);
   const lobby = $('.lobby'), guests = $('.guests'), hint = $('.hint'), digits = $('.digits'), spot = $('.spot');
   const fullKey = $('.full'), reminder = $('.reminder'), exit = $('.exit'), elsewhere = $('.elsewhere');
+  const ballot = document.createElement('p');
+  ballot.className = 'ballot';
+  ballot.setAttribute('role', 'status');
+  ballot.hidden = true;
+  document.getElementById('notes').append(ballot);
 
   const dice = createDice(view, { calm });
   const tables = {}; // столы игр, которые уже открывали
@@ -93,6 +98,7 @@ export function createTv({ view, calm }) {
   let known = []; // чьи плитки уже показаны
   const stageFx = createCheerStage();
   let hit = { n: 0, to: '' }; // последний помидор: какой по счёту и в кого попал
+  let poll = null; // голосование за нового владельца, см. onVote в link.js
 
   // ---------- Комната ----------
 
@@ -115,13 +121,14 @@ export function createTv({ view, calm }) {
       onNewer: (version) => stage === 'lobby' && catchUp(version), // на телефоне игра новее
       onLink(n) {
         linked = n;
+        if (!n) showPoll(null); // вернётся связь — сервер расскажет заново
         showLobby();
       },
       onDoor() {
         showDoor();
         changed();
       },
-      onVote() {},
+      onVote: showPoll,
       onEnd,
       compose: () => ({
         stage,
@@ -170,6 +177,7 @@ export function createTv({ view, calm }) {
     dice.finish();
     dice.show(false);
     Promise.resolve(gone).then(() => room || view.draw({ dice: [] }));
+    showPoll(null);
     [lobby, reminder, exit].forEach((el) => el.classList.add('away'));
     Object.keys(tables).forEach((id) => tables[id].place.classList.add('away'));
     elsewhere.classList.remove('away');
@@ -188,6 +196,14 @@ export function createTv({ view, calm }) {
     digits.classList.toggle('empty', !shown);
     reminder.querySelector('b').textContent = shown ? spaced(code) : '';
     reminder.children[0].classList.toggle('away', !shown);
+  }
+
+  /** Голосуют за нового владельца: на телевизоре об этом одна строка, поверх приглашения и стола. */
+  function showPoll(next) {
+    poll = next && !next.end ? next : null;
+    const one = poll && room && room.people.find(({ id }) => id === poll.id);
+    ballot.hidden = !one;
+    if (one) ballot.textContent = poll.pair ? t('{name} просит управление комнатой', { name: one.name }) : t('Голосуем: новый владелец — {name}?', { name: one.name });
   }
 
   /** Стол текущей игры: создаём один раз и дальше только показываем. */
@@ -232,6 +248,7 @@ export function createTv({ view, calm }) {
   function onPeople() {
     if (stage === 'lobby' && isBack()) resume();
     lookAround();
+    showPoll(poll);
     if (stage === 'game') safely(() => table().people(room.people, room.host));
     else {
       showLobby();
@@ -580,6 +597,7 @@ export function createTv({ view, calm }) {
     Object.keys(tables).forEach((id) => safely(() => tables[id].relabel()));
     if (root.hidden || !room) return;
     showDoor();
+    showPoll(poll);
     showLobby();
     changed();
   });
@@ -652,6 +670,7 @@ export function createTv({ view, calm }) {
       stageFx.clear();
       if (room) room.close(false);
       room = null;
+      showPoll(null);
       dice.finish();
       dice.show(false);
       const back = stage === 'game' ? await clear(home) : { q: dice.turn, aim: aim() };
