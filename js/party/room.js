@@ -42,10 +42,11 @@ export const isRoom = ({ key, removed, crew, people, banned, played }) => fitsKe
  * onKeys(человек, рычаги) — где сейчас палец: их телефон шлёт потоком, пока идёт игра на ловкость;
  * onNewer(версия) — у телефона страница новее, чем здесь;
  * onDoor()    — код появился, сменился, скрыт или вход закрыт, см. door;
- * onVote(голосование) — см. link.js; onEnd(почему) — этой комнаты у нас больше нет;
+ * onVote(голосование) — см. link.js; onWait() — новые комнаты открывали слишком часто, сервер просит подождать;
+ * onEnd(почему) — этой комнаты у нас больше нет;
  * onLink(n)   — сколько серверов на связи: 0 — телевизор без интернета.
  */
-export function createRoom({ saved, compose, onPeople, onAct, onKeys, onNewer, onDoor, onVote, onEnd, onLink }) {
+export function createRoom({ saved, compose, onPeople, onAct, onKeys, onNewer, onDoor, onVote, onWait, onEnd, onLink }) {
   const me = Math.random().toString(36).slice(2, 10); // чтобы телефон заметил перезагрузку
   // После перезагрузки все заходят заново, это секунда, но порядок за столом остаётся прежним.
   const order = saved ? saved.people.map(({ id }) => id) : [];
@@ -106,6 +107,7 @@ export function createRoom({ saved, compose, onPeople, onAct, onKeys, onNewer, o
       send();
     },
     onVote,
+    onWait,
     onEnd,
     onChange(n) {
       linked = n;

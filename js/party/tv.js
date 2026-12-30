@@ -93,6 +93,7 @@ export function createTv({ view, calm }) {
   let alone = 0; // таймер: за столом никого нет
   let dozing = 0; // и у приглашения тоже
   let linked = 0; // сколько серверов на связи
+  let hasty = false; // новые комнаты открывали слишком часто: сервер просит подождать
   let opened = 0; // когда открыли комнату
   let nagging = 0;
   let known = []; // чьи плитки уже показаны
@@ -111,6 +112,7 @@ export function createTv({ view, calm }) {
     // телефон, а если никто не отзовётся, на экране приглашение.
     paused = !saved ? null : revive(saved.stage === 'game' ? Object.assign({ self: true, people: saved.room.people }, saved) : saved.paused);
     linked = 0;
+    hasty = false;
     opened = Date.now();
     known = [];
     room = createRoom({
@@ -121,6 +123,7 @@ export function createTv({ view, calm }) {
       onNewer: (version) => stage === 'lobby' && catchUp(version), // на телефоне игра новее
       onLink(n) {
         linked = n;
+        hasty = false;
         if (!n) showPoll(null); // вернётся связь — сервер расскажет заново
         showLobby();
       },
@@ -129,6 +132,10 @@ export function createTv({ view, calm }) {
         changed();
       },
       onVote: showPoll,
+      onWait() {
+        hasty = true;
+        showLobby();
+      },
       onEnd,
       compose: () => ({
         stage,
@@ -345,6 +352,7 @@ export function createTv({ view, calm }) {
   }
 
   function advice() {
+    if (hasty) return `${t('Слишком много попыток подряд')}. ${t('Попробую снова через минуту')}`;
     if (!linked) return Date.now() - opened < HOPE ? t('Подключаюсь…') : t('Нет связи. Проверь интернет на телевизоре');
     const { people, host, awaited } = room;
     const { min, max } = current, game = current.about(chosen());
