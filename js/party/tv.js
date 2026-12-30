@@ -4,22 +4,29 @@
 import { createDice } from '../dice/dice.js';
 import { createRoom, isCrowd, isRoom } from './room.js';
 import { createCheerStage, isCheer } from './cheers.js';
+import { createScreens } from './screens.js';
+import { createSecond } from './second.js';
 import { qrPicture } from './qr.js';
 import { GAMES, MOST, fetchAll, fetchGame, findGame, renew, settled, valuesOf } from '../games.js';
 import { listOf, memory, number, restore, stamp, text } from '../memory.js';
 import { picky, stayAwake } from '../awake.js';
 import { sound } from '../sound/sound.js';
 import { safely, sweep, within } from '../safe.js';
-import { catchUp, detour, strict } from './link.js';
+import { catchUp, detour, fitsKey, strict } from './link.js';
 import { spaced } from './code.js';
 import { lang, t, translate } from '../lang.js';
 
 const KEEP = 3 * 60 * 60 * 1000; // столько помним комнату и незаконченную партию: телевизор могли выключить
+const FRESH = 60 * 1000; // и так часто отмечаем, что всё ещё повторяем другой телевизор
 const HOPE = 12000; // столько ждём связи, прежде чем жаловаться
 const AWAY = 20000; // столько за столом нет ни одного телефона на связи — возвращаемся к приглашению
 const WARM = 15 * 60 * 1000; // столько партия ждёт телефоны, на которых осталась открыта, и продолжается сама
 const STUCK = 3; // секунд: дольше стол не убирается — значит, застрял
 const DOZE = 10 * 60 * 1000; // столько на приглашение никто не отвечает — телевизору можно погаснуть
+const STRIP = 7000; // столько видна новость о ещё одном телевизоре
+
+// Адрес с ?as=2 — это как будто другой телевизор: проверить их можно одному, в соседних окнах. У каждого своя память.
+const [PARTY, SCREEN] = ['party', 'screen'].map((name) => name + (new URLSearchParams(location.search).get('as') || ''));
 
 /**
  * Как выглядит запись о комнате, см. restore() в memory.js. У партии, которая лежит в ней, номер свой: не
@@ -31,6 +38,12 @@ const SAVE = {
   // Раньше в комнату возвращались по одному коду, а баны и голоса никто не считал.
   older: { 1: ({ room: { code, removed, crew, people }, ...rest }) => Object.assign(rest, { room: { key: { code }, removed, crew, people, banned: [], played: [] } }) },
 };
+
+/**
+ * А так — запись телевизора, который повторяет другой: чем вернуться в его комнату и что тот рассказал о партии. Вид того, что
+ * рассказал, — SAVE, но без ключа.
+ */
+const COPY = { version: 1, fits: ({ time, key }) => number(time) && fitsKey(key) };
 
 // Вместо QR-кода: вход закрыт — замок, код скрыт — перечёркнутый глаз.
 const LOCK = '<svg class="door-sign" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 10.5V7.8a4.5 4.5 0 0 1 9 0v2.7M12 14.6v2.2"/><rect x="5" y="10.5" width="14" height="10" rx="2.4"/></svg>';
@@ -54,6 +67,7 @@ export function createTv({ view, calm }) {
         <p data-t>нажми «Телевизор» и введи код:</p>
         <div class="digits"></div>
         <button class="other" data-t>Новая комната</button>
+        <button class="other twin" data-t hidden>Повторять другой телевизор</button>
       </div>
       <div class="spot"></div>
       <ol class="guests"></ol>
@@ -75,7 +89,8 @@ export function createTv({ view, calm }) {
   ballot.className = 'ballot';
   ballot.setAttribute('role', 'status');
   ballot.hidden = true;
-  document.getElementById('notes').append(ballot);
+  const strip = ballot.cloneNode();
+  document.getElementById('notes').append(ballot, strip);
 
   const dice = createDice(view, { calm });
   const tables = {}; // столы игр, которые уже открывали
@@ -100,6 +115,28 @@ export function createTv({ view, calm }) {
   const stageFx = createCheerStage();
   let hit = { n: 0, to: '' }; // последний помидор: какой по счёту и в кого попал
   let poll = null; // голосование за нового владельца, см. onVote в link.js
+  let gone = ''; // почему этот телевизор больше не повторяет другой: об этом скажет приглашение
+  let awake = true; // играет ли кто-нибудь: иначе и другим телевизорам пора гаснуть
+  let arrival = ''; // новость о другом телевизоре…
+  let telling = 0; // …и таймер: скоро она уйдёт
+
+  // Другие телевизоры, если мы основной: им — наша картинка. И наоборот: если основной не мы, второй экран ведёт second.js.
+  const screens = createScreens({
+    send: (...note) => Boolean(room) && room.picture(...note),
+    drop: (id) => room && room.drop(id),
+    onJoin: (no) => announce(t('Подключён экран {no}', { no })),
+  });
+  const second = createSecond({
+    place: root,
+    tv: () => document.documentElement.classList.contains('tv-set'),
+    calm,
+    isFull: () => isFull(),
+    goFull: () => goFull(),
+    onJoin: follow,
+    onTell: hear,
+    onLead() {},
+    onLeave: unfollow,
+  });
 
   // ---------- Комната ----------
 
@@ -137,6 +174,8 @@ export function createTv({ view, calm }) {
         showLobby();
       },
       onEnd,
+      onScreens: screens.show,
+      onAck: screens.hear,
       compose: () => ({
         stage,
         game: current.id,
@@ -165,29 +204,88 @@ export function createTv({ view, calm }) {
   /** Другая комната, с новым кодом: все входят заново. */
   function replace() {
     if (stage === 'game') invite();
+    screens.close();
     room.close(true);
-    memory.write('party', null);
+    memory.write(PARTY, null);
     open(null);
     reveal();
   }
 
   /** Приставку открыли в другой вкладке. Решает теперь она, а эта молчит и ничего не записывает. */
   function retire() {
-    room.close(false);
+    vacate(false);
+    elsewhere.classList.remove('away');
+  }
+
+  /** Своей комнаты на этом экране больше нет, и рисовать на нём нечего. forget — закрыть её и на сервере. */
+  function vacate(forget) {
+    screens.close();
+    announce('');
+    if (room) room.close(forget);
     room = null;
     paused = null;
-    const gone = stage === 'game' && clear(aim());
+    const left = stage === 'game' && clear(aim());
     stage = 'lobby';
     [nagging, alone, dozing].forEach(clearTimeout);
     stayAwake(false);
     sound.music(false);
     dice.finish();
     dice.show(false);
-    Promise.resolve(gone).then(() => room || view.draw({ dice: [] }));
+    Promise.resolve(left).then(() => room || view.draw({ dice: [] }));
     showPoll(null);
     [lobby, reminder, exit].forEach((el) => el.classList.add('away'));
     Object.keys(tables).forEach((id) => tables[id].place.classList.add('away'));
-    elsewhere.classList.remove('away');
+  }
+
+  /** Подключился ещё один телевизор. В приглашении об этом строка сверху, а в партии — там, где обычно код комнаты. */
+  function announce(text) {
+    arrival = text;
+    clearTimeout(telling);
+    if (text) telling = setTimeout(announce, STRIP, '');
+    strip.textContent = text;
+    strip.hidden = !text || stage === 'game';
+    showFull();
+  }
+
+  // ---------- Повторять другой телевизор ----------
+
+  /** Спросить код другого телевизора. Своя комната пока цела: вдруг передумают. */
+  function askOther() {
+    lobby.classList.add('away');
+    dice.finish();
+    dice.show(false);
+    view.draw({ dice: [] });
+    second.ask();
+  }
+
+  /** Нас впустили: дальше этот экран повторяет другой, а с ключом вернётся, даже если его выключат. */
+  function follow(key) {
+    vacate(true);
+    memory.write(PARTY, null);
+    memory.write(SCREEN, stamp({ time: Date.now(), key }, COPY));
+  }
+
+  /** Больше не повторяем: ушли сами, отключил владелец или той комнаты уже нет. */
+  function unfollow(why) {
+    if (why === 'taken') {
+      retire(); // запись общая: теперь она у той вкладки
+      return;
+    }
+    memory.write(SCREEN, null);
+    if (why === 'old') renew(); // сервер новее страницы
+    if (!room) {
+      gone = why;
+      open(null);
+    }
+    reveal();
+    rest();
+  }
+
+  /** Что рассказал основной телевизор кроме картинки. */
+  function hear(news) {
+    if (news.lang && !lang.chosen) lang.use(news.lang);
+    const copy = memory.read(SCREEN);
+    if (copy && Date.now() - copy.time > FRESH) memory.write(SCREEN, Object.assign(copy, { time: Date.now() }));
   }
 
   /** Код и QR-код. Сервер ещё не ответил — на их месте пусто, а скрыл владелец код или закрыл вход — так и скажем. */
@@ -201,6 +299,7 @@ export function createTv({ view, calm }) {
     translate($('.qr'));
     digits.innerHTML = (shown ? code : '      ').split('').map((sign) => `<b class="tile">${sign}</b>`).join('');
     digits.classList.toggle('empty', !shown);
+    $('.twin').hidden = !(room.door && room.door.tvs > 1);
     reminder.querySelector('b').textContent = shown ? spaced(code) : '';
     reminder.children[0].classList.toggle('away', !shown);
   }
@@ -234,7 +333,7 @@ export function createTv({ view, calm }) {
 
   /** Записать комнату и партию: страницу могут закрыть в любую секунду. */
   function remember() {
-    safely(() => memory.write('party', stamp({
+    safely(() => memory.write(PARTY, stamp({
       time: Date.now(),
       room: room.save(),
       stage,
@@ -244,7 +343,11 @@ export function createTv({ view, calm }) {
       play: stage === 'game' ? record() : null,
       paused,
     }, SAVE)));
+    tellScreens();
   }
+
+  /** Другим телевизорам, кроме картинки: на каком языке говорить и не пора ли гаснуть. */
+  const tellScreens = () => screens.tell({ lang: lang.id, awake });
 
   function changed() {
     if (!room) return;
@@ -356,6 +459,8 @@ export function createTv({ view, calm }) {
     if (!linked) return Date.now() - opened < HOPE ? t('Подключаюсь…') : t('Нет связи. Проверь интернет на телевизоре');
     const { people, host, awaited } = room;
     const { min, max } = current, game = current.about(chosen());
+    if (!people.length && gone === 'kick') return t('Владелец той комнаты отключил этот экран');
+    if (!people.length && gone && gone !== 'self') return t('Комната того телевизора закрыта');
     if (!people.length && offer()) return t('Прошлая партия не закончена. Её можно продолжить с телефона');
     if (!people.length) return lost ? t('Прошлая партия не открылась') : t('Кто войдёт раньше всех, тот и ведёт: выбирает игру и начинает');
     if (awaited) return t('Ждём владельца: {name}', { name: awaited.name });
@@ -561,10 +666,18 @@ export function createTv({ view, calm }) {
   function lookAround() {
     clearTimeout(alone);
     clearTimeout(dozing);
-    stayAwake(true, { tv: true });
+    light(true);
     if (room.people.some(({ on }) => on)) return;
     if (stage === 'game') alone = setTimeout(() => pause(true), room.people.length ? AWAY : 1200);
-    dozing = setTimeout(() => stayAwake(false), DOZE);
+    dozing = setTimeout(() => light(false), DOZE);
+  }
+
+  /** Не гаснуть — ни этому телевизору, ни тем, кто его повторяет. Или, наоборот, можно. */
+  function light(on) {
+    stayAwake(on, { tv: true });
+    if (on === awake) return;
+    awake = on;
+    tellScreens();
   }
 
   /** Большой кубик снова лежит на своём месте. */
@@ -596,9 +709,10 @@ export function createTv({ view, calm }) {
     fullKey.hidden = !small && !locked;
     act.textContent = !locked ? t('На весь экран') : small ? t('Полный экран и звук') : t('Включить звук');
     why.textContent = dims ? t('иначе телевизор погаснет') : '';
-    code.hidden = locked || dims;
+    code.hidden = Boolean(arrival) || locked || dims;
     wait.hidden = !code.hidden;
-    wait.textContent = dims ? t('Нажми ОК, иначе телевизор погаснет') : t('Звук включит кнопка ОК');
+    wait.classList.toggle('fresh', Boolean(arrival));
+    wait.textContent = arrival || (dims ? t('Нажми ОК, иначе телевизор погаснет') : t('Звук включит кнопка ОК'));
   }
   sound.watch(() => {
     if (root.hidden) return;
@@ -626,6 +740,7 @@ export function createTv({ view, calm }) {
     if (!root.hidden && event.key === 'Enter' && event.target === document.body) goFull();
   });
   $('.other').addEventListener('click', replace);
+  $('.twin').addEventListener('click', askOther);
   elsewhere.addEventListener('click', (event) => event.target.closest('button') && location.reload()); // партия записана: откроется снова и заберёт комнату
   exit.addEventListener('click', () => pause(false));
 
@@ -656,7 +771,15 @@ export function createTv({ view, calm }) {
       sound.music(true);
       showFull();
       fetchAll();
-      const last = memory.read('party'), saved = restore(last, SAVE);
+      wake();
+      const copy = strict && restore(memory.read(SCREEN), COPY);
+      if (copy && Date.now() - copy.time < KEEP) {
+        // Этот экран повторял другой телевизор. Выключали его или нет — пусть повторяет дальше.
+        vacate(false);
+        second.join(copy.key);
+        return;
+      }
+      const last = memory.read(PARTY), saved = restore(last, SAVE);
       if (saved && saved.lang && !lang.chosen) lang.use(saved.lang);
       try {
         open(saved && Date.now() - saved.time < KEEP ? saved : null);
@@ -668,7 +791,6 @@ export function createTv({ view, calm }) {
       }
       lost = lost || Boolean(!saved && last && (last.play || last.paused)); // комнату не узнать, а партия в ней была
       lookAround();
-      wake();
       reveal();
       rest(from && from.q);
       if (dice.value) count();
@@ -681,6 +803,8 @@ export function createTv({ view, calm }) {
       stayAwake(false);
       [nagging, alone, dozing].forEach(clearTimeout);
       stageFx.clear();
+      second.close();
+      screens.close();
       if (room) room.close(false);
       room = null;
       showPoll(null);

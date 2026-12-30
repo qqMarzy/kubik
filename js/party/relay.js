@@ -16,6 +16,10 @@ const WAKING = 2000; // …а если телефон только что раз
 const AGAIN = 15000; // не впустили — просимся снова через столько…
 const CALM = 60000; // …а если просились слишком часто — через столько
 const HEAVY = 256 * 1024; // байт в очереди: сеть не справляется, следующее состояние скажет то же самое
+// Сервер принимает от телевизора сорок записок в секунду, и куски картинки для других экранов — тоже записки. Поэтому они
+// подождут, если понадобится: ход и ответ телефону важнее.
+const RATE = 36, BURST = 60, SPARE = 12; // записок в секунду, сколько можно разом и сколько из них бережём для игры
+const ROOM = 64 * 1024; // байт в очереди: столько картинки не задержит чужой ход
 
 // Почему сервер закрыл соединение. Одни причины навсегда, после других приходим снова, остальное — просто обрыв.
 const ENDS = { 4401: 'pass', 4403: 'kick', 4409: 'taken', 4410: 'gone', 4423: 'ban', 4426: 'old' };
@@ -24,8 +28,8 @@ const LATER = { 4400: AGAIN, 4413: AGAIN, 4429: 30000 };
 const nothing = () => {};
 
 /** Что значат части, написано в link.js. */
-export function createRelay({ server, side, key, onRoom, onNote, onEnd, onChange, onDoor = nothing, onPeer = nothing, onOwner = nothing, onMain = nothing, onVote = nothing, onReply = nothing, onWait = nothing }) {
-  const tv = side === 'tv';
+export function createRelay({ server, side, key, onRoom, onNote, onEnd, onChange, onDoor = nothing, onPeer = nothing, onOwner = nothing, onMain = nothing, onVote = nothing, onReply = nothing, onWait = nothing, onScreens = nothing, onAck = nothing, onPicture = nothing }) {
+  const tv = side === 'tv', screen = side === 'screen';
   let { room, pass, id } = key; // наше место в комнате
   let outside = !pass || Boolean(key.code); // ещё не впустили. Пропуск есть, но набран код — вдруг он от другой комнаты
   let known = false; // сказали ли странице, что впустили
@@ -46,8 +50,17 @@ export function createRelay({ server, side, key, onRoom, onNote, onEnd, onChange
   let term = 0; // номер смены владельца
   let n = 0; // номер последней команды
   let orders = []; // команды владельца, на которые ещё нет ответа
+  let screens = []; // другие телевизоры: { id, no, on }; знают о них основной и владелец
+  let tvs = 1; // сколько телевизоров может быть в комнате
+  let purse = { left: BURST, at: 0 }; // сколько записок ещё можно
 
-  const say = (note) => ready && socket.readyState === 1 && socket.send(typeof note === 'string' ? note : JSON.stringify(note));
+  const say = (note) => {
+    if (!ready || socket.readyState !== 1) return false;
+    purse = { left: spare() - 1, at: Date.now() };
+    socket.send(typeof note === 'string' ? note : JSON.stringify(note));
+    return true;
+  };
+  const spare = () => Math.min(BURST, purse.left + ((Date.now() - purse.at) / 1000) * RATE);
 
   // ---------- Войти и подключиться ----------
 
@@ -60,14 +73,14 @@ export function createRelay({ server, side, key, onRoom, onNote, onEnd, onChange
     }
   }
 
-  /** Попроситься: телевизор — в новую комнату, телефон — туда, куда ведёт код. */
+  /** Попроситься: телевизор — в новую комнату, телефон и ещё один телевизор — туда, куда ведёт код. */
   async function ask() {
     const mine = ++tries;
     let answer;
     try {
       answer = tv
         ? await request('/v1/rooms', { v: VERSION })
-        : await request('/v1/join', { v: VERSION, as: 'phone', code: key.code, ticket: key.ticket, mark: key.mark, room });
+        : await request('/v1/join', { v: VERSION, as: screen ? 'screen' : 'phone', code: key.code, ticket: key.ticket, mark: key.mark, room });
     } catch (e) {
       answer = { why: 'down' };
     }
@@ -121,6 +134,7 @@ export function createRelay({ server, side, key, onRoom, onNote, onEnd, onChange
     hang();
     if (ready) {
       ready = false;
+      if (tv) gather([]); // картинку сейчас слать некому, а вернёмся — сервер назовёт всех заново
       onChange(0);
     }
     if (closed || over) return;
@@ -157,6 +171,11 @@ export function createRelay({ server, side, key, onRoom, onNote, onEnd, onChange
 
   const HEAR = {
     welcome(note) {
+      const { role = 'phone' } = note;
+      if (role !== { tv: 'main', screen: 'screen', pad: 'phone' }[side]) {
+        finish(role); // пока нас не было, основным стал другой телевизор — или, наоборот, мы
+        return;
+      }
       clearTimeout(timer);
       ready = true;
       since = Date.now();
@@ -170,10 +189,12 @@ export function createRelay({ server, side, key, onRoom, onNote, onEnd, onChange
         return;
       }
       if (tv) {
+        tvs = note.tvs || 1;
         HEAR.door(note);
         note.pads.forEach((pad) => onPeer(pad.id, pad.on, pad.out, ''));
         if (table) say(table);
       }
+      gather(note.screens || []);
       own(note);
       n = Math.max(n, note.n || 0);
       onMain(note.on);
@@ -181,12 +202,16 @@ export function createRelay({ server, side, key, onRoom, onNote, onEnd, onChange
       onChange(1);
       watch();
     },
-    door: ({ code, ticket, hidden, shut }) => onDoor({ code, ticket, hidden, shut }),
+    door: ({ code, ticket, hidden, shut }) => onDoor({ code, ticket, hidden, shut, tvs }),
     owner: ({ id: owner, term: next, why, wait }) => own({ owner, term: next, why, wait }),
     main: ({ on }) => onMain(on),
     pad: ({ id: pad, on, out = '', was = '' }) => onPeer(pad, on, out, was),
     msg: ({ d, from }) => onNote(d, from),
     vote: onVote,
+    screen({ id: who, no, on, out, ack }) {
+      if (ack !== undefined) onAck(who, ack);
+      else gather(screens.filter((one) => one.id !== who).concat(out ? [] : { id: who, no, on }), { id: who, no, on });
+    },
     re({ n: number, of, why = '', wait = 0 }) {
       const order = of ? { t: of } : orders.find((one) => one.n === number);
       if (!order) return; // о ней всё уже известно, см. own()
@@ -196,6 +221,12 @@ export function createRelay({ server, side, key, onRoom, onNote, onEnd, onChange
     bye: ({ code }) => lose(code),
   };
 
+  /** Какие ещё телевизоры есть в комнате. news — о каком из них новость. */
+  function gather(list, news = null) {
+    screens = list.sort((a, b) => a.no - b.no);
+    onScreens(screens, news);
+  }
+
   /** Сменился владелец — команды прежнего уже ни к чему, а у нового счёт свой. Если права он передал сам, это и есть ответ. */
   function own({ owner, term: next, why = '', wait = 0 }) {
     if (next !== term) {
@@ -204,6 +235,7 @@ export function createRelay({ server, side, key, onRoom, onNote, onEnd, onChange
       n = 0;
       term = next;
       stale.forEach((order) => onReply(order, order.t === 'give' && order.id === owner ? '' : 'owner', 0));
+      if (!tv && screens.length) gather([]); // о других телевизорах сервер рассказывает только владельцу
     }
     onOwner({ id: owner, term, why, wait });
   }
@@ -212,6 +244,10 @@ export function createRelay({ server, side, key, onRoom, onNote, onEnd, onChange
     heard = Date.now();
     asked = 0;
     if (data === 'pong') return;
+    if (data[0] !== '{') {
+      onPicture(data);
+      return;
+    }
     let note = null;
     try {
       note = JSON.parse(data);
@@ -296,6 +332,17 @@ export function createRelay({ server, side, key, onRoom, onNote, onEnd, onChange
       say(table);
     },
 
+    /**
+     * Кусок картинки для экранов to. heavy — может и подождать: такой уходит, только когда в очереди пусто. Вернёт, ушёл ли:
+     * нет — пусть попробуют чуть позже.
+     */
+    picture(text, to, heavy = false) {
+      if (!ready || socket.bufferedAmount > (heavy ? 0 : ROOM) || spare() < SPARE) return false;
+      return say(`pic ${to.join()}\n${text}`);
+    },
+    /** Экран показал всё до куска k; 0 — картинка сбилась, нужна целиком. */
+    ack: (k) => say({ t: 'ack', k }),
+
     /** Телефон замолчал: пусть сервер закроет его соединение. Пропуск действует, и он вернётся сам. */
     drop: (pad) => say({ t: 'drop', id: pad }),
 
@@ -305,7 +352,7 @@ export function createRelay({ server, side, key, onRoom, onNote, onEnd, onChange
     propose: (who) => say({ t: 'vote', term, id: who }),
     ballot: (vote, yes) => say({ t: 'ballot', vote, yes }),
 
-    /** Команда владельца: give, kick, ban, unban — кому; code; hide и shut — да или нет. Повторим, пока не ответят. */
+    /** Команда владельца: give, kick, ban, unban, off — кому; code; hide и shut — да или нет. Повторим, пока не ответят. */
     order(t, more) {
       const note = Object.assign({ t, term, n: ++n }, more);
       orders.push(note);

@@ -85,6 +85,91 @@
   visibility: hidden;
 }
 
+/* Код другого телевизора набирают пультом: слева — что набрали, справа — кнопки, шесть в ряд. */
+.join .back {
+  position: absolute;
+  top: calc(var(--u) * 2);
+  left: calc(var(--u) * 2);
+  width: calc(var(--u) * 8);
+  height: calc(var(--u) * 8);
+}
+
+.join .back svg {
+  width: calc(var(--u) * 4.4);
+  height: calc(var(--u) * 4.4);
+}
+
+.join-text {
+  position: absolute;
+  top: calc(50% - var(--u) * 27);
+  left: calc(50% - var(--u) * 80);
+  width: calc(var(--u) * 72);
+}
+
+.join h1 {
+  margin-bottom: calc(var(--u) * 2.4);
+  color: var(--flash);
+  font-size: calc(var(--u) * 6);
+  font-weight: 700;
+  line-height: 1.12;
+}
+
+.join p {
+  font-size: calc(var(--u) * 3.6);
+  font-weight: 500;
+  line-height: 1.42;
+}
+
+.join .typed {
+  min-height: calc(var(--u) * 11.6);
+  margin-top: calc(var(--u) * 4);
+}
+
+.join .message {
+  min-height: calc(var(--u) * 10);
+  margin-top: calc(var(--u) * 3);
+  color: var(--flash);
+}
+
+.join .signs {
+  position: absolute;
+  top: calc(50% - var(--u) * 28);
+  left: calc(50% + var(--u) * 2);
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  grid-gap: calc(var(--u) * 1.6);
+  width: calc(var(--u) * 78);
+}
+
+.join .signs .key {
+  --deep: calc(var(--u) * 0.8);
+  min-height: 0;
+  height: calc(var(--u) * 11.4);
+  border-radius: calc(var(--u) * 2);
+}
+
+.join .signs .key b {
+  font-size: calc(var(--u) * 5);
+}
+
+.join .signs .key:focus {
+  outline: calc(var(--u) * 0.7) solid var(--flash);
+  outline-offset: calc(var(--u) * 0.3);
+}
+
+.join .signs .wipe {
+  grid-column: 1 / -1;
+  height: calc(var(--u) * 9);
+}
+
+.join .signs .wipe b {
+  font-size: calc(var(--u) * 3.6);
+}
+
+.second .ballot {
+  position: absolute;
+}
+
 /* ---------- Телевизор: приглашение ---------- */
 
 .on-tv {
@@ -218,12 +303,14 @@
   font-weight: 600;
 }
 
-.tv .digits {
+.tv .digits,
+.typed {
   display: flex;
   margin-top: calc(var(--u) * 3);
 }
 
-.tv .digits b {
+.tv .digits b,
+.typed b {
   --deep: calc(var(--u) * 0.9);
   width: calc(var(--u) * 9.4);
   margin-right: calc(var(--u) * 1.3);
@@ -234,12 +321,14 @@
   text-align: center;
 }
 
-.tv .digits b:nth-child(3) {
+.tv .digits b:nth-child(3),
+.typed b:nth-child(3) {
   margin-right: calc(var(--u) * 3.6);
 }
 
 /* Кода ещё нет: на его месте пустые плитки. */
-.tv .digits.empty b {
+.tv .digits.empty b,
+.typed b:not(.full) {
   background: rgba(23, 15, 48, 0.1);
   box-shadow: inset 0 0 0 calc(var(--u) * 0.35) rgba(150, 132, 168, 0.32);
   color: transparent;
@@ -253,6 +342,10 @@
 
 .how.shut .closed {
   display: block;
+}
+
+.other + .other {
+  margin-left: calc(var(--u) * 3);
 }
 
 .other {
@@ -343,6 +436,7 @@
   transition: opacity 0.35s;
 }
 
+.reminder .fresh,
 .reminder b {
   color: var(--flash);
   font-weight: 600;
@@ -353,8 +447,7 @@
   opacity: 0;
 }
 
-/* Приставку открыли в другой вкладке: здесь остаётся только эта надпись. */
-/* Голосуют за нового владельца: на телевизоре об этом одна строка. */
+/* Голосуют за нового владельца или подключился ещё один телевизор: об этом одна строка. */
 .ballot {
   position: fixed;
   top: calc(var(--u) * 1.6);
@@ -370,6 +463,7 @@
   transform: translateX(-50%);
 }
 
+/* Приставку открыли в другой вкладке: здесь остаётся только эта надпись. */
 .elsewhere {
   display: flex;
   flex-direction: column;

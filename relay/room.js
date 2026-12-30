@@ -28,14 +28,19 @@ const DAY = 24 * HOUR; // старше комната живёт, только �
 const FRESH = 10 * MINUTE; // за столько в комнату входит не больше NEW новых
 const LATER = 2 * SECOND; // дверь не ответила — пробуем снова
 
-// Пределы.
+// Пределы. Сколько телевизоров, скажет тот, кто поставил сервер, см. SCREENS в wrangler.jsonc.
 const PHONES = 16; // телефонов на связи
 const NEW = 30;
 const GUESTS = 24; // соединений, которые ещё не представились
 const BANS = 100;
-const RECORDS = 300; // столько телефонов помним
+const RECORDS = 300; // столько телефонов помним…
+const PANES = 40; // …и столько экранов
 const ORDERS = 20; // команд владельца в минуту
-const FLOWS = { phone: { rate: 20, burst: 40, size: 8 * 1024 }, main: { rate: 40, burst: 80, size: 64 * 1024 } }; // записок в секунду
+const FLOWS = { // записок в секунду
+  phone: { rate: 20, burst: 40, size: 8 * 1024 },
+  main: { rate: 40, burst: 80, size: 64 * 1024 },
+  screen: { rate: 2, burst: 10, size: 1024 }, // экран только подтверждает, что показал
+};
 const LOST = 100; // столько лишних записок за 10 секунд — и полминуты без связи
 const GROUND = 30 * SECOND;
 
@@ -65,9 +70,10 @@ const isList = (value) => Array.isArray(value) && value.length <= 64 && value.ev
  *           { key, since }, у знакомого ещё { role, id }, у закрытого нами { gone: true }; heard() — когда платформа сама
  *           ответила ему на ping;
  * doors   — двери, см. door.js: claim, tell и drop(код, что сказать) → обещание;
- * digest(текст) — обещание отпечатка: сами пропуска и метки не храним.
+ * digest(текст) — обещание отпечатка: сами пропуска и метки не храним;
+ * tvs     — сколько телевизоров на связи, вместе с основным.
  */
-export function createRoom({ address, store, now, wake, lines, doors, digest }) {
+export function createRoom({ address, store, now, wake, lines, doors, digest, tvs = 8 }) {
   let S = null; // записи комнаты; null — такой комнаты нет
   let working = false; // занимаем новую дверь: команды владельца пока ждут
   let waiting = []; // эти команды: [соединение, команда]
@@ -102,6 +108,7 @@ export function createRoom({ address, store, now, wake, lines, doors, digest }) 
   const lineOf = (id) => (id ? live().find(({ who }) => who.id === id) : undefined);
   const tv = () => lineOf(S.main.id);
   const phones = () => live().filter(({ who }) => who.role === 'phone');
+  const panes = () => live().filter(({ who }) => who.role === 'screen');
   const say = (line, note) => line && line.send(JSON.stringify(note));
   /** Собрать чужую записку; '' — не вышло: в ней тысячи скобок в скобках. */
   function pack(note) {
@@ -156,6 +163,8 @@ export function createRoom({ address, store, now, wake, lines, doors, digest }) 
   // ---------- Кто здесь ----------
 
   const known = (id) => (typeof id === 'string' && Object.prototype.hasOwnProperty.call(S.phones, id) ? S.phones[id] : null);
+  /** Дополнительные экраны: все, кроме основного и тех, кого владелец отключил. */
+  const extras = () => Object.keys(S.screens).filter((id) => id !== S.main.id && !S.screens[id].out);
   /** На месте — на связи и за столом. */
   const here = (id) => Boolean(lineOf(id)) && S.room.seats.includes(id);
   /** Следующий владелец — кто дольше всех за столом из тех, кто на месте. Кто уже владел, встаёт в конец очереди. */
@@ -177,6 +186,12 @@ export function createRoom({ address, store, now, wake, lines, doors, digest }) 
     say(tv(), door());
     say(lineOf(S.owner.id), door());
   }
+  const screen = (id) => ({ t: 'screen', id, no: S.screens[id].no, on: Boolean(lineOf(id)) });
+  /** Что знает только владелец: код и какие есть экраны. */
+  function initiate(line) {
+    say(line, door());
+    extras().forEach((id) => say(line, screen(id)));
+  }
 
   // ---------- Владелец ----------
 
@@ -194,7 +209,7 @@ export function createRoom({ address, store, now, wake, lines, doors, digest }) 
     orders = [];
     if (vote) sayAll({ t: 'vote', vote: vote.id, end: why === 'vote' ? 'won' : 'off' });
     sayOwner(why);
-    say(lineOf(id), door());
+    initiate(lineOf(id));
   }
 
   /** Всё ли в порядке с владельцем: зовём после каждой перемены. */
@@ -314,6 +329,21 @@ export function createRoom({ address, store, now, wake, lines, doors, digest }) 
     if ((out || was) && id !== S.owner.id) say(lineOf(S.owner.id), note);
   }
 
+  /** Экран появился или пропал. Видят это основной телевизор и владелец: чужой экран не должен остаться незамеченным. */
+  function tellScreen(note) {
+    say(tv(), note);
+    say(lineOf(S.owner.id), note);
+  }
+
+  /** Экрана в комнате больше нет. Ушёл сам — забываем его, отключил владелец — помним, чтобы не пустить с тем же пропуском. */
+  function part(id, out) {
+    const note = Object.assign(screen(id), { on: false, out });
+    if (out === 'left') delete S.screens[id];
+    else S.screens[id].out = out;
+    keep('screens', 'owner');
+    tellScreen(note);
+  }
+
   const ORDER = {
     give({ id }) {
       if (id === S.owner.id) return 'self';
@@ -342,6 +372,15 @@ export function createRoom({ address, store, now, wake, lines, doors, digest }) 
       keep('room', 'owner');
       sayDoor();
       tellDoor();
+    },
+    off({ id }) {
+      if (id === S.main.id) return 'main';
+      if (!extras().includes(id)) return 'gone';
+      return () => {
+        const line = lineOf(id);
+        part(id, 'off');
+        if (line) drop(line, 4403);
+      };
     },
     // Сначала записываем, какую дверь займём: упадём посреди дела — будет видно, что доделать.
     code: () => () => {
@@ -498,17 +537,24 @@ export function createRoom({ address, store, now, wake, lines, doors, digest }) 
       phones().forEach((line) => to.includes(line.who.id) && line.send(text));
       return true;
     },
+    /** Кусок картинки. Кому он, сказано в первой строке, а что дальше, комната не смотрит. */
+    pic({ data }) {
+      const end = data.indexOf('\n'), to = end > 0 && end < 200 ? data.slice(4, end).split(',') : [], text = data.slice(end + 1);
+      if (!to.length || !text) return false;
+      panes().forEach((line) => to.includes(line.who.id) && line.send(text));
+      return true;
+    },
     table(note) {
       if (!['open', 'full', 'busy'].includes(note.state) || !isList(note.seats) || (note.played && !isList(note.played))) return false;
       setTable(note);
       return true;
     },
-    /** Телефон замолчал: закрываем его соединение. Пропуск действует, и он вернётся сам. */
+    /** Телефон или экран замолчал: закрываем его соединение. Пропуск действует, и он вернётся сам. */
     drop({ id }) {
-      const line = lineOf(id);
-      if (line && line.who.role === 'phone') {
+      const line = lineOf(id), { role } = line ? line.who : {};
+      if (role === 'phone' || role === 'screen') {
         drop(line, 4408);
-        lost('phone', id);
+        lost(role, id);
       }
       return true;
     },
@@ -538,6 +584,15 @@ export function createRoom({ address, store, now, wake, lines, doors, digest }) 
     ballot: (line, note) => answer(line, 'ballot', ballot(line.who.id, note)),
   };
 
+  const FROM_SCREEN = {
+    /** Экран показал всё до куска k; 0 — картинка сбилась, нужна целиком. */
+    ack({ who: { id } }, { k }) {
+      if (!Number.isInteger(k) || k < 0) return false;
+      say(tv(), { t: 'screen', id, ack: k });
+      return true;
+    },
+  };
+
   function answer(line, of, { why, wait }) {
     if (why) say(line, Object.assign({ t: 're', of, why }, wait && { wait }));
     return true;
@@ -547,7 +602,8 @@ export function createRoom({ address, store, now, wake, lines, doors, digest }) 
   function leave(line) {
     const { role, id } = line.who;
     drop(line, 1000);
-    if (role !== 'phone') return lost(role, id);
+    if (role === 'main') return lost(role, id);
+    if (role === 'screen') return part(id, 'left');
     S.room.seats = S.room.seats.filter((one) => one !== id);
     keep('room');
     tellPad(id, { on: false, out: 'left' });
@@ -561,7 +617,8 @@ export function createRoom({ address, store, now, wake, lines, doors, digest }) 
       S.main.left = S.room.left = now();
       keep('main', 'room');
       sayMain();
-    } else tellPad(id, { on: false });
+    } else if (role === 'screen') tellScreen(screen(id));
+    else tellPad(id, { on: false });
     check();
   }
 
@@ -572,34 +629,38 @@ export function createRoom({ address, store, now, wake, lines, doors, digest }) 
     const hash = await digest(pass), time = now();
     if (line.who.gone || !S || S.room.closed) return undefined; // пока сверяли, всё закрылось
     const find = (all) => Object.keys(all).find((id) => all[id].hash === hash);
-    const phone = find(S.phones), screen = phone ? '' : find(S.screens), id = phone || screen;
+    const phone = find(S.phones), id = phone || find(S.screens), role = phone ? 'phone' : id === S.main.id ? 'main' : 'screen';
     if (!id) return drop(line, 4401);
-    if (phone && S.phones[id].out) return drop(line, S.phones[id].out === 'ban' ? 4423 : 4403);
+    const { out } = phone ? S.phones[id] : S.screens[id];
+    if (out) return drop(line, out === 'ban' ? 4423 : 4403);
     if (grounded[id] > time) return drop(line, 4429);
 
-    const twin = lineOf(id);
-    if (phone && !twin && phones().length >= PHONES) {
+    const twin = lineOf(id), [crowd, most] = role === 'phone' ? [phones(), PHONES] : role === 'screen' ? [panes(), tvs - 1] : [[], 1];
+    if (!twin && crowd.length >= most) {
       // Мест нет. Но если кто-то давно молчит, его соединение, скорее всего, мёртвое.
-      const [quietest] = phones().sort((a, b) => heard(a) - heard(b));
-      if (time - heard(quietest) <= MUTE) return drop(line, 4413);
+      const [quietest] = crowd.sort((a, b) => heard(a) - heard(b));
+      if (!quietest || time - heard(quietest) <= MUTE) return drop(line, 4413);
       const { id: idle } = quietest.who;
       drop(quietest, 4408);
-      lost('phone', idle);
+      lost(role, idle);
     }
     if (twin) drop(twin, 4409); // то же место открыли в другой вкладке: новое вытесняет прежнее
-    line.who = { key: line.who.key, role: phone ? 'phone' : 'main', id, since: time };
+    line.who = { key: line.who.key, role, id, since: time };
 
-    if (screen) {
+    if (role === 'main') {
       S.main.left = S.room.left = 0;
       keep('main', 'room');
       const pads = Object.keys(S.phones).map((one) => ({ id: one, on: Boolean(lineOf(one)), out: S.phones[one].out || '' }));
-      say(line, Object.assign({ t: 'welcome', role: 'main', id, pads }, about(), door(), { t: 'welcome' }));
+      say(line, Object.assign({ role, id, pads, screens: extras().map(screen), tvs }, about(), door(), { t: 'welcome' }));
       sayMain();
       tellDoor(); // после аварии дверь могла не узнать последнего
+    } else if (role === 'screen') {
+      say(line, Object.assign({ t: 'welcome', role, id, no: S.screens[id].no }, about()));
+      tellScreen(screen(id));
     } else {
       const { was } = S.phones[id];
       say(line, Object.assign({ t: 'welcome', id, n: S.owner.id === id ? S.owner.n : 0 }, about()));
-      if (S.owner.id === id) say(line, door());
+      if (S.owner.id === id) initiate(line);
       if (was) {
         S.phones[id].was = '';
         keep('phones');
@@ -609,6 +670,18 @@ export function createRoom({ address, store, now, wake, lines, doors, digest }) 
     check();
     if (S.vote) say(line, voteFor(id));
     return undefined;
+  }
+
+  /** Место для нового экрана. Номер — первый свободный: его видит владелец. Основной телевизор — первый. */
+  function seatScreen(hash, time) {
+    const { screens } = S, taken = Object.values(screens).filter(({ out }) => !out).map((one) => one.no), idle = Object.keys(screens).filter((id) => id !== S.main.id && !lineOf(id));
+    if (Object.keys(screens).length >= PANES) idle.sort((a, b) => screens[a].born - screens[b].born).slice(0, 10).forEach((id) => delete screens[id]);
+    let id = '', no = 1;
+    while (!id || screens[id]) id = `s${word(LETTERS, 9)}`;
+    while (taken.includes(no)) no++;
+    screens[id] = { hash, no, born: time, out: '' };
+    keep('screens');
+    return { id };
   }
 
   // ---------- Будильник ----------
@@ -637,7 +710,7 @@ export function createRoom({ address, store, now, wake, lines, doors, digest }) 
         vote: null,
         rest: { room: 0, safe: 0, by: {} },
         phones: {}, // номер → { hash, mark, born, sat, played, led, out, was }
-        screens: { [id]: { hash, no: 1, out: '' } },
+        screens: { [id]: { hash, no: 1, out: '' } }, // номер → { hash, no, born, out }
       };
       keep(...NAMES);
       await move();
@@ -651,13 +724,13 @@ export function createRoom({ address, store, now, wake, lines, doors, digest }) 
       const pass = secret(32), [hash, print] = await Promise.all([digest(pass), digest(`${address}.${mark}`)]), time = now();
       if (!S || S.room.closed) return { why: 'none', dead: true }; // дверь пережила свою комнату: пусть сотрёт себя
       if (S.room.code !== code) return { why: 'none' }; // код уже другой, а прежнюю дверь ещё не стёрли
-      const { room, phones: all } = S, ids = Object.keys(all);
+      const { room, phones: all, screens } = S, ids = Object.keys(all), phone = as === 'phone';
       if (room.shut) return { why: 'closed' };
-      if (as !== 'phone') return { why: 'full' }; // телевизор в комнате пока один
-      if (room.state !== 'open') return { why: room.state };
+      if (phone && room.state !== 'open') return { why: room.state }; // экрану партия не помеха: места за столом ему не нужно
       if (ids.some((id) => all[id].mark === print && all[id].out === 'ban')) return { why: 'banned' };
-      if (phones().length >= PHONES) return { why: 'full' };
-      if (ids.filter((id) => time - all[id].born < FRESH).length >= NEW) return { why: 'slow' };
+      if (phone ? phones().length >= PHONES : panes().length >= tvs - 1) return { why: 'full' };
+      if (Object.values(all).concat(Object.values(screens)).filter(({ born }) => time - born < FRESH).length >= NEW) return { why: 'slow' };
+      if (!phone) return Object.assign({ room: address, pass }, seatScreen(hash, time));
 
       // Место в памяти не бесконечное: забываем тех, кто приходил давно и за стол так и не сел.
       if (ids.length >= RECORDS) ids.filter((id) => !here(id) && !lineOf(id) && all[id].out !== 'ban' && id !== S.owner.id).sort((a, b) => all[a].born - all[b].born).slice(0, 50).forEach((id) => delete all[id]);
@@ -694,9 +767,9 @@ export function createRoom({ address, store, now, wake, lines, doors, digest }) 
       if (typeof data !== 'string' || data.length > (who.role ? FLOWS[who.role].size : 256)) wrong();
       else if (data === 'ping') line.send('pong'); // обычно на это отвечает сама платформа, не будя нас
       else if (!who.role || flows(line)) {
-        let note = null;
+        let note = data.startsWith('pic ') ? { t: 'pic', data } : null;
         try {
-          note = JSON.parse(data);
+          note = note || JSON.parse(data);
         } catch (error) {
           // Не JSON: разберёмся строчкой ниже.
         }
@@ -708,7 +781,11 @@ export function createRoom({ address, store, now, wake, lines, doors, digest }) 
           } else wrong();
         } else if (kind === 'leave') leave(line);
         else if (who.role === 'main') (has(FROM_TV) && FROM_TV[kind](note)) || wrong();
-        else if (has(ORDER)) obey(line, note);
+        else if (who.role === 'screen') {
+          // Права решать за всех экран мог лишиться секунду назад: это не повод его отключать.
+          if (has(FROM_TV)) say(line, { t: 're', of: kind, why: 'main' });
+          else (has(FROM_SCREEN) && FROM_SCREEN[kind](line, note)) || wrong();
+        } else if (has(ORDER)) obey(line, note);
         else (has(FROM_PHONE) && FROM_PHONE[kind](line, note)) || wrong();
       }
       plan();

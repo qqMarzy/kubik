@@ -326,7 +326,7 @@ export function createCloud(server, settings, clock) {
     };
   }
 
-  const env = {};
+  const env = Object.assign({}, settings.vars);
   settings.durable_objects.bindings.forEach(({ name, class_name: kind }) => (env[name] = namespace(kind)));
   settings.ratelimits.forEach(({ name, simple }) => (env[name] = limiter(simple)));
 
@@ -401,7 +401,7 @@ export function createBrowser(cloud, clock) {
 
       send(data) {
         if (this.readyState !== 1) return;
-        const { t, pass } = data === 'ping' ? {} : JSON.parse(data);
+        const { t, pass } = data[0] === '{' ? JSON.parse(data) : {};
         if (t === 'hello') this.pass = pass;
         if (dark.has(this.pass)) this.line.mute = true;
         this.line.send(data);

@@ -3,7 +3,7 @@
 // существует в одном экземпляре и помнит своё, поэтому спора о том, кто есть кто, не бывает.
 //
 //   POST /v1/rooms          телевизор открывает новую комнату
-//   POST /v1/join           телефон просит впустить: код с экрана, а у камеры ещё и билет
+//   POST /v1/join           телефон или ещё один телевизор просит впустить: код с экрана, а у камеры ещё и билет
 //   wss  /v1/room/<адрес>   играть; пропуск — первым сообщением, а не в адресе: адреса попадают в журналы
 //   GET  /health            жив ли сервер и его память
 //
@@ -48,7 +48,7 @@ export class Door {
 
 /** Комната: одна на каждый телевизор. Соединения держит платформа, поэтому в тишине комната спит, а они остаются. */
 export class Room {
-  constructor(ctx, { DOOR }) {
+  constructor(ctx, { DOOR, SCREENS }) {
     this.ctx = ctx;
     this.known = new WeakMap();
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong')); // отвечает сама платформа, комнату не будит
@@ -61,6 +61,7 @@ export class Room {
       lines: () => ctx.getWebSockets().map((socket) => this.line(socket)),
       doors: { claim: ask('claim'), tell: ask('tell'), drop: ask('drop') },
       digest,
+      tvs: SCREENS,
     });
   }
 

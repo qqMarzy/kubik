@@ -44,9 +44,10 @@ export const isRoom = ({ key, removed, crew, people, banned, played }) => fitsKe
  * onDoor()    — код появился, сменился, скрыт или вход закрыт, см. door;
  * onVote(голосование) — см. link.js; onWait() — новые комнаты открывали слишком часто, сервер просит подождать;
  * onEnd(почему) — этой комнаты у нас больше нет;
- * onLink(n)   — сколько серверов на связи: 0 — телевизор без интернета.
+ * onLink(n)   — сколько серверов на связи: 0 — телевизор без интернета;
+ * onScreens, onAck — другие телевизоры, см. link.js.
  */
-export function createRoom({ saved, compose, onPeople, onAct, onKeys, onNewer, onDoor, onVote, onWait, onEnd, onLink }) {
+export function createRoom({ saved, compose, onPeople, onAct, onKeys, onNewer, onDoor, onVote, onWait, onEnd, onLink, onScreens, onAck }) {
   const me = Math.random().toString(36).slice(2, 10); // чтобы телефон заметил перезагрузку
   // После перезагрузки все заходят заново, это секунда, но порядок за столом остаётся прежним.
   const order = saved ? saved.people.map(({ id }) => id) : [];
@@ -109,6 +110,8 @@ export function createRoom({ saved, compose, onPeople, onAct, onKeys, onNewer, o
     onVote,
     onWait,
     onEnd,
+    onScreens,
+    onAck,
     onChange(n) {
       linked = n;
       // Связи не было у нас самих: телефоны ни при чём, отсчёт молчания для всех заново.
@@ -380,6 +383,11 @@ export function createRoom({ saved, compose, onPeople, onAct, onKeys, onNewer, o
 
     /** Шепнуть одному телефону по прямому проводу; нет провода — не страшно, главное есть в состоянии. */
     tell: (id, note) => wires.send(id, note),
+
+    /** Кусок картинки другим телевизорам, см. relay.js; вернёт, ушёл ли. */
+    picture: (...note) => link.picture(...note),
+    /** Экран молчит: закрыть его соединение. Он вернётся сам. */
+    drop: (id) => link.drop(id),
 
     /** Код на экране: { code, ticket, hidden, shut }; null — сервер ещё не ответил. */
     get door() {

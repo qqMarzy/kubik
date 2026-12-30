@@ -59,7 +59,7 @@ const round = (value) => {
 /** send(текст, кому, терпит ли) — отправить экранам; вернёт false, если сейчас нельзя: тогда попробуем позже. */
 export function createMirror({ send }) {
   const ids = new WeakMap(); // узел страницы → его номер
-  let art = new WeakMap(); // холст → { pic: номер снимка, url, clean: не рисовали ли с тех пор }
+  let art = new WeakMap(); // холст → { pic: номер снимка, url, small: маленькая копия, clean: не рисовали ли с тех пор }
   const same = new Map(); // снимок → его номер: одинаковые шлём один раз
   let known = new WeakSet(); // узлы, о которых экраны уже знают
   let last = 0; // номер последнего узла…
@@ -180,7 +180,10 @@ export function createMirror({ send }) {
       small.width = Math.ceil(width * k);
       small.height = Math.ceil(height * k);
       small.getContext('2d').drawImage(canvas, 0, 0, small.width, small.height);
-      press(small, 0.8, (url) => art.get(canvas) === shot && split(`p:${shot.pic}`, `~${url}`, screens, heavy));
+      press(small, 0.8, (url) => {
+        shot.small = `~${url}`;
+        if (art.get(canvas) === shot && !shot.url) split(`p:${shot.pic}`, shot.small, screens, heavy);
+      });
     }
     press(canvas, area > 1e5 ? 0.92 : 1, (url) => {
       shot.url = url;
@@ -306,6 +309,7 @@ export function createMirror({ send }) {
       if (fresh.size && Date.now() - since >= SOON) {
         const to = screens.filter((id) => fresh.has(id)), { page, wanted } = whole();
         split(`f:${n}`, JSON.stringify(page), to, queue);
+        wanted.forEach(({ pic, small }) => small && split(`p:${pic}`, small, to, heavy));
         wanted.forEach((shot) => mail(shot, to)); // снимок, который ещё сжимают, уйдёт всем, когда будет готов
         same.clear(); // новенький прежних снимков не видел
         fresh = new Set();

@@ -173,6 +173,12 @@ export function createOwner({ notes, ask, close, room, redraw }) {
 
   const openBanned = () => openList(t('Забанены'), banned.map(({ id, name }) => [name || t('Игрок'), t('снять бан'), () => room().guest.order('unban', { id })]), t('Готово'));
 
+  /** Другие телевизоры. Отключённый сам не вернётся: на нём придётся набрать код. */
+  const openScreens = () => openList(t('Экраны'), room().guest.screens.map(({ id, no, on }) => [t('Экран {no}', { no }), on ? t('на связи') : t('не в сети'), () => openScreen(id, no)]), t('Готово'));
+  const openScreen = (id, no) => openList(t('Экран {no}', { no }), [
+    [t('Отключить'), t('снова подключить можно будет только по коду'), () => room() && room().guest.order('off', { id })],
+  ], t('Отмена'), true);
+
   /** Раздел «Комната» в настройках, см. settings.js. У участника в нём только игроки. */
   function items() {
     if (!strict || !room() || !room().state) return [];
@@ -182,6 +188,7 @@ export function createOwner({ notes, ask, close, room, redraw }) {
       { key: 'hide', name: t('Код на экране'), state: hidden ? t('скрыт') : t('виден'), on: !hidden, run: () => guest.order('hide', { on: !hidden }) },
       { key: 'shut', name: t('Вход'), state: shut ? t('закрыт') : t('открыт'), on: !shut, run: () => guest.order('shut', { on: !shut }) },
       { key: 'code', name: t('Другой код'), state: t('прежний не пустит'), run: () => guest.order('code') },
+      { key: 'screens', name: t('Экраны'), state: guest.screens.length ? guest.screens.map(({ no }) => no).join(', ') : t('только основной'), run: openScreens, leaves: true, off: !guest.screens.length },
       folk,
       { key: 'banned', name: t('Забанены'), state: banned.length ? String(banned.length) : t('никого'), run: openBanned, leaves: true, off: !banned.length },
     ];

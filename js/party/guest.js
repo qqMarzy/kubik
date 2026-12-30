@@ -30,7 +30,8 @@ const MUTE = [2600, 6500]; // столько мс провод молчит: п�
 export function createGuest({ key, name, onState, onQuiet, onLink, onRoom, onOwner, onDoor, onVote, onReply, onWait, onEnd, onNews = () => {}, onTell = () => {} }) {
   let { id } = key; // наш номер: его выдаёт сервер, а у прежней связи — мы сами
   let owner = { id: '', wait: 0 }; // кто владелец комнаты и ждём ли его
-  let door = null; // код комнаты, если владелец — мы
+  let door = null; // код комнаты, если владелец — мы…
+  let screens = []; // …и какие в ней ещё есть телевизоры: { id, no, on }
   let linked = 0;
   let gone = 0; // когда сервер сказал, что телевизора нет; 0 — он на связи
   let told = 0; // когда пожаловались серверу, что телевизор молчит
@@ -109,6 +110,10 @@ export function createGuest({ key, name, onState, onQuiet, onLink, onRoom, onOwn
     onMain(on) {
       gone = on ? 0 : gone || Date.now();
       if (on) heard = Date.now();
+    },
+    onScreens(list) {
+      screens = list;
+      onDoor(door);
     },
     onVote,
     onReply,
@@ -242,6 +247,10 @@ export function createGuest({ key, name, onState, onQuiet, onLink, onRoom, onOwn
     /** Код комнаты и что с ним сделано: { code, hidden, shut }. Знает его только владелец. */
     get door() {
       return door;
+    },
+    /** Другие телевизоры комнаты, кроме основного. О них тоже знает только владелец. */
+    get screens() {
+      return screens;
     },
 
     /** Нажатие уйдёт сейчас и будет повторяться, пока не дойдёт. light — не важное: реакция, салют. */
