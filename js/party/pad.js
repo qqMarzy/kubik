@@ -239,12 +239,15 @@ export function createPad({ view, calm }) {
       },
       onOwner(next) {
         owner.onOwner(next);
+        owner.offer();
         render();
       },
       onDoor() {
         settings.refresh();
+        owner.offer();
         render();
       },
+      onOrphan: owner.offer,
       onVote: owner.onVote,
       onReply: owner.onReply,
       onNews: owner.onNews,

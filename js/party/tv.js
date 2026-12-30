@@ -117,6 +117,7 @@ export function createTv({ view, calm }) {
   let poll = null; // голосование за нового владельца, см. onVote в link.js
   let gone = ''; // почему этот телевизор больше не повторяет другой: об этом скажет приглашение
   let awake = true; // играет ли кто-нибудь: иначе и другим телевизорам пора гаснуть
+  let kept = null; // последняя запись о комнате, см. remember()
   let arrival = ''; // новость о другом телевизоре…
   let telling = 0; // …и таймер: скоро она уйдёт
 
@@ -134,7 +135,7 @@ export function createTv({ view, calm }) {
     goFull: () => goFull(),
     onJoin: follow,
     onTell: hear,
-    onLead() {},
+    onLead: lead,
     onLeave: unfollow,
   });
 
@@ -194,10 +195,29 @@ export function createTv({ view, calm }) {
     showLobby();
   }
 
+  /** Открыть комнату по записи saved, а без неё — новую. q — как сейчас лежит большой кубик. */
+  function begin(saved, q) {
+    if (saved && saved.lang && !lang.chosen) lang.use(saved.lang);
+    try {
+      open(saved);
+    } catch (error) {
+      // С такой записью комнату не открыть. Открываем новую, иначе на экране не будет даже QR-кода.
+      console.error(error);
+      if (room) room.close(false);
+      open(null);
+    }
+    lookAround();
+    reveal();
+    rest(q);
+    if (dice.value) count();
+    else dice.roll().then(count); // первый раз кубик падает сам
+  }
+
   /** Этой комнаты у нас больше нет. */
   function onEnd(why) {
     if (why === 'old') renew(); // сервер новее страницы
     else if (why === 'taken') retire();
+    else if (why === 'screen') yieldTo();
     else replace(); // её закрыли, или вышел срок
   }
 
@@ -265,6 +285,27 @@ export function createTv({ view, calm }) {
     memory.write(SCREEN, stamp({ time: Date.now(), key }, COPY));
   }
 
+  /**
+   * Пока нас не было, владелец продолжил на другом телевизоре. Решает теперь он, а мы повторяем его картинку: своя запись о партии
+   * уже никому не нужна.
+   */
+  function yieldTo() {
+    const { key } = room.save();
+    vacate(false);
+    memory.write(PARTY, null);
+    memory.write(SCREEN, stamp({ time: Date.now(), key }, COPY));
+    second.join(key);
+  }
+
+  /** Владелец назначил этот экран основным: продолжаем партию по записи, которую прислал прежний. Её нет — люди и места всё равно те же. */
+  function lead(key) {
+    const { save } = restore(memory.read(SCREEN), COPY) || {}, now = Date.now();
+    const whole = save && restore(Object.assign({}, save, { time: now, room: Object.assign({}, save.room, { key }) }), SAVE);
+    memory.write(SCREEN, null);
+    begin(whole || stamp({ time: now, room: { key, removed: [], crew: [], people: [], banned: [], played: [] }, stage: 'lobby', game: GAMES[0].id }, SAVE));
+    sound.music(true);
+  }
+
   /** Больше не повторяем: ушли сами, отключил владелец или той комнаты уже нет. */
   function unfollow(why) {
     if (why === 'taken') {
@@ -275,7 +316,8 @@ export function createTv({ view, calm }) {
     if (why === 'old') renew(); // сервер новее страницы
     if (!room) {
       gone = why;
-      open(null);
+      begin(null);
+      return;
     }
     reveal();
     rest();
@@ -285,7 +327,7 @@ export function createTv({ view, calm }) {
   function hear(news) {
     if (news.lang && !lang.chosen) lang.use(news.lang);
     const copy = memory.read(SCREEN);
-    if (copy && Date.now() - copy.time > FRESH) memory.write(SCREEN, Object.assign(copy, { time: Date.now() }));
+    if (copy && (news.save || Date.now() - copy.time > FRESH)) memory.write(SCREEN, Object.assign(copy, { time: Date.now(), save: news.save || copy.save }));
   }
 
   /** Код и QR-код. Сервер ещё не ответил — на их месте пусто, а скрыл владелец код или закрыл вход — так и скажем. */
@@ -333,7 +375,7 @@ export function createTv({ view, calm }) {
 
   /** Записать комнату и партию: страницу могут закрыть в любую секунду. */
   function remember() {
-    safely(() => memory.write(PARTY, stamp({
+    safely(() => memory.write(PARTY, (kept = stamp({
       time: Date.now(),
       room: room.save(),
       stage,
@@ -342,12 +384,15 @@ export function createTv({ view, calm }) {
       lang: lang.id,
       play: stage === 'game' ? record() : null,
       paused,
-    }, SAVE)));
+    }, SAVE))));
     tellScreens();
   }
 
-  /** Другим телевизорам, кроме картинки: на каком языке говорить и не пора ли гаснуть. */
-  const tellScreens = () => screens.tell({ lang: lang.id, awake });
+  /**
+   * Другим телевизорам, кроме картинки: на каком языке говорить, не пора ли гаснуть и запись о партии — с неё любой из них
+   * продолжит, если мы пропадём. Ключа от комнаты в ней нет: у каждого он свой.
+   */
+  const tellScreens = () => screens.tell({ lang: lang.id, awake, save: kept && Object.assign({}, kept, { time: 0, room: Object.assign({}, kept.room, { key: null }) }) });
 
   function changed() {
     if (!room) return;
@@ -780,21 +825,8 @@ export function createTv({ view, calm }) {
         return;
       }
       const last = memory.read(PARTY), saved = restore(last, SAVE);
-      if (saved && saved.lang && !lang.chosen) lang.use(saved.lang);
-      try {
-        open(saved && Date.now() - saved.time < KEEP ? saved : null);
-      } catch (error) {
-        // С такой записью комнату не открыть. Открываем новую, иначе на экране не будет даже QR-кода.
-        console.error(error);
-        if (room) room.close(false);
-        open(null);
-      }
+      begin(saved && Date.now() - saved.time < KEEP ? saved : null, from && from.q);
       lost = lost || Boolean(!saved && last && (last.play || last.paused)); // комнату не узнать, а партия в ней была
-      lookAround();
-      reveal();
-      rest(from && from.q);
-      if (dice.value) count();
-      else dice.roll().then(count); // первый раз кубик падает сам
     },
 
     async leave(home) {
@@ -805,7 +837,10 @@ export function createTv({ view, calm }) {
       stageFx.clear();
       second.close();
       screens.close();
-      if (room) room.close(false);
+      if (room) {
+        room.leave();
+        room.close(false);
+      }
       room = null;
       showPoll(null);
       dice.finish();

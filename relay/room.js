@@ -22,6 +22,7 @@ const AGAIN = 10 * MINUTE; // тому, чьё предложение не пр�
 const SAFE = 5 * MINUTE; // столько не трогаем того, кого выбрали голосованием
 const HELLO = 5 * SECOND; // за столько соединение должно представиться
 const MUTE = 11 * SECOND; // столько молчит — связи с ним нет
+const SWAP = 15 * SECOND; // столько ждём основной телевизор, прежде чем отдать его место: вдруг его просто перезагружают
 const EMPTY = 10 * MINUTE; // телевизор пропал, а в комнату никто не вошёл
 const LEFT = 3.5 * HOUR; // телевизор пропал: чуть дольше, чем он сам помнит партию
 const DAY = 24 * HOUR; // старше комната живёт, только пока в ней кто-то есть
@@ -175,12 +176,14 @@ export function createRoom({ address, store, now, wake, lines, doors, digest, tv
   }
 
   /** Что знает об экранах и владельце тот, кто только что подключился. */
-  const about = () => ({ owner: S.owner.id, term: S.owner.term, wait: patience(), main: S.main.id, on: Boolean(tv()) });
+  const about = () => ({ owner: S.owner.id, term: S.owner.term, wait: patience(), main: S.main.id, on: Boolean(tv()), swap: swap() });
+  /** Через сколько секунд пропавший основной телевизор можно будет заменить; 0 — уже можно, или он на связи. */
+  const swap = () => (tv() ? 0 : Math.max(0, Math.ceil((S.main.left + SWAP - now()) / SECOND)));
   /** Сколько секунд ещё ждём пропавшего владельца; 0 — не ждём. */
   const patience = () => (S.owner.until ? Math.max(1, Math.ceil((S.owner.until - now()) / SECOND)) : 0);
   const door = () => ({ t: 'door', code: S.room.code, ticket: S.room.ticket, hidden: S.room.hidden, shut: S.room.shut });
   const sayOwner = (why) => sayAll({ t: 'owner', id: S.owner.id, term: S.owner.term, why, wait: patience() });
-  const sayMain = () => sayAll({ t: 'main', id: S.main.id, term: S.main.term, on: Boolean(tv()) });
+  const sayMain = () => sayAll({ t: 'main', id: S.main.id, term: S.main.term, on: Boolean(tv()), swap: swap() });
   /** Код видят телевизор и владелец. Скрыт ли он, знает и телевизор: тогда он его не покажет. */
   function sayDoor() {
     say(tv(), door());
@@ -221,8 +224,9 @@ export function createRoom({ address, store, now, wake, lines, doors, digest, tv
       if (first) appoint(first, 'first');
       return;
     }
-    // Отсчёт идёт, только пока права есть кому передать: пропали все — у владельца будет минута, когда вернётся первый.
-    const present = here(owner.id), next = present || !tv() ? '' : heir(owner.id);
+    // Отсчёт идёт, только пока права есть кому передать: пропали все — у владельца будет минута, когда вернётся первый. Пропал и
+    // основной телевизор — отсчёт нужен, если есть другой экран: решать, на нём ли продолжать, будет уже новый владелец.
+    const present = here(owner.id), next = present || !(tv() || panes().length) ? '' : heir(owner.id);
     if (next && owner.until && now() >= owner.until) {
       appoint(next, 'lost');
       return;
@@ -372,6 +376,22 @@ export function createRoom({ address, store, now, wake, lines, doors, digest, tv
       keep('room', 'owner');
       sayDoor();
       tellDoor();
+    },
+    /** Этот экран теперь основной. Никогда не само: на какой из них все смотрят, знает только человек. */
+    main({ id }) {
+      if (tv() || now() - S.main.left < SWAP) return 'alive';
+      const line = lineOf(id), { id: was, term } = S.main;
+      if (!line || !extras().includes(id)) return 'away';
+      return () => {
+        S.main = { id, term: term + 1, left: now() };
+        S.room.left = now();
+        keep('main', 'room', 'owner');
+        const boss = lineOf(S.owner.id);
+        say(boss, { t: 'screen', id, no: S.screens[id].no, on: false, out: 'main' });
+        say(boss, screen(was));
+        drop(line, 4412); // роль у соединения одна на всю жизнь: пусть подключится ещё раз, уже основным
+        sayMain();
+      };
     },
     off({ id }) {
       if (id === S.main.id) return 'main';
@@ -573,10 +593,10 @@ export function createRoom({ address, store, now, wake, lines, doors, digest, tv
     },
     /** Телевизор молчит? Верим не телефону, а своим часам: выбить живой телевизор так нельзя. */
     quiet() {
-      const line = tv();
-      if (line && now() - heard(line) > MUTE) {
+      const line = tv(), last = line ? heard(line) : 0;
+      if (line && now() - last > MUTE) {
         drop(line, 4408);
-        lost('main', S.main.id);
+        lost('main', S.main.id, last); // его нет не с этой минуты, а с тех пор, как он замолчал
       }
       return true;
     },
@@ -602,7 +622,7 @@ export function createRoom({ address, store, now, wake, lines, doors, digest, tv
   function leave(line) {
     const { role, id } = line.who;
     drop(line, 1000);
-    if (role === 'main') return lost(role, id);
+    if (role === 'main') return lost(role, id, 1); // ушёл нарочно: ждать его незачем, место можно отдать сразу
     if (role === 'screen') return part(id, 'left');
     S.room.seats = S.room.seats.filter((one) => one !== id);
     keep('room');
@@ -611,10 +631,11 @@ export function createRoom({ address, store, now, wake, lines, doors, digest, tv
     return check();
   }
 
-  /** Соединения больше нет. */
-  function lost(role, id) {
+  /** Соединения больше нет. left — с какого времени его нет на самом деле. */
+  function lost(role, id, left = now()) {
     if (role === 'main') {
-      S.main.left = S.room.left = now();
+      S.main.left = left;
+      S.room.left = now();
       keep('main', 'room');
       sayMain();
     } else if (role === 'screen') tellScreen(screen(id));

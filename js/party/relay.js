@@ -22,7 +22,7 @@ const RATE = 36, BURST = 60, SPARE = 12; // записок в секунду, с
 const ROOM = 64 * 1024; // байт в очереди: столько картинки не задержит чужой ход
 
 // Почему сервер закрыл соединение. Одни причины навсегда, после других приходим снова, остальное — просто обрыв.
-const ENDS = { 4401: 'pass', 4403: 'kick', 4409: 'taken', 4410: 'gone', 4423: 'ban', 4426: 'old' };
+const ENDS = { 4401: 'pass', 4403: 'kick', 4409: 'taken', 4410: 'gone', 4412: 'main', 4423: 'ban', 4426: 'old' };
 const LATER = { 4400: AGAIN, 4413: AGAIN, 4429: 30000 };
 
 const nothing = () => {};
@@ -197,14 +197,14 @@ export function createRelay({ server, side, key, onRoom, onNote, onEnd, onChange
       gather(note.screens || []);
       own(note);
       n = Math.max(n, note.n || 0);
-      onMain(note.on);
+      HEAR.main({ id: note.main, on: note.on, swap: note.swap });
       orders.forEach(say);
       onChange(1);
       watch();
     },
     door: ({ code, ticket, hidden, shut }) => onDoor({ code, ticket, hidden, shut, tvs }),
     owner: ({ id: owner, term: next, why, wait }) => own({ owner, term: next, why, wait }),
-    main: ({ on }) => onMain(on),
+    main: ({ id: who, on, swap = 0 }) => onMain(on, who, swap),
     pad: ({ id: pad, on, out = '', was = '' }) => onPeer(pad, on, out, was),
     msg: ({ d, from }) => onNote(d, from),
     vote: onVote,
@@ -352,7 +352,7 @@ export function createRelay({ server, side, key, onRoom, onNote, onEnd, onChange
     propose: (who) => say({ t: 'vote', term, id: who }),
     ballot: (vote, yes) => say({ t: 'ballot', vote, yes }),
 
-    /** Команда владельца: give, kick, ban, unban, off — кому; code; hide и shut — да или нет. Повторим, пока не ответят. */
+    /** Команда владельца: give, kick, ban, unban, main, off — кому; code; hide и shut — да или нет. Повторим, пока не ответят. */
     order(t, more) {
       const note = Object.assign({ t, term, n: ++n }, more);
       orders.push(note);

@@ -24,16 +24,20 @@ const MUTE = [2600, 6500]; // столько мс провод молчит: п�
  * onState(состояние) — новости от телевизора; onQuiet(да/нет) — он пропал или вернулся;
  * onLink(n) — сколько серверов на связи: 0 — телефон без интернета;
  * onTell(записка) — телевизор шепнул что-то этому телефону;
+ * onOrphan() — основной телевизор пропал надолго или вернулся, см. orphan;
  * onNews({ banned, back }) — телевизор говорит владельцу, кого он забанил и кто вернулся после исключения;
  * onRoom, onOwner, onDoor, onVote, onReply, onWait и onEnd — от самой связи, что они значат — в link.js.
  */
-export function createGuest({ key, name, onState, onQuiet, onLink, onRoom, onOwner, onDoor, onVote, onReply, onWait, onEnd, onNews = () => {}, onTell = () => {} }) {
+export function createGuest({ key, name, onState, onQuiet, onLink, onRoom, onOwner, onDoor, onVote, onReply, onWait, onEnd, onNews = () => {}, onTell = () => {}, onOrphan = () => {} }) {
   let { id } = key; // наш номер: его выдаёт сервер, а у прежней связи — мы сами
   let owner = { id: '', wait: 0 }; // кто владелец комнаты и ждём ли его
   let door = null; // код комнаты, если владелец — мы…
   let screens = []; // …и какие в ней ещё есть телевизоры: { id, no, on }
   let linked = 0;
   let gone = 0; // когда сервер сказал, что телевизора нет; 0 — он на связи
+  let main = ''; // какой телевизор основной
+  let orphan = false; // он пропал, и его место уже можно отдать другому
+  let mourning = 0;
   let told = 0; // когда пожаловались серверу, что телевизор молчит
   let acts = []; // нажатия, которых телевизор ещё не видел: [номер, что нажато]
   let count = 0;
@@ -107,9 +111,21 @@ export function createGuest({ key, name, onState, onQuiet, onLink, onRoom, onOwn
       door = next;
       onDoor(door);
     },
-    onMain(on) {
+    onMain(on, who, swap) {
+      const other = main && who !== main, back = on && (other || gone);
       gone = on ? 0 : gone || Date.now();
       if (on) heard = Date.now();
+      if (other) again(); // провод ведёт к прежнему телевизору, а решает уже другой
+      main = who;
+      if (back) send(); // его открыли заново, и он ещё не знает, что мы здесь
+      clearTimeout(mourning);
+      orphan = false;
+      onOrphan();
+      if (on) return;
+      mourning = setTimeout(() => {
+        orphan = true;
+        onOrphan();
+      }, Math.max(BLINK, swap * 1000) + 500);
     },
     onScreens(list) {
       screens = list;
@@ -248,6 +264,10 @@ export function createGuest({ key, name, onState, onQuiet, onLink, onRoom, onOwn
     get door() {
       return door;
     },
+    /** Основной телевизор пропал, и ждать его дальше незачем: владелец может продолжить на другом экране. */
+    get orphan() {
+      return orphan;
+    },
     /** Другие телевизоры комнаты, кроме основного. О них тоже знает только владелец. */
     get screens() {
       return screens;
@@ -313,6 +333,7 @@ export function createGuest({ key, name, onState, onQuiet, onLink, onRoom, onOwn
       clearInterval(watch);
       clearInterval(calls);
       clearTimeout(pump);
+      clearTimeout(mourning);
       keys = null;
       wire.close();
       document.removeEventListener('visibilitychange', wake);

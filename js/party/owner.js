@@ -30,6 +30,7 @@ export function createOwner({ notes, ask, close, room, redraw }) {
   let hiding = 0;
   let banned = []; // { id, name }: список ведёт телевизор
   let greeted = ''; // о чьём возвращении уже сказали
+  let offered = ''; // на каких экранах предлагаем продолжить
   let poll = null; // голосование, которое идёт, см. voteFor() в relay/room.js; until — до какого времени
   let ticking = 0;
 
@@ -60,7 +61,7 @@ export function createOwner({ notes, ask, close, room, redraw }) {
   function show(kind, title, text, buttons, time) {
     if (!cards[kind]) {
       const el = document.createElement('section');
-      el.className = 'notice';
+      el.className = `notice${kind === 'swap' ? ' ladder' : ''}`;
       el.innerHTML = '<h2></h2><p></p><div></div>';
       buttons.forEach(([label, run, main]) => {
         const button = document.createElement('button');
@@ -78,6 +79,18 @@ export function createOwner({ notes, ask, close, room, redraw }) {
     const { el } = cards[kind];
     el.children[0].textContent = title;
     el.children[1].textContent = text;
+  }
+
+  /**
+   * Основной телевизор пропал надолго — предлагаем продолжить на другом. Само это не случается: на какой экран все смотрят,
+   * знает только человек, а сервер не отличит выключенный телевизор от того, который перезагружают.
+   */
+  function offer() {
+    const { guest } = room() || {}, live = guest && leads() && guest.orphan ? guest.screens.filter(({ on }) => on) : [], key = live.map(({ id }) => id).join();
+    if (key === offered) return;
+    offered = key;
+    hide('swap');
+    if (live.length) show('swap', t('Телевизор не отвечает'), t('Продолжить на другом экране? Счёт и места останутся'), live.map(({ id, no }) => [t('Продолжить на экране {no}', { no }), () => guest.order('main', { id }), true]));
   }
 
   // ---------- Голосование ----------
@@ -210,6 +223,7 @@ export function createOwner({ notes, ask, close, room, redraw }) {
   return {
     openPlayer,
     items,
+    offer,
 
     /** Телевизор сказал, кто за столом: вдруг имени кандидата мы ещё не знали. */
     look: () => poll && showPoll(),
@@ -217,7 +231,8 @@ export function createOwner({ notes, ask, close, room, redraw }) {
     /** Просьба выполнена или почему нет. */
     onReply({ t: what, id }, why, wait) {
       if (why) {
-        if (REFUSED[why]) tell(REFUSED[why](wait));
+        if (what === 'main' && why === 'away') tell(t('Не вышло: экрана нет на связи'));
+        else if (REFUSED[why]) tell(REFUSED[why](wait));
         return;
       }
       if (what !== 'kick') return;
@@ -270,7 +285,7 @@ export function createOwner({ notes, ask, close, room, redraw }) {
       clearTimeout(hiding);
       strip.hidden = true;
       banned = [];
-      greeted = '';
+      greeted = offered = '';
     },
   };
 }

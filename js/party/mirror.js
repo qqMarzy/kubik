@@ -20,7 +20,7 @@ const MANY = 4000; // движений пера за один кусок: дал
 export const BIG = 48 * 1024; // снимок длиннее этого не запоминаем: такие не повторяются
 const KEEP = 200; // столько снимков помним
 
-export const ALIEN = 'script, style, link, dialog, video, iframe, .fx, .lamp, main.screen:not(#tv)'; // этого на другом экране быть не должно
+export const ALIEN = 'script, style, link, dialog, video, iframe, .fx, .lamp, .join, .second, main.screen:not(#tv)'; // этого на другом экране быть не должно
 
 /** Что умеет перо плоского холста. Остального в играх нет, а появится — пришлём весь холст. */
 export const PEN = {

@@ -13,6 +13,7 @@ export function createScreens({ send, drop, onJoin }) {
   let states = {}; // номер → { since: когда послали целую картинку, k: что он с тех пор показал }
   let sent = []; // [когда, сколько кусков уже ушло]: раз в секунду
   let watch = 0;
+  let said = ''; // что мы им уже рассказали
 
   function full(id) {
     states[id] = { since: Date.now(), k: 0 };
@@ -57,8 +58,13 @@ export function createScreens({ send, drop, onJoin }) {
       else if (Date.now() - one.since > AGAIN) full(id);
     },
 
-    /** Рассказать экранам что-то кроме картинки, см. mirror.js. */
-    tell: mirror.tell,
+    /** Рассказать экранам что-то кроме картинки, см. mirror.js. Одно и то же не повторяем. */
+    tell(what) {
+      const text = JSON.stringify(what);
+      if (text === said) return;
+      said = text;
+      mirror.tell(what);
+    },
 
     /** Комнаты у нас больше нет. */
     close() {

@@ -444,6 +444,9 @@ export function createRoom({ saved, compose, onPeople, onAct, onKeys, onNewer, o
     /** Забрать комнату обратно, если её открыли в другой вкладке. */
     back: () => link.back(),
 
+    /** Уходим нарочно: ждать нас незачем, и владелец может сразу продолжить на другом экране. */
+    leave: () => strict && link.leave(),
+
     /** forget — комнаты больше не будет: телефоны вернутся к вводу кода. */
     close(forget) {
       clearInterval(watch);

@@ -220,7 +220,7 @@ cases['4 и 5. Чужой номер и роль'] = () => scene(['Аня', 'Б�
 });
 
 cases['6 и 43. Телефон говорит за телевизор'] = () => scene(['Аня'], async ({ tv, enter, page, seat, room }, anya) => {
-  for (const note of [{ t: 'table', state: 'open', seats: [] }, { t: 'drop', id: anya.id }, { t: 'end' }, { t: 'pic' }, { t: 'main', id: 's1' }, { t: 'msg', to: [anya.id], d: { s: 1 } }]) {
+  for (const note of [{ t: 'table', state: 'open', seats: [] }, { t: 'drop', id: anya.id }, { t: 'end' }, { t: 'pic' }, { t: 'ack', k: 1 }, { t: 'msg', to: [anya.id], d: { s: 1 } }]) {
     const liar = page('обманщик');
     await enter(liar);
     await seat([anya, liar]);
@@ -858,6 +858,83 @@ cases['48. Восемь телевизоров'] = () => scene(['Аня'], async
   if (!(await tv.connect()) || screens.some((one) => !one.last('main').on)) fail('основной телевизор не вернулся');
 });
 
+cases['45, 47 и 50. Замена основного телевизора'] = () => scene(['Аня', 'Боря'], async (world, anya, borya) => {
+  const { tv, room, pass, seat, cloud } = world, second = await hang(world), third = await hang(world, 'третий');
+  await seat([anya, borya], { state: 'busy' });
+  if ((await anya.order('main', { id: second.id })) !== 'alive') fail('живой основной телевизор можно заменить');
+  if ((await borya.order('main', { id: second.id })) !== 'owner') fail('основной телевизор меняет не владелец');
+  await tv.cut();
+  for (const one of [anya, borya, second, third]) if (one.last('main').on || one.last('main').swap !== 15) fail('не все узнали, что основной телевизор пропал и сколько его ещё ждать');
+  await pass(10 * SECOND);
+  if ((await anya.order('main', { id: second.id })) !== 'alive') fail('основной телевизор заменили через десять секунд: он мог просто перезагружаться');
+  await pass(6 * SECOND);
+  if (room().main.id !== tv.id) fail('основной телевизор сменился сам');
+  if ((await anya.order('main', { id: 's000000000' })) !== 'away' || (await anya.order('main', { id: borya.id })) !== 'away' || (await anya.order('main', { id: tv.id })) !== 'away') fail('основным стало то, чего нет, или телефон');
+
+  // Шестнадцать секунд прошло, владелец выбрал экран. Люди, места, права и код те же.
+  const { owner, room: { seats, code } } = room();
+  if ((await anya.order('main', { id: second.id })) !== '') fail('основной телевизор пропал, а заменить его нельзя');
+  if (second.code !== 4412 || room().main.id !== second.id || room().main.term !== 2) fail(`экран не стал основным: ${second.code}`);
+  if (!(await second.connect()) || second.welcome.role !== 'main') fail('новый основной телевизор не вошёл с прежним пропуском');
+  const { pads, screens } = second.welcome;
+  if (pads.filter(({ on }) => on).length !== 2 || screens.map(({ no, on }) => `${no}${on ? '' : '−'}`).join() !== '1−,3') fail(`новый основной знает не всех: ${JSON.stringify([pads, screens])}`);
+  if (JSON.stringify([room().owner.id, room().owner.term, room().room.seats, room().room.code]) !== JSON.stringify([owner.id, owner.term, seats, code])) fail('вместе с телевизором поменялись владелец, места или код');
+  for (const one of [anya, borya, third]) if (one.last('main').id !== second.id || !one.last('main').on) fail('не все узнали, какой телевизор теперь основной');
+  if (notes(anya, 'screen').slice(-2).map(({ no, out = '', on }) => `${no}${out}${on ? '' : '−'}`).join() !== '2main−,1−') fail('владелец не узнал, что второй экран теперь основной, а первый — экран');
+
+  // Нажатия идут к новому. Прежний вернулся — он экран и ничего не решает.
+  second.got = [];
+  await borya.say({ t: 'msg', d: { n: 1 } });
+  if (!second.last('msg') || second.last('msg').from !== borya.id) fail('нажатие не дошло до нового основного телевизора');
+  await tv.connect();
+  if (tv.welcome.role !== 'screen' || tv.welcome.no !== 1 || !second.last('screen').on) fail('прежний основной вернулся не экраном');
+  [anya, second, third].forEach((one) => (one.got = []));
+  for (const note of [{ t: 'table', state: 'open', seats: [] }, { t: 'msg', to: [anya.id], d: { s: 1 } }, `pic ${third.id}\nn:1:0:1\n[]`, { t: 'end' }]) {
+    await tv.say(note);
+    if (!tv.last('re') || tv.last('re').why !== 'main') fail('прежний основной телевизор всё ещё командует');
+  }
+  if (anya.got.length || third.got.length || room().room.closed || room().room.seats.length !== 2) fail('прежний основной телевизор что-то решил');
+  await second.say(`pic ${tv.id},${third.id}\nn:5:0:1\n[]`);
+  if (!tv.last('pic') || !third.last('pic')) fail('картинка нового основного не дошла до прежнего');
+  if ((await anya.order('off', { id: second.id })) !== 'main') fail('основной телевизор отключили как экран');
+
+  // Смена владельца телевизоры не трогает.
+  await anya.order('give', { id: borya.id });
+  if (room().main.id !== second.id || room().main.term !== 2 || !second.on || !tv.on) fail('сменился владелец, а с ним и основной телевизор');
+
+  // Основной вышел сам — ждать нечего. Замолчал — ждём с тех пор, как замолчал.
+  await second.say({ t: 'leave' });
+  if (borya.last('main').swap !== 0 || (await borya.order('main', { id: third.id })) !== '') fail('основной телевизор ушёл сам, а место его держат');
+  await third.connect();
+  await third.cut(true);
+  await pass(11.5 * SECOND);
+  await anya.say({ t: 'quiet' });
+  if (anya.last('main').on || anya.last('main').swap > 5) fail(`основной телевизор молчит одиннадцать секунд, а ждать ещё ${anya.last('main').swap}`);
+  await pass(5 * SECOND);
+  cloud.sleep();
+  if ((await borya.order('main', { id: tv.id })) !== '' || !(await tv.connect()) || tv.welcome.role !== 'main' || room().main.term !== 4) fail('основным не стал тот, кто им уже был');
+});
+
+cases['51. Пропали и владелец, и основной телевизор'] = () => scene(['Аня', 'Боря'], async (world, anya, borya) => {
+  const { tv, room, pass, owner, page, cloud } = world, second = await hang(world), { code } = tv.door;
+  await anya.cut();
+  await tv.cut();
+  await pass(59 * SECOND);
+  if (owner() !== anya.id) fail('права ушли раньше, чем через минуту');
+  await pass(2 * SECOND);
+  if (owner() !== borya.id || !borya.last('screen') || room().main.id !== tv.id) fail('владельца и телевизора нет минуту, а решать, на чём продолжать, некому');
+  if ((await borya.order('main', { id: second.id })) !== '' || !(await second.connect())) fail('новый владелец не смог продолжить на другом экране');
+
+  // Экранов не осталось совсем. Комната ждёт, и продолжить можно на любом телевизоре, который подключат по коду.
+  await second.cut();
+  await pass(3 * HOUR);
+  if (!cloud.stored('Room').length) fail('телевизоров нет три часа, а комнаты уже нет');
+  const fresh = page('новый телевизор');
+  if ((await fresh.join(code, { as: 'screen' })) !== 'ok' || !(await fresh.connect())) fail('в комнату без телевизоров не войти экраном');
+  if ((await borya.order('main', { id: fresh.id })) !== '' || !(await fresh.connect()) || fresh.welcome.role !== 'main') fail('новый телевизор не стал основным');
+  if (room().room.seats.length !== 2 || room().room.code !== code) fail('места или код пропали вместе с телевизорами');
+});
+
 cases['Сервер без других экранов'] = () => scene(['Аня'], async ({ tv, page }) => {
   if (tv.welcome.tvs !== 1) fail('телевизор не знает, сколько их может быть');
   if ((await page('экран').join(tv.door.code, { as: 'screen' })) !== 'full') fail('экраны выключены, а второй телевизор впустили');
@@ -943,7 +1020,7 @@ cases['Пустая комната почти не тратит запросов
 
 /** Телефон потерял ответ на команду: подключается и повторяет её с тем же номером, если он всё ещё владелец. */
 async function retry(world, page, order) {
-  for (const one of [world.tv, ...world.pages]) if (!one.on && ![4403, 4423, 4410].includes(one.code)) await one.connect();
+  for (const one of [world.tv, ...world.pages]) if (!one.on && one !== world.away && ![4403, 4423, 4410].includes(one.code)) await one.connect();
   if (page.owner === page.id && page.term === order.term) await page.order(order.t, order.more, { n: order.n });
   await world.pass(5 * SECOND);
 }
@@ -957,6 +1034,8 @@ cases['32, 38 и 39. Авария на каждом шаге'] = async () => {
     unban: [(w, a, b, c) => ({ id: c.id }), (w, a, b, c) => w.room().phones[c.id].out === 'kick'],
     shut: [() => ({ on: true }), (w) => w.room().room.shut && w.cloud.stored('Door')[0].data.door.shut],
     hide: [() => ({ on: true }), (w) => w.room().room.hidden && w.tv.door.hidden],
+    off: [(w) => ({ id: w.wall.id }), (w) => w.room().screens[w.wall.id].out === 'off' && !w.wall.on],
+    main: [(w) => ({ id: w.wall.id }), (w) => w.room().main.id === w.wall.id && w.room().main.term === 2],
     code: [() => ({}), (w, a) => w.room().room.code !== w.was && w.tv.door.code === w.room().room.code && a.door.code === w.room().room.code],
   };
   for (const [t, [more, done]] of Object.entries(jobs)) {
@@ -965,6 +1044,11 @@ cases['32, 38 и 39. Авария на каждом шаге'] = async () => {
         await scene(['Аня', 'Боря', 'Вика'], async (world, anya, borya, vika) => {
           const { cloud, tv, page } = world;
           if (t === 'unban') await anya.order('ban', { id: vika.id });
+          if (t === 'off' || t === 'main') world.wall = await hang(world);
+          if (t === 'main') {
+            await (world.away = tv).cut();
+            await world.pass(16 * SECOND);
+          }
           world.was = tv.door.code;
           const writes = cloud.count(kind, 'writes'), order = { t, more: more(world, anya, borya, vika), term: anya.term, n: anya.n + 1 };
           cloud.fuse(step, kind);
@@ -1091,7 +1175,7 @@ async function party(names, play) {
 
     /** Ещё один телевизор: по коду с экрана или со своим ключом. */
     async second(key, side = 'screen') {
-      const it = { key: null, pics: [], main: null, over: '', linked: 0 };
+      const it = { key: null, pics: [], main: null, over: '', linked: 0, waits: [] };
       it.link = createLink({
         side,
         key: key || { code: world.tv.room.door.code, mark: mark() },
@@ -1100,6 +1184,7 @@ async function party(names, play) {
         onMain: (on) => (it.main = on),
         onEnd: (why) => (it.over = why),
         onChange: (n) => (it.linked = n),
+        onWait: (why) => it.waits.push(why),
         onNote() {}, onOwner() {},
       });
       opened.push(() => it.link.close());
@@ -1204,6 +1289,63 @@ cases['Страницы: второй телевизор'] = () => party(['Ан�
   if (mine.over !== 'kick' || list() !== '' || anya.guest.screens.length || !anya.replies.includes('off')) fail(`владелец отключил экран, а тот: ${mine.over}`);
   if ((await second(extra.key)).over !== 'kick') fail('отключённый экран вернулся с прежним ключом');
   if ((await second({ code: '222222', mark: mark() })).over !== 'none') fail('экран вошёл по коду, которого нет');
+});
+
+cases['Страницы: замена основного телевизора'] = () => party(['Аня', 'Боря'], async (world, anya, borya) => {
+  const { pass, second, screen } = world, extra = await second(), old = world.tv, saved = old.room.save(), { code } = old.room.door, [{ id }] = old.screens;
+  const orphans = () => [anya, borya].map(({ guest }) => Number(guest.orphan)).join('');
+
+  // Основной выключили. Пятнадцать секунд его ждут, и только потом место можно отдать.
+  old.room.close(false);
+  await pass(5 * SECOND);
+  if (extra.main) fail('экран не заметил, что основной пропал');
+  anya.guest.order('main', { id });
+  await pass(300);
+  if (extra.over || anya.replies.join() !== 'main alive') fail(`основной только что пропал, а его уже заменили: ${extra.over} ${anya.replies}`);
+  await pass(9 * SECOND);
+  if (orphans() !== '00') fail('телефоны раньше времени решили, что телевизор не вернётся');
+  await pass(2 * SECOND);
+  if (orphans() !== '11' || anya.guest.screens.length !== 1 || borya.guest.screens.length) fail('основного нет, а продолжить на другом экране владельцу не предложить');
+
+  // Не владелец этого не может, а владелец — может.
+  borya.guest.order('main', { id });
+  await pass(300);
+  if (extra.over || borya.replies.join() !== 'main owner') fail(`не владелец сменил основной телевизор: ${borya.replies}`);
+  anya.guest.act({ n: 1 }); // нажали, пока телевизора нет: дождётся нового
+  anya.guest.order('main', { id });
+  await pass(300);
+  if (extra.over !== 'main' || anya.replies[1] !== 'main') fail(`экран не назначили основным: ${extra.over} ${anya.replies}`);
+  if (orphans() !== '00') fail('основной назначен, а его всё ещё предлагают заменить');
+
+  const now = await screen(Object.assign({}, saved, { key: extra.key }));
+  if (!now.linked || now.over || now.room.door.code !== code) fail('новый основной телевизор не открыл ту же комнату');
+  if (now.room.people.map(({ name }) => name).join() !== 'Аня,Боря' || now.room.host !== anya.key.id) fail(`на новом основном не те люди или не тот владелец: ${now.room.people.map(({ name }) => name)}`);
+  await pass(SECOND);
+  if (now.acts.map(([, n]) => n).join() !== '1' || anya.guest.waiting || anya.quiet || borya.quiet) fail('телефоны не узнали новый основной телевизор');
+
+  // Прежний включили: он экран, ничего не решает и вернуться в основные сам не может.
+  const back = await screen(saved);
+  if (back.over !== 'screen' || back.room.people.length || !now.linked) fail(`прежний основной вернулся: ${back.over}`);
+  world.tv = now;
+  const twin = await second(saved.key);
+  if (!twin.linked || !twin.main || twin.over || now.screens.map(({ no, on }) => `${no}${on}`).join() !== '1true' || anya.guest.screens.length !== 1) fail('прежний основной не стал дополнительным экраном со своим номером');
+  anya.guest.act({ n: 2 });
+  await pass(300);
+  if (now.acts.length !== 2 || old.acts.length || back.acts.length) fail('нажатие досталось не тому телевизору');
+
+  // Сменился владелец — телевизоры на местах.
+  anya.guest.order('give', { id: borya.key.id });
+  await pass(300);
+  if (now.over || twin.over || now.room.host !== borya.key.id || borya.guest.screens.length !== 1 || anya.guest.screens.length) fail('владелец сменился, и что-то случилось с телевизорами');
+
+  // Основной ушёл сам: ждать его незачем.
+  now.room.leave();
+  now.room.close(false);
+  await pass(4 * SECOND);
+  if (orphans() !== '11') fail('основной ушёл сам, а телефоны его ждут');
+  borya.guest.order('main', { id: borya.guest.screens[0].id });
+  await pass(300);
+  if (twin.over !== 'main') fail(`после ухода основного экран не занял его место: ${twin.over} ${borya.replies}`);
 });
 
 cases['Телевизор: обрыв, перезагрузка, вторая вкладка'] = () => party([], async ({ tv, cloud, pass, screen, record, browser }) => {
@@ -1551,6 +1693,107 @@ cases['Телефон без имени не получает ни одной з
   if (!mute.linked || mute.state || mute.news.length || tv.room.people.length !== 2 || record().room.seats.length !== 2) fail('телефон не назвался, а телевизор ему что-то рассказал');
 });
 
+// ---------- Случайные вечера с телевизорами ----------
+
+/**
+ * Три телевизора и три телефона: все пропадают и возвращаются, сервер спит и падает, владелец меняет основной телевизор и
+ * отключает экраны. Основной в комнате всегда один, сменить его может только владелец, а решает и рассылает только он.
+ */
+async function hall(number, stats) {
+  seed = Math.imul(number, 2654435761) >>> 0;
+  await scene(['Аня', 'Боря', 'Вика'], async (world, ...people) => {
+    const { cloud, pass, room, page } = world, tvs = [world.tv, page('второй'), page('третий')], count = (what) => (stats[what] = (stats[what] || 0) + 1);
+    const linked = ({ line }) => Boolean(line) && line.other.readyState === 1 && !(line.other.mark || {}).gone, wrong = (what) => fail(`вечер с телевизорами № ${number}, ${step}: ${what}`);
+    let step = 'начало', { term, id: main } = room().main, given = 0;
+    const back = async (one) => {
+      if (one.on) return;
+      if (!one.pass || [4403, 4401].includes(one.code)) {
+        if ((await one.join(room().room.code, { as: 'screen' })) !== 'ok') return;
+        count('экранов');
+      }
+      await one.connect();
+    };
+    const steps = {
+      hang: () => back(one(tvs)),
+      cut: () => {
+        const some = one(tvs.concat(people));
+        return some.on && some.cut(chance() < 0.3);
+      },
+      phone: async () => {
+        const some = one(people);
+        if (!some.on) await some.connect();
+      },
+      async main() {
+        const boss = people.find(({ on, id, owner }) => on && id === owner), next = one(tvs.filter(({ on, id }) => on && id !== room().main.id).concat(one(tvs))), alive = tvs.find((some) => some.id === room().main.id && linked(some));
+        if (!boss || !next.id) return;
+        const why = await boss.order('main', { id: next.id });
+        if (why === '') given++, count('замен основного');
+        if (why === '' && alive) wrong('живой основной телевизор заменили');
+      },
+      /** Основной выключили из розетки, и владелец не стал ждать его дольше, чем нужно. */
+      async leave() {
+        const main = tvs.find(({ id, on }) => on && id === room().main.id);
+        if (main && chance() < 0.3) await main.say({ t: 'leave' });
+        else if (main) await main.cut(chance() < 0.3);
+        await pass(one([0, 9, 16, 28]) * SECOND);
+        await steps.quiet();
+        await steps.main();
+      },
+      async off() {
+        const boss = people.find(({ on, id, owner }) => on && id === owner), next = one(tvs);
+        if (boss && next.id) await boss.order('off', { id: next.id });
+      },
+      /** Каждый телевизор командует, но слушают только основной. */
+      async speak() {
+        const who = one(tvs), seats = room().room.seats.slice(), mark = random(1e9);
+        if (!who.on) return;
+        await who.say({ t: 'msg', to: people.map(({ id }) => id), d: { mark } });
+        await who.say({ t: 'table', state: 'busy', seats });
+        if (people.some((some) => some.got.some(({ d }) => d && d.mark === mark)) && who.id !== room().main.id) wrong('записку от чужого имени прислал не основной телевизор');
+      },
+      async press() {
+        const from = one(people), mark = random(1e9);
+        if (from.on) await from.say({ t: 'msg', d: { mark } });
+        if (tvs.some((some) => some.id !== room().main.id && some.got.some(({ d }) => d && d.mark === mark))) wrong('нажатие попало не к основному телевизору');
+      },
+      crash: () => cloud.crash(),
+      fuse: () => cloud.fuse(1 + random(3)),
+      sleep: () => cloud.sleep(),
+      quiet: () => people[random(3)].say({ t: 'quiet' }),
+      time: () => pass(one([100, 2 * SECOND, 8 * SECOND, 17 * SECOND])),
+    }, names = [...Object.keys(steps), 'hang', 'hang', 'hang', 'leave', 'time', 'time', 'phone', 'phone'];
+    const look = () => {
+      const { main: now, screens, owner } = room(), mains = tvs.filter((some) => linked(some) && (some.line.other.mark || {}).role === 'main');
+      if (mains.length > 1 || (mains.length && mains[0].id !== now.id)) wrong('основных телевизоров двое, или основной — не тот, что в записях');
+      if (now.term < term || (now.term === term && now.id !== main)) wrong('номер смены пошёл назад, или основной сменился сам');
+      if (now.term > term + 1) wrong('основной сменился дважды за раз');
+      if (screens[now.id].out) wrong('основной телевизор отключён');
+      if (people.some((some) => some.on && some.owner !== owner.id)) wrong('телефон считает владельцем не того');
+      ({ term, id: main } = now);
+    };
+    for (let i = 0; i < 70 && !process.exitCode; i++) {
+      step = one(names);
+      if (!cloud.stored('Room').length) return wrong('комната пропала сама');
+      await steps[step]();
+      await pass(20);
+      look();
+      tvs.concat(people).forEach((some) => (some.got = some.got.slice(-30)));
+    }
+    step = 'конец вечера';
+    cloud.fuse(0);
+    for (let i = 0; i < 3; i++) {
+      for (const some of tvs.concat(people)) await back(some);
+      await pass(3 * SECOND);
+    }
+    look();
+    const { main: now, room: { seats } } = room();
+    if (tvs.some((some) => !some.on || (some.welcome.role === 'main') !== (some.id === now.id))) wrong('все вернулись, а роли у телевизоров не те');
+    if (seats.length !== 3) wrong('места за столом пропали');
+    count('вечеров с телевизорами');
+    return undefined;
+  });
+}
+
 // ---------- Случайные вечера ----------
 
 const OFTEN = {
@@ -1776,26 +2019,64 @@ export async function evening(number, stats) {
 
 const HABITS = {
   enter: 12, reload: 6, press: 24, cut: 6, dark: 3, light: 8, order: 9, vote: 12, ballot: 14, leave: 2, table: 4, finish: 9, screen: 3, crash: 2, fuse: 2, sleep: 2, ring: 2, time: 16,
+  hang: 5, unhang: 2, swap: 4,
 };
 const SACK = Object.keys(HABITS).flatMap((name) => Array(HABITS[name]).fill(name));
 
 /**
- * Такой же вечер, но телевизор и телефоны настоящие, из js/party: обрывы, перезагрузки, исключения и голосования вперемешку
- * с нажатиями. В конце, когда всё успокоилось, телевизор, телефоны и сервер должны думать одинаково, а каждое нажатие —
- * дойти ровно один раз.
+ * Такой же вечер, но телевизоры и телефоны настоящие, из js/party: обрывы, перезагрузки, исключения, голосования и замены
+ * основного телевизора вперемешку с нажатиями. В конце, когда всё успокоилось, телевизоры, телефоны и сервер должны думать
+ * одинаково, а каждое нажатие — дойти ровно один раз.
  */
 export async function gathering(number, stats) {
   seed = Math.imul(number, 2246822519) >>> 0;
   const { random: real } = Math;
   Math.random = chance; // страницы ждут случайное время: пусть и оно повторяется
   await party([], async (world) => {
-    const { cloud, browser, pass, phone, screen, record } = world, { dark } = browser;
+    const { cloud, browser, pass, phone, screen, second, record } = world, { dark } = browser;
     const count = (what) => (stats[what] = (stats[what] || 0) + 1);
     const wrong = (what) => fail(`вечер со страницами № ${number}, ${step}: ${what}`);
     const people = Array.from({ length: 2 + random(5) }, (_, i) => ({ name: `№ ${i + 1}`, mark: mark(), door: null, pad: null, key: null })), screens = [world.tv];
     let step = 'начало', open = true, last = 0;
     const some = (test) => one(people.filter(test).concat(null)) || people.find(test), live = ({ pad }) => Boolean(pad) && !pad.over;
     const boss = () => people.find((guest) => live(guest) && guest.pad.key && guest.pad.owner === guest.pad.key.id);
+
+    /**
+     * Телевизоры в квартире. leads — страница ведёт комнату сама: tv — она открыта, saved — что она помнит; иначе it — экран,
+     * который повторяет другой, key — его ключ, а copy — запись о комнате, которую прислал основной.
+     */
+    const sets = [{ leads: true, tv: world.tv }, {}, {}], lit = ({ tv, it }) => Boolean(tv || it), ours = ({ key, saved }) => (key || (saved && saved.key) || {}).id;
+    const lead = async (set, saved) => {
+      Object.assign(set, { leads: true, it: null, key: null, saved, tv: (world.tv = await screen(saved)) });
+      screens.push(set.tv);
+      set.tv.room.seat(open, 8);
+    };
+    const mirror = async (set, key) => Object.assign(set, { leads: false, tv: null, saved: null, it: await second(key) });
+    /** То же, что делает tv.js, когда у телевизора сменилась роль. */
+    async function follow() {
+      for (const set of sets) {
+        if (set.tv && !set.tv.over) set.saved = JSON.parse(JSON.stringify(set.tv.room.save()));
+        if (set.it) set.key = set.it.key || set.key;
+        if (set.it && set.it.linked && set.it.main && !world.tv.over) set.copy = JSON.parse(JSON.stringify(world.tv.room.save()));
+        if (set.it && set.it.over === 'main') {
+          count('замен основного');
+          await lead(set, Object.assign({}, set.copy || { removed: [], crew: [], banned: [], played: [], people: [] }, { key: set.key }));
+        } else if (set.tv && set.tv.over === 'screen') await mirror(set, set.saved.key);
+        else if (set.it && set.it.over) Object.assign(set, { it: null, key: null });
+      }
+    }
+    /** Выключить телевизор: из розетки или кнопкой «Назад». */
+    function unplug(set, politely) {
+      if (set.tv) {
+        if (politely) set.tv.room.leave();
+        set.tv.room.close(false);
+      } else {
+        if (politely) set.it.link.leave();
+        set.it.link.close();
+        if (politely) set.key = null;
+      }
+      set.tv = set.it = null;
+    }
 
     /** Открыть страницу: своим пропуском, а если его нет или он отозван — по коду, который в адресе. */
     async function visit(guest) {
@@ -1813,8 +2094,10 @@ export async function gathering(number, stats) {
         pad.guest.close();
         guest.pad = null;
       });
-      const seen = world.tv.acts.map(([, n]) => n);
-      if (new Set(seen).size !== seen.length) wrong('одно нажатие сработало дважды');
+      screens.forEach(({ acts }) => new Set(acts.map(([, n]) => n)).size !== acts.length && wrong('одно нажатие сработало дважды'));
+      const { main } = record(), lost = sets.find((set) => set.leads && set.tv && set.tv.over && !(set.tv.over === 'screen' && ours(set) !== main.id));
+      if (lost) wrong(`телевизор потерял комнату: ${lost.tv.over}`);
+      if (sets.filter((set) => set.leads && set.tv && set.tv.linked && !set.tv.over).length > 1) wrong('комнату ведут два телевизора');
     }
 
     const steps = {
@@ -1884,12 +2167,41 @@ export async function gathering(number, stats) {
       },
       finish: () => void world.tv.room.finish(),
       async screen() {
-        const saved = world.tv.room.save();
-        if (!saved.key.pass) return;
-        world.tv.room.close(false);
-        screens.push(await screen(saved));
-        world.tv.room.seat(open, 8);
+        const set = sets.find(({ leads, tv, saved }) => leads && (tv || saved) && (tv ? tv.room.save() : saved).key.pass);
+        if (!set) return;
+        const saved = set.tv ? set.tv.room.save() : set.saved;
+        if (set.tv) unplug(set);
+        await lead(set, saved);
         count('перезагрузок телевизора');
+      },
+      /** Повесить ещё один телевизор: по коду с экрана основного, или он возвращается сам. */
+      async hang() {
+        const set = one(sets.filter((it) => !lit(it) && !it.leads).concat(null)), { code } = (sets.some(({ tv }) => tv) && world.tv.room.door) || {};
+        if (!set || !(set.key || code)) return;
+        await mirror(set, set.key);
+        count('экранов');
+      },
+      unhang() {
+        const set = one(sets.filter(({ it }) => it).concat(null));
+        if (set) unplug(set, chance() < 0.3);
+      },
+      /** Основной телевизор пропал, владелец подождал сколько нужно — или не стал — и продолжает на другом. */
+      async swap() {
+        const main = sets.find(({ tv }) => tv), next = one(sets.filter(({ it, key }) => it && key).concat(null));
+        if (!main || !next) return;
+        const how = random(3), { key } = main.tv.room.save();
+        if (how) unplug(main, how > 1);
+        else {
+          dark.add(key.pass); // сети у него нет, а страница открыта
+          await browser.cut(key.pass);
+        }
+        await pass(one([1, 9, 17, 25]) * SECOND);
+        await follow();
+        const guest = boss();
+        if (!guest) return;
+        guest.pad.orders++;
+        guest.pad.guest.order('main', { id: next.key ? next.key.id : 's000000000' });
+        await pass(400);
       },
       crash: () => void (count('аварий'), cloud.crash()),
       fuse: () => cloud.fuse(1 + random(3), one(['Room', 'Room', 'Door'])),
@@ -1903,17 +2215,38 @@ export async function gathering(number, stats) {
       await steps[step]();
       await pass(chance() < 0.5 ? 0 : 60);
       look();
-      if (world.tv.over) return wrong(`телевизор потерял комнату: ${world.tv.over}`);
+      await follow();
     }
 
-    // Всё наладилось: сеть есть, сервер не падает, вход открыт.
+    // Всё наладилось: сеть есть, сервер не падает, вход открыт, а все телевизоры включили.
     step = 'конец вечера';
     cloud.fuse(0);
     dark.clear();
+    open = true;
+    for (let i = 0; i < 4; i++) {
+      for (const set of sets) {
+        if (!lit(set) && set.leads) await lead(set, set.saved);
+        else if (!lit(set) && set.key) await mirror(set, set.key);
+      }
+      await pass(MINUTE);
+      look();
+      await follow();
+    }
+    world.tv = sets.find(({ tv }) => tv).tv;
     world.tv.room.seat(true, 8);
-    await pass(3 * MINUTE);
+    // Экран выключили, когда у него не было сети: сервер об этом не знает. Кто не подтверждает картинку, того основной отключает сам, см. screens.js.
+    world.tv.screens.forEach(({ id, on }) => on && !sets.some(({ it }) => it && it.key && it.key.id === id) && world.tv.room.drop(id));
+    await pass(2 * MINUTE);
     look();
     await pass(SECOND);
+    const extra = sets.filter(({ it }) => it && it.key), nos = (list) => list.map(({ id, on }) => `${id}${on ? '' : '−'}`).sort().join(), hung = nos(extra.map(({ it }) => ({ id: it.key.id, on: true })));
+    if (sets.filter(({ tv }) => tv).length !== 1 || ours(sets.find(({ tv }) => tv)) !== record().main.id) wrong('основной телевизор не тот, что на сервере, или их двое');
+    if (extra.some(({ it }) => it.over || !it.linked || !it.main)) wrong('всё наладилось, а какой-то экран не на связи');
+    if (sets.some(({ it }) => it && !it.key && !record().room.shut && !['closed', 'slow'].includes(it.waits.slice(-1)[0]))) wrong('вход открыт, а экран всё ещё снаружи');
+    // Экран выключили кнопкой «Назад», а сервер в это время лежал: такой так и останется в списке «не в сети».
+    if (nos(world.tv.screens.filter(({ on }) => on)) !== hung) wrong(`экраны ${hung}, а основной думает — ${nos(world.tv.screens)}`);
+    if (boss() && nos(boss().pad.guest.screens) !== nos(world.tv.screens)) wrong('владелец и основной телевизор знают разные экраны');
+    if (people.some((guest) => live(guest) && guest.pad.guest.orphan)) wrong('основной телевизор на месте, а кто-то его ещё хоронит');
     const { tv } = world, { owner, room: { code, hidden, shut }, vote: poll } = record(), here = people.filter(live), done = new Set(screens.flatMap(({ acts }) => acts.map(([, n]) => n)));
     const seated = tv.room.people.filter(({ on }) => on).map(({ id }) => id).sort().join(), waits = here.filter(({ pad }) => !pad.key);
     if (seated !== here.filter(({ pad }) => pad.key).map(({ pad }) => pad.key.id).sort().join()) wrong(`за столом ${seated}, а страниц открыто ${here.map(({ pad }) => (pad.key ? pad.key.id : pad.waits.slice(-1)))}`);
@@ -1952,6 +2285,7 @@ export async function checkRelay(evenings = 150, from = 1 + Math.floor(Math.rand
   const stats = {};
   const list = (all) => Object.keys(all).map((what) => `${what} ${all[what]}`).join(', '), pages = {};
   for (let i = 0; i < evenings && !process.exitCode; i++) await evening(from + i, stats);
+  for (let i = 0; i < evenings / 2 && !process.exitCode; i++) await hall(from + i, stats);
   for (let i = 0; i < evenings / 3 && !process.exitCode; i++) await gathering(from + i, pages); // они дольше
   console.log(`Комнаты: ${Object.keys(cases).length} случаев, аварий на каждом шаге ${crashes}; случайных вечеров ${evenings}: ${list(stats)}; со страницами — ${list(pages)}`);
 }

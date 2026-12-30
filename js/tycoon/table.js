@@ -736,7 +736,8 @@ export function createTable({ view, calm, root, places, pads = false, onChange }
 
     /** Игрок i перебивает ставку. sum — сколько он видел на кнопке: не то — значит, его опередили. */
     bid(i, sum) {
-      if (!game || game.phase !== 'lot' || sum !== rules.raiseOf(game.lot.price) || !rules.bid(game, i, sum)) return false;
+      if (!game || game.phase !== 'lot' || !paper.classList.contains('is-lot')) return false; // продолжаем партию, а торги ещё не открылись
+      if (sum !== rules.raiseOf(game.lot.price) || !rules.bid(game, i, sum)) return false;
       sound.rise(Math.min(1, sum / (CELLS[game.lot.cell].price * 1.4)), 0.16);
       pop(paper.children[2], 200);
       gulp(i);

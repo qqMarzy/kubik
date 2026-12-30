@@ -767,6 +767,7 @@ export function createEveningTv({ view, calm, root, changed, tell }) {
   /** Начать или продолжить вечер. */
   async function run(saved) {
     const me = ++life;
+    kept = saved || null; // до первого хода запись та же: и сейчас могут выключить
     root.classList.remove('ended', 'dueling');
     wipe();
     turn = -1;
