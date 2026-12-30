@@ -27,7 +27,8 @@ const LONG = 6e6; // знаков в одной картинке: больше �
 const CROWD = 20000; // узлов на странице
 const WIDE = 8192; // точек в стороне холста
 const HOARD = 24e6; // знаков во всех снимках, которые помним
-const STEP = 70; // мс: за столько доводим движение до следующего куска
+const STEP = 70; // мс: за столько доводим движение до следующего куска…
+const SLOW = 300; // …а если слабый телевизор собирает куски реже — дольше, но не больше этого
 const FLUENT = 200; // мс: перемены чаще этого — движение, реже — прыжок
 const LATE = [15000, 60000]; // мс: снимка холста всё нет — значит, он потерялся. Пока идут другие снимки, ждём дольше: сеть медленная
 const STILL = 4000; // мс без записок: больше ничего не идёт
@@ -65,6 +66,8 @@ export function createScreen({ place, tv = false, calm = false, onLost, onTell =
   let synced = false; // …и верна ли картинка: нет — ждём целую
   let closed = false;
   let pieces = 0;
+  let came = 0; // когда прочитали прошлый кусок…
+  let pace = STEP; // …и сколько мс между ними обычно
   let heard = 0; // когда пришла последняя записка…
   let shot = 0; // …и последний кусок снимка
   let stone = 0; // номер холста с кубиками: сам холст кисть меняет, когда ей вздумается, см. render.js
@@ -98,9 +101,20 @@ export function createScreen({ place, tv = false, calm = false, onLost, onTell =
     node.style.cssText = value;
     const { transform: now } = node.style;
     if (was === now || !node.isConnected) return;
-    const often = time - (moved.get(node) || 0) < FLUENT;
+    const often = time - (moved.get(node) || 0) < brisk();
     moved.set(node, time);
-    if (often && was && now && !calm) node.animate([{ transform: was }, { transform: now }], STEP);
+    if (often && was && now && !calm) node.animate([{ transform: was }, { transform: now }], glide());
+  }
+
+  /** Сколько мс вести движение, чтобы оно не застывало до следующего куска… */
+  const glide = () => Math.max(STEP, Math.min(SLOW, pace * 0.9));
+  /** …и какие перемены считать движением. */
+  const brisk = () => Math.max(FLUENT, pace * 1.6);
+  /** Пришёл ещё кусок. Перерывы, когда на экране ничего не менялось, не в счёт. */
+  function meet() {
+    const now = performance.now(), gap = now - came;
+    came = now;
+    if (gap < 2 * SLOW) pace = (pace * 2 + gap) / 3;
   }
 
   /** Узел по описанию из mirror.js, а по номеру — тот, что уже есть. Незнакомый остаётся пустым местом: номера не должны сбиться. */
@@ -252,13 +266,13 @@ export function createScreen({ place, tv = false, calm = false, onLost, onTell =
   /** Кусок прочитан: едем от того, что видно сейчас, к тому, что в нём. Число вещей другое или перемены редкие — просто показываем. */
   function play() {
     const now = performance.now(), was = film && (film.now || film.to), to = Object.assign({}, was, next);
-    const fluent = was && !calm && now - film.start < FLUENT && ['dice', 'pawns'].every((name) => was[name].length === to[name].length);
+    const fluent = was && !calm && now - film.start < brisk() && ['dice', 'pawns'].every((name) => was[name].length === to[name].length);
     film = { from: fluent ? was : to, to, start: now, now: null };
     next = null;
     if (!frame) roll();
   }
   function roll() {
-    const { from, to, start } = film, k = from === to ? 1 : Math.min(1, (performance.now() - start) / STEP);
+    const { from, to, start } = film, k = from === to ? 1 : Math.min(1, (performance.now() - start) / glide());
     film.now = k === 1 ? to : { dice: mix(from.dice, to.dice, k), pawns: mix(from.pawns, to.pawns, k), aim: mix(from.aim, to.aim, k), waves: to.waves, marks: to.marks };
     try {
       if (film.now.aim) view.aim(film.now.aim);
@@ -369,7 +383,10 @@ export function createScreen({ place, tv = false, calm = false, onLost, onTell =
         synced = true;
       } else if (!synced) return; // без целой картинки перемены ни к чему
       else if (n !== shown + 1) throw new Error('кусок пропал по дороге');
-      else JSON.parse(text).forEach(([what, ...rest]) => (TRIFLES.includes(what) ? safely(() => DO[what](...rest)) : DO[what](...rest)));
+      else {
+        meet();
+        JSON.parse(text).forEach(([what, ...rest]) => (TRIFLES.includes(what) ? safely(() => DO[what](...rest)) : DO[what](...rest)));
+      }
       if (next) play();
       shown = n;
       // Узлы, которых на странице больше нет, забываем: вернутся — их опишут заново.

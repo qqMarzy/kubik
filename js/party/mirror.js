@@ -11,6 +11,8 @@ import { fx } from '../fx.js';
 
 const BEAT = 66, REST = 200; // мс между кусками: обычно и самое большее
 const SHARE = 12; // запись занимает не больше двенадцатой части времени: слабому телевизору играть важнее, чем показывать
+const FRAME = 16; // мс на кадр: не уложились в них вместе с записью — кадр из-за нас пропал…
+const EASE = 2000; // …и столько мс собираем куски реже всего: больше пяти кадров в секунду телевизор так не потеряет
 const SOON = 400; // столько ждём, не понадобится ли картинка целиком кому-то ещё: готовим одну на всех
 const PART = 32 * 1024; // знаков в одной записке
 const AREA = 6e5; // точек с холстов снимаем за один раз: телевизор в это время ещё и играет
@@ -72,6 +74,7 @@ export function createMirror({ send }) {
   let queue = []; // готовые записки: [текст, кому]
   let heavy = []; // и снимки: они ждут, пока уйдут остальные
   let timer = 0;
+  let gently = 0; // до какого времени собираем куски реже, см. EASE
   let pumping = 0;
   let undo = null; // как вернуть обычные функции; null — запись не идёт
   let dice = null; // холст с кубиками
@@ -122,14 +125,15 @@ export function createMirror({ send }) {
 
   const eye = new MutationObserver((list) => notice(list));
   function notice(list) {
-    list.forEach(({ type, target, removedNodes, attributeName }) => {
+    list.forEach((news) => {
+      const { type, target } = news; // остальное спрашиваем, только когда нужно: записей тысячи в секунду
       if (type === 'childList') {
         kids.add(target);
         // Узел, который со страницы убрали, могли поменять, пока мы его не видели. Вернётся — расскажем о нём заново.
-        removedNodes.forEach((node) => node.isConnected || forget(node));
+        news.removedNodes.forEach((node) => node.isConnected || forget(node));
       } else if (type === 'characterData') texts.add(target);
-      else if (attrs.has(target)) attrs.get(target).add(attributeName);
-      else attrs.set(target, new Set([attributeName]));
+      else if (attrs.has(target)) attrs.get(target).add(news.attributeName);
+      else attrs.set(target, new Set([news.attributeName]));
     });
   }
 
@@ -303,7 +307,8 @@ export function createMirror({ send }) {
     return !queue.length;
   }
 
-  function tick() {
+  /** frame — когда начался кадр, после которого мы собираем кусок. */
+  function tick(frame) {
     if (!undo) return;
     const began = performance.now();
     if (flush()) {
@@ -322,10 +327,12 @@ export function createMirror({ send }) {
       }
       flush();
     }
-    timer = setTimeout(beat, Math.min(REST, Math.max(BEAT, (performance.now() - began) * SHARE)));
+    const now = performance.now();
+    if (now - frame > FRAME) gently = now + EASE;
+    timer = setTimeout(beat, now < gently ? REST : Math.min(REST, Math.max(BEAT, (now - began) * SHARE)));
   }
   /** Кусок собираем сразу после кадра: до следующего телевизору как раз хватит времени. */
-  const beat = () => requestAnimationFrame(() => setTimeout(tick));
+  const beat = () => requestAnimationFrame((frame) => setTimeout(tick, 0, frame));
 
   // ---------- Включить и выключить ----------
 
