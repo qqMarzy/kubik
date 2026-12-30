@@ -4,7 +4,7 @@
 //   #ludo    Лудо на одном телефоне
 //   #tycoon  «Магнат» на одном телефоне
 //   #tv      приставка, большой экран
-//   #pad     телефон-джойстик: ввести код; #123456 — сразу войти в комнату
+//   #pad     телефон-джойстик: ввести код; #K7MP2X — сразу войти в комнату, #K7MP2X.билет — так ведёт QR-код
 
 import { createRenderer } from './dice/render.js';
 import { createHome } from './home.js';
@@ -13,6 +13,7 @@ import { createLudo } from './ludo/screen.js';
 import { HUES } from './marathon/hues.js';
 import { createTv } from './party/tv.js';
 import { createPad } from './party/pad.js';
+import { roomIn } from './party/link.js';
 import { renew } from './games.js';
 import { settings } from './settings.js';
 import { safely, sweep, within } from './safe.js';
@@ -66,7 +67,7 @@ function start() {
     if (hash === '#ludo') return ludo;
     if (hash === '#tycoon') return tycoon || openTycoon;
     if (hash === '#tv') return tv;
-    if (hash === '#pad' || /^#\d{6}$/.test(hash)) return pad;
+    if (hash === '#pad' || roomIn(hash)) return pad;
     return home;
   }
 

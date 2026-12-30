@@ -659,6 +659,12 @@
   color: var(--flash);
 }
 
+/* Код комнаты можно выделить и скопировать. */
+.pad .bar .code {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
 .pad .bar .off {
   visibility: hidden;
 }
@@ -740,6 +746,49 @@
 
 .pad .digits input:focus ~ b:not(.full) {
   box-shadow: inset 0 0 0 2px var(--one);
+}
+
+/* Кнопки вместо клавиатуры: в коде не бывает похожих знаков, и раскладку менять не нужно. */
+.code-keys {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  grid-gap: 9px 7px;
+  width: 100%;
+  max-width: 372px;
+  margin-top: 4px;
+}
+
+.code-keys .key {
+  --deep: 4px;
+  min-height: 0;
+  height: 48px;
+  border-radius: 11px;
+}
+
+.code-keys .key b {
+  font-size: 23px;
+}
+
+.code-keys .wipe {
+  grid-column: 1 / -1;
+  height: 44px;
+  margin-top: 2px;
+}
+
+.code-keys .wipe b {
+  font-size: 17px;
+}
+
+/* Помещается — посередине, нет — можно прокрутить. */
+.pad[data-page='code'] .body {
+  justify-content: flex-start;
+  overflow-y: auto;
+}
+
+.pad[data-page='code'] .body::before,
+.pad[data-page='code'] .body::after {
+  content: '';
+  margin: auto;
 }
 
 .pad .message {
@@ -1459,5 +1508,66 @@
     height: 52px;
     font-size: 28px;
     line-height: 52px;
+  }
+
+  .code-keys .key {
+    height: 46px;
+  }
+}
+
+/* Невысокий телефон: код и все кнопки к нему должны быть видны сразу. */
+@media (max-height: 680px) {
+  .pad[data-page='code'] h1 {
+    font-size: 23px;
+  }
+
+  .pad[data-page='code'] .digits {
+    margin-top: 14px;
+  }
+
+  .pad[data-page='code'] .message {
+    margin-top: 8px;
+  }
+
+  .pad[data-page='code'] .back-in {
+    margin-top: 14px;
+  }
+
+  .code-keys .key {
+    height: 42px;
+  }
+
+  .code-keys .wipe {
+    height: 38px;
+  }
+
+  .pad[data-page='code'] .advice:last-child {
+    display: none;
+  }
+}
+
+/* Телефон лежит боком: код слева, кнопки справа. */
+@media (max-height: 540px) and (min-aspect-ratio: 1/1) {
+  .pad[data-page='code'] {
+    max-width: none;
+  }
+
+  .pad[data-page='code'] .body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 372px);
+    grid-column-gap: 24px;
+    align-content: center;
+    justify-items: center;
+  }
+
+  .pad[data-page='code'] .body::before,
+  .pad[data-page='code'] .body::after {
+    display: none;
+  }
+
+  .code-keys {
+    grid-column: 2;
+    grid-row: 1 / 7;
+    margin: 0;
   }
 }

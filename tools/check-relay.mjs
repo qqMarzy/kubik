@@ -940,9 +940,33 @@ async function party(names, play) {
       await clock.settle();
       return tv;
     },
+
+    /** Телефон. Без key навёл камеру на экран, а с ним — вернулся на своё место. */
+    async phone(name, key) {
+      const { code, ticket } = world.tv.room.door || {}, pad = { key: null, state: null, waits: [], over: '', quiet: false, linked: 0, vote: null, replies: [], owner: '' };
+      pad.guest = createGuest({
+        key: key || { code, ticket, mark: mark() },
+        name,
+        onRoom: (next) => (pad.key = next),
+        onState: (state) => (pad.state = state),
+        onQuiet: (quiet) => (pad.quiet = quiet),
+        onLink: (n) => (pad.linked = n),
+        onOwner: ({ id }) => (pad.owner = id),
+        onWait: (why) => pad.waits.push(why),
+        onEnd: (why) => (pad.over = why),
+        onVote: (vote) => (pad.vote = vote),
+        onReply: ({ t }, why) => pad.replies.push(`${t} ${why}`.trim()),
+        onDoor() {},
+      });
+      opened.push(() => pad.guest.close());
+      await pass(200);
+      return pad;
+    },
   };
+  const { pass } = world;
   try {
     await world.screen();
+    for (const name of names) world.pads.push(await world.phone(name));
     await play(world, ...world.pads);
   } finally {
     opened.forEach((close) => close());
@@ -1007,6 +1031,96 @@ cases['Телевизор: новая комната'] = () => party([], async (
   if (crowd.every(({ linked }) => linked)) fail('одна сеть открыла пять комнат за минуту');
   await pass(2 * MINUTE);
   if (!crowd.every(({ linked }) => linked)) fail('телевизору отказали из-за частых попыток, и больше он не просился');
+});
+
+cases['Телефон: вход, имя и возвращение'] = () => party([], async ({ tv, pass, phone, record, browser }) => {
+  const seats = () => tv.room.people.map(({ name, on }) => `${name}${on ? '' : '*'}`).join();
+  let anya = await phone('');
+  if (!anya.key || seats()) fail('телефон впустили, но имени ещё нет: на телевизоре его быть не должно');
+  anya.guest.rename('Аня');
+  await pass(200);
+  const { id } = anya.key;
+  if (seats() !== 'Аня' || anya.owner !== id || anya.state.code !== tv.room.door.code) fail('назвалась, а за стол не села или не владелец');
+
+  anya.guest.close(); // страницу открыли заново
+  anya = await phone('Аня', anya.key);
+  if (seats() !== 'Аня' || anya.key.id !== id || !anya.state) fail('после перезагрузки страницы место другое');
+  anya.guest.order('code');
+  await pass(200);
+  await browser.cut(anya.key.pass);
+  await pass(SECOND);
+  if (!anya.linked || seats() !== 'Аня') fail('код сменили, и свой не смог вернуться по пропуску');
+  const again = await phone('Аня', Object.assign({ code: tv.room.door.code, ticket: tv.room.door.ticket, mark: mark() }, anya.key));
+  if (again.key.id !== id || anya.over !== 'taken') fail('навела камеру ещё раз, а место новое или занято дважды');
+  await pass(MINUTE);
+  if (anya.linked || !again.linked) fail('две вкладки отнимают место друг у друга');
+  anya.guest.back();
+  await pass(200);
+  if (!anya.linked || again.over !== 'taken' || seats() !== 'Аня') fail('«Играть здесь» место не вернуло');
+
+  anya.guest.order('shut', { on: true });
+  await pass(200);
+  const borya = await phone('Боря');
+  if (borya.waits.join() !== 'closed' || Object.keys(record().phones).length !== 1) fail('вход закрыт, а телефон этого не узнал');
+  anya.guest.order('shut', { on: false });
+  await pass(16 * SECOND);
+  if (seats() !== 'Аня,Боря') fail('вход открыли, а ждавший сам не вошёл');
+  tv.room.seat(false, 8); // партия
+  await pass(200);
+  const vika = await phone('Вика');
+  await pass(31 * SECOND);
+  if (vika.waits.join() !== 'busy,busy,busy' || seats() !== 'Аня,Боря') fail('посреди партии впустили нового, или он об этом не знает');
+  tv.room.seat(true, 2);
+  await pass(16 * SECOND);
+  if (vika.waits.pop() !== 'full') fail('мест нет, а телефон об этом не знает');
+  tv.room.seat(true, 8);
+  await pass(16 * SECOND);
+  if (seats() !== 'Аня,Боря,Вика') fail('место освободилось, а ждавший сам не вошёл');
+
+  const wrong = await phone('Гена', { code: tv.room.door.code === '222222' ? '333333' : '222222', ticket: '', mark: mark() });
+  if (wrong.over !== 'none') fail(`не тот код: ${wrong.over}`);
+  const stale = await phone('Гена', Object.assign({}, anya.key, { pass: 'x'.repeat(43) }));
+  if (stale.over !== 'pass') fail(`сервер не помнит пропуска, а телефон узнал другое: ${stale.over}`);
+});
+
+cases['Телефон: обрывы'] = () => party(['Аня', 'Боря'], async ({ tv, pass, browser, cloud }, anya, borya) => {
+  const on = (name) => tv.room.people.find((one) => one.name === name).on, { pass: own } = borya.key;
+  await browser.cut(own); // связь моргнула: на телевизоре этого не видно
+  await pass(100);
+  if (!on('Боря')) fail('телефон только что пропал, а плитка уже бледная');
+  await pass(SECOND);
+  if (!borya.linked || !on('Боря')) fail('связь моргнула, и телефон сам не вернулся за секунду');
+  browser.dark.add(own);
+  await browser.cut(own);
+  await pass(5 * SECOND);
+  if (on('Боря')) fail('телефона нет пять секунд, а на телевизоре он на связи');
+  await pass(MINUTE);
+  if (!borya.quiet) fail('у телефона нет связи, а он об этом молчит');
+  browser.dark.clear();
+  await browser.wake();
+  await pass(SECOND);
+  if (!borya.linked || borya.quiet) fail('сеть появилась, а телефон не вернулся за секунду');
+
+  await browser.cut(own, true); // пропал молча: первым это видит телевизор
+  browser.dark.add(own);
+  await pass(13 * SECOND);
+  if (on('Боря') || cloud.stored('Room')[0].data.room.left) fail('телефон молчит, а телевизор ему верит');
+  browser.dark.clear();
+  await pass(16 * SECOND);
+  if (!on('Боря')) fail('телефон вернулся, а на телевизоре его нет');
+
+  const { pass: big } = tv.room.save().key; // телевизор пропал: сначала с обрывом, потом молча
+  browser.dark.add(big);
+  await browser.cut(big);
+  await pass(4 * SECOND);
+  if (!anya.quiet || !anya.linked) fail('телевизора нет, а телефоны об этом не знают');
+  browser.dark.clear();
+  await pass(20 * SECOND);
+  if (anya.quiet || !on('Аня') || !on('Боря')) fail('телевизор вернулся, а кто-то этого не заметил');
+  await browser.cut(big, true);
+  browser.dark.add(big);
+  await pass(17 * SECOND);
+  if (!anya.quiet || !cloud.stored('Room')[0].data.main.left) fail('телевизор пропал молча, а сервер от телефонов об этом не узнал');
 });
 
 // ---------- Случайные вечера ----------

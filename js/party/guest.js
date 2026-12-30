@@ -206,7 +206,7 @@ export function createGuest({ key, name, onState, onQuiet, onLink, onRoom, onOwn
   const beat = setInterval(send, BEAT);
   const remind = setInterval(() => acts.length && send(), AGAIN);
   const watch = setInterval(() => {
-    const now = Date.now(), silent = Boolean(name) && now - heard > QUIET, lost = silent || Boolean(gone && now - gone > BLINK);
+    const now = Date.now(), silent = (Boolean(name) || !linked) && now - heard > QUIET, lost = silent || Boolean(gone && now - gone > BLINK);
     if (lost !== quiet) onQuiet((quiet = lost));
     // Соединение у телевизора открыто, а он молчит: о таком сервер узнаёт от нас.
     if (silent && linked && !gone && now - told > 5000) {

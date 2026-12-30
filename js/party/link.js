@@ -1,7 +1,7 @@
 // Связь внутри одной комнаты: единственный вход в неё для телевизора и телефонов. Чем связь сделана, игре всё равно —
 // своим сервером (relay.js) или по-старому, через чужие (old.js).
 
-import { isCode } from './code.js';
+import { LENGTH, SIGNS, isCode, readCode } from './code.js';
 import { createOld } from './old.js';
 import { createRelay } from './relay.js';
 
@@ -20,8 +20,17 @@ const server = wish === 'new' ? SERVERS[location.hostname] || '' : '';
 
 /** Есть ли у этой страницы свой сервер: он сам раздаёт коды и номера, знает владельца и умеет больше прежней связи. */
 export const strict = Boolean(server);
-/** Похоже ли на код комнаты: у прежней связи это шесть цифр. */
+/** Из каких знаков бывает код комнаты: у прежней связи это шесть цифр… */
+export const signs = strict ? SIGNS : '0123456789';
+/** …похоже ли это на код… */
 export const fitsCode = (code) => (strict ? isCode(code) : /^\d{6}$/.test(code));
+/** …и что набрали или вставили, см. readCode() в code.js. */
+export const spell = (text) => (strict ? readCode(text) : { code: text.replace(/\D/g, '').slice(0, LENGTH), ticket: '', odd: '' });
+/** Ведёт ли адрес страницы в комнату: { code, ticket } или null. Билет бывает только в ссылке из QR-кода. */
+export function roomIn(hash) {
+  const [, code, ticket = ''] = hash.match(/^#(\w{6})(?:\.([\w-]{22}))?$/) || [];
+  return code && fitsCode(code) ? { code, ticket } : null;
+}
 /** Можно ли с такой записью вернуться в комнату, см. onRoom. */
 export const fitsKey = (key) => (strict ? /^\w{20,80}$/.test(key.room) && /^[\w-]{20,64}$/.test(key.pass) : /^\d{6}$/.test(key.code));
 /** Что дописать к адресу игры в QR-коде, чтобы телефон пришёл той же связью. */

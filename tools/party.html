@@ -16,12 +16,14 @@
   <section id="pads"></section>
   <!--
     Телевизор и несколько телефонов рядом: проверить приставку одному, на компьютере.
-    Сколько телефонов — в адресе: party.html?pads=4. Связь настоящая, через те же серверы.
+    Сколько телефонов — в адресе: party.html?pads=4. Связь настоящая, через те же серверы. На пробном сайте
+    её можно выбрать, как и в самой игре: &relay=new или &relay=old.
   -->
   <script>
     const NAMES = ['Аня', 'Боря', 'Вика', 'Глеб', 'Даша', 'Егор', 'Женя', 'Зоя'];
     const TV = [1280, 720], PAD = [390, 760];
-    const count = Math.min(Math.max(Number(new URLSearchParams(location.search).get('pads')) || 2, 1), NAMES.length);
+    const wish = new URLSearchParams(location.search), relay = wish.get('relay') ? `relay=${wish.get('relay')}` : '';
+    const count = Math.min(Math.max(Number(wish.get('pads')) || 2, 1), NAMES.length);
 
     const frames = [];
     function add(place, size, src) {
@@ -35,7 +37,7 @@
       return frame;
     }
 
-    const tv = add('tv', TV, '../#tv');
+    const tv = add('tv', TV, `../?${relay}#tv`);
     const pads = NAMES.slice(0, count).map((name, i) => {
       const key = `pad${i + 1}`;
       if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({ id: `test${i + 1}`, name }));
@@ -46,12 +48,12 @@
     let code = '';
     setInterval(() => {
       const cells = tv.contentDocument ? tv.contentDocument.querySelectorAll('#tv .digits b') : [];
-      const now = Array.from(cells, (cell) => cell.textContent).join('');
+      const now = Array.from(cells, (cell) => cell.textContent.trim()).join('');
       if (now.length !== 6 || now === code) return;
       code = now;
       pads.forEach((pad, i) => {
         if (pad.src) pad.contentWindow.location.hash = `#${code}`;
-        else pad.src = `../?as=${i + 1}#${code}`;
+        else pad.src = `../?as=${i + 1}&${relay}#${code}`;
       });
     }, 300);
 

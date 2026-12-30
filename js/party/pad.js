@@ -5,7 +5,8 @@ import { createGuest } from './guest.js';
 import { isId } from './room.js';
 import { createCheerKeys, smear } from './cheers.js';
 import { createHandful } from '../dice/handful.js';
-import { catchUp } from './link.js';
+import { LENGTH, spaced } from './code.js';
+import { catchUp, fitsCode, fitsKey, roomIn, signs, spell, strict } from './link.js';
 import { GAMES, fetchAll, fetchGame, findGame, renew, valuesOf } from '../games.js';
 import { checked, memory, number, text } from '../memory.js';
 import { stayAwake } from '../awake.js';
@@ -15,18 +16,26 @@ import { safely } from '../safe.js';
 import { forgetTyping } from '../undo.js';
 import { lang, t, translate } from '../lang.js';
 
-const KEEP = 3 * 60 * 60 * 1000; // столько помним, в какой комнате были
+const KEEP = 3 * 60 * 60 * 1000; // столько помним, в какой комнате были…
+const FRESH = 60 * 1000; // …и так часто отмечаем, что мы ещё в ней
 const NAME = 12;
 
 // Адрес с ?as=2 — это как будто другой телефон: проверить игру можно одному, в соседних вкладках.
 const KEY = `pad${new URLSearchParams(location.search).get('as') || ''}`;
 
-const spaced = (code) => `${code.slice(0, 3)} ${code.slice(3)}`;
+// Почему не пускают и что с этим делать.
 const REFUSED = {
   busy: () => [t('Партия уже идёт'), t('Как только она закончится, ты войдёшь автоматически. Не закрывай страницу')],
   full: () => [t('Все места заняты'), t('Если кто-то выйдет, ты войдёшь автоматически')],
-  removed: () => [t('Тебя убрали из игры'), t('Войти снова можно с новым кодом')],
+  closed: () => [t('Вход закрыт'), t('Попроси владельца открыть')],
+  slow: () => [t('Слишком много попыток подряд'), t('Попробую снова через минуту')],
+  kick: () => [t('Тебя убрали из игры'), t('Войти снова можно по коду с экрана')],
+  removed: () => [t('Тебя убрали из игры'), t('Войти снова можно с новым кодом')], // на прежней связи
+  ban: () => [t('Владелец закрыл тебе вход'), t('В эту комнату можно войти, только если он снимет запрет')],
 };
+
+/** Метка браузера: 128 случайных бит. Прав не даёт, но по ней владелец не пустит обратно того, кого забанил. */
+const newMark = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join('');
 
 export function createPad({ view, calm }) {
   const root = document.getElementById('pad');
@@ -52,12 +61,15 @@ export function createPad({ view, calm }) {
   const one = createHandful(view, 1, { calm }); // большой кубик улетает с главного экрана и возвращается
   const cheers = createCheerKeys((id) => guest && guest.act({ do: 'cheer', id, light: 1 }));
 
-  const remembered = checked({ id: `p${Math.random().toString(36).slice(2, 10)}`, name: '', code: '', time: 0 }, memory.read(KEY), {
-    id: isId, name: text, code: (code) => text(code) && /^\d{6}$/.test(code), time: (time) => number(time),
+  // Кто мы и в какой комнате были: код, по которому вошли, и ключ, с которым возвращаться, см. link.js.
+  const me = checked({ id: `p${Math.random().toString(36).slice(2, 10)}`, name: '', mark: newMark(), code: '', room: '', pass: '', time: 0 }, memory.read(KEY), {
+    id: isId, name: text, mark: (mark) => text(mark) && /^[\w-]{16,64}$/.test(mark), code: (code) => text(code) && fitsCode(code), room: text, pass: text, time: (time) => number(time),
   });
-  const me = { id: remembered.id, name: remembered.name };
   let guest = null;
-  let here = ''; // код комнаты, в которой мы
+  let here = ''; // код, по которому вошли
+  let inside = false; // впустили ли нас
+  let waiting = ''; // почему пока не пускают; просимся снова сами
+  let taken = false; // место открыли в другой вкладке
   let state = null; // последнее, что сказал телевизор
   let page = ''; // какая страница открыта в body
   let pads = {}; // джойстики игр, которые уже открывали
@@ -75,11 +87,27 @@ export function createPad({ view, calm }) {
     direct: () => guest && guest.direct(),
   };
 
-  const remember = (code) => memory.write(KEY, { id: me.id, name: me.name, code, time: Date.now() });
+  function remember() {
+    me.time = Date.now();
+    memory.write(KEY, me);
+  }
+
+  /** Этой комнаты для нас больше нет. Имя и метка остаются. */
+  function forget() {
+    Object.assign(me, { code: '', room: '', pass: '' });
+    remember();
+  }
 
   function title(text, hot = false) {
     headline.textContent = text;
+    headline.classList.remove('code');
     bar.classList.toggle('hot', hot);
+  }
+
+  /** Код комнаты наверху: его диктуют другу или копируют. Скрытый видит только владелец. */
+  function titleCode(code = (guest.door && guest.door.code) || state.code) {
+    title(code ? spaced(code) : t('Код скрыт'));
+    headline.classList.toggle('code', Boolean(code));
   }
 
   /** Сменить страницу; html не трогаем, если она уже открыта. */
@@ -100,42 +128,60 @@ export function createPad({ view, calm }) {
   function showCode(message = '') {
     turn('');
     title(t('Телевизор'));
-    const recent = remembered.code && Date.now() - remembered.time < KEEP ? remembered.code : '';
+    const recent = me.code && fitsKey(me) && Date.now() - me.time < KEEP;
     turn('code', `
       <h1>${t('Введи код с телевизора')}</h1>
       <label class="digits">
-        <input inputmode="numeric" autocomplete="off" maxlength="9" aria-label="${t('Код из шести цифр')}">
-        ${'<b class="tile"></b>'.repeat(6)}
+        <input inputmode="none" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" aria-label="${t('Код из шести знаков')}">
+        ${'<b class="tile"></b>'.repeat(LENGTH)}
       </label>
-      <p class="message"></p>
-      <button class="key back-in"${recent ? '' : ' hidden'}><b>${t('Вернуться в {code}', { code: spaced(recent || '000000') })}</b></button>
+      <p class="message" role="status"></p>
+      <div class="code-keys">
+        ${signs.split('').map((sign) => `<button class="key" data-sign="${sign}"><b>${sign}</b></button>`).join('')}
+        <button class="key wipe"><b>${t('Стереть')}</b></button>
+      </div>
+      <button class="key back-in"${recent ? '' : ' hidden'}><b>${t('Вернуться в игру')}</b></button>
       <p class="advice">${t('Открой на телевизоре {address} — там появятся код и картинка для камеры', { address: `<b>${location.host + location.pathname.replace(/\/$/, '')}</b>` })}</p>
       <p class="advice"><a href="#tv">${t('Этот экран и есть большой')}</a></p>`);
-    body.querySelector('.message').textContent = message;
-    const input = body.querySelector('input');
-    const cells = body.querySelectorAll('.digits b');
-    input.addEventListener('input', () => {
-      const code = input.value.replace(/\D/g, '').slice(0, 6);
-      input.value = code;
+    const input = body.querySelector('input'), cells = body.querySelectorAll('.digits b'), note = body.querySelector('.message');
+    let typed = '';
+    /** Набрали ещё знак, вставили код или всю ссылку. */
+    const type = (text) => {
+      const { code, ticket, odd } = spell(text);
+      typed = input.value = code;
       cells.forEach((cell, i) => {
         cell.textContent = code[i] || '';
         cell.classList.toggle('full', Boolean(code[i]));
       });
-      if (code.length < 6) return;
+      note.textContent = odd ? t('Знака «{sign}» в кодах не бывает. Сверь с экраном', { sign: odd }) : '';
+      if (code.length < LENGTH) return;
       input.blur();
-      location.hash = `#${code}`;
+      location.hash = `#${code}${ticket && `.${ticket}`}`;
+    };
+    note.textContent = message;
+    input.addEventListener('input', () => type(input.value));
+    body.querySelector('.code-keys').addEventListener('click', (event) => {
+      const key = event.target.closest('button');
+      if (key) type(key.dataset.sign ? typed + key.dataset.sign : typed.slice(0, -1));
     });
-    body.querySelector('.back-in').addEventListener('click', () => (location.hash = `#${recent}`));
+    body.querySelector('.back-in').addEventListener('click', () => (location.hash = `#${me.code}`));
   }
 
-  function showName(code) {
-    title(spaced(code));
-    turn('name', `
+  // На компьютере код можно и набрать, и вставить клавишами: ловит их невидимое поле поверх плиток.
+  document.addEventListener('keydown', ({ key, code, target, ctrlKey, metaKey, altKey }) => {
+    if (root.hidden || page !== 'code' || altKey || target.tagName === 'INPUT') return;
+    if (ctrlKey || metaKey ? code === 'KeyV' : key === 'Backspace' || /^\S$/.test(key)) body.querySelector('.digits input').focus();
+  });
+
+  /** Имя спрашиваем, когда уже впустили: вдруг в эту комнату и нельзя. */
+  function showName() {
+    titleCode(here);
+    if (!turn('name', `
       <h1>${t('Как тебя зовут?')}</h1>
       <form>
         <input class="field-name" maxlength="${NAME}" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="go" aria-label="${t('Имя')}">
         <button class="key white"><b>${t('Войти')}</b></button>
-      </form>`);
+      </form>`)) return;
     const input = body.querySelector('input');
     const button = body.querySelector('button');
     const check = () => (button.disabled = !input.value.trim());
@@ -147,36 +193,56 @@ export function createPad({ view, calm }) {
       me.name = input.value.trim();
       input.blur();
       scrollTo(0, 0);
-      join(code);
+      remember();
+      if (guest) guest.rename(me.name);
+      else join({ code: here });
+      render();
     });
     input.focus();
   }
 
-  function join(code) {
-    remember(code);
+  /** Войти по коду. Кто здесь уже был, возвращается на своё место: у него есть пропуск. */
+  function join({ code, ticket = '' }) {
     drop();
     here = code;
-    state = null;
-    quiet = false;
+    if (!strict && !me.name) {
+      showName(); // прежняя связь впускает только с именем
+      return;
+    }
+    const own = strict && fitsKey(me) ? { room: me.room, pass: me.pass, id: me.id } : null;
+    const key = !strict ? { code, id: me.id } : own && me.code === code ? own : Object.assign({ code, ticket, mark: me.mark }, own);
     fetchAll();
     guest = createGuest({
-      key: { code, id: me.id },
-      onTell: (note) => pad && pad.tell && pad.tell(note),
+      key,
       name: me.name,
-      onRoom() {},
+      onTell: (note) => pad && pad.tell && pad.tell(note),
+      onRoom(seat) {
+        inside = true;
+        waiting = '';
+        Object.assign(me, { code }, seat);
+        remember();
+        history.replaceState(null, '', `#${code}`); // билет в адресе больше не нужен: пусть не уйдёт никому вместе со ссылкой
+        render();
+      },
       onOwner: render,
-      onDoor() {},
+      onDoor: render,
       onVote() {},
       onReply() {},
-      onWait() {},
-      onEnd() {
-        drop();
-        history.replaceState(null, '', '#pad');
-        showCode(t('На телевизоре теперь другой код'));
+      onWait(why) {
+        waiting = why;
+        render();
+      },
+      onEnd(why) {
+        if (why === 'old') renew();
+        else if (why === 'taken') {
+          taken = true;
+          render();
+        } else part(why, { code, ticket });
       },
       onState(next) {
         state = next;
         catchUp(state.v);
+        if (Date.now() - me.time > FRESH) remember(); // игра идёт долго, а помним мы комнату не вечно
         render();
         settings.refresh();
         // В тебя попали помидором: он долетает и до телефона.
@@ -190,10 +256,24 @@ export function createPad({ view, calm }) {
       },
       onLink(n) {
         linked = n;
-        if (quiet) render();
+        if (n) waiting = '';
+        render();
       },
     });
     render();
+  }
+
+  /** Сюда больше нельзя: комнаты нет, или владелец нас убрал. */
+  function part(why, door) {
+    drop();
+    forget();
+    if (why === 'pass') {
+      join(door); // сервер нас не помнит: входим как новый игрок
+      return;
+    }
+    history.replaceState(null, '', '#pad'); // сами обратно не просимся
+    if (REFUSED[why]) showRefused(why);
+    else showCode(why === 'none' ? t('Комнаты с таким кодом нет. Сверь с экраном') : t('На телевизоре теперь другой код'));
   }
 
   /** Разорвать связь с телевизором. */
@@ -201,6 +281,9 @@ export function createPad({ view, calm }) {
     if (guest) guest.close();
     guest = null;
     state = null;
+    inside = taken = quiet = false;
+    waiting = '';
+    linked = 0;
     hits = -1;
     alarm.hidden = true;
   }
@@ -209,14 +292,26 @@ export function createPad({ view, calm }) {
 
   function render() {
     if (!guest) return;
-    alarm.hidden = !quiet || !state;
+    alarm.hidden = !quiet || !state || taken;
     alarm.textContent = linked ? t('Телевизор не отвечает. Жду…') : t('Нет интернета. Жду…');
+    if (taken) {
+      showTaken();
+      return;
+    }
+    if (waiting) {
+      showRefused(waiting);
+      return;
+    }
+    if (inside && !me.name) {
+      showName();
+      return;
+    }
     if (!state) {
       showSearch();
       return;
     }
     const mine = state.people.find((person) => person.id === me.id);
-    const why = state.out[me.id];
+    const why = (state.out || {})[me.id];
     if (!mine) {
       if (REFUSED[why]) showRefused(why);
       else showSearch();
@@ -227,15 +322,15 @@ export function createPad({ view, calm }) {
   }
 
   function showSearch() {
-    title(spaced(here));
+    titleCode(here);
     turn('search', `
       <h1></h1>
       <p class="advice"></p>
       <button class="key"><b>${t('Ввести другой код')}</b></button>`);
     const [h1, p, button] = body.children;
     h1.textContent = quiet ? t('Телевизор не отвечает') : t('Ищу телевизор…');
-    p.textContent = !quiet ? '' : linked
-      ? t('Проверь цифры и открыта ли там страница с кодом')
+    p.textContent = !quiet || (linked && strict) ? '' : linked
+      ? t('Комнаты с таким кодом нет. Сверь с экраном')
       : t('Похоже, у телефона нет интернета');
     button.hidden = !quiet;
     button.onclick = again;
@@ -247,9 +342,22 @@ export function createPad({ view, calm }) {
     showCode();
   }
 
+  /** Место открыли в другой вкладке или на другом телефоне: не отбираем его, пока не попросят. */
+  function showTaken() {
+    titleCode(here);
+    if (!turn('taken', `
+      <h1>${t('Игра открыта в другом месте')}</h1>
+      <button class="key white"><b>${t('Играть здесь')}</b></button>`)) return;
+    body.querySelector('button').onclick = () => {
+      taken = false;
+      guest.back();
+      render();
+    };
+  }
+
   function showRefused(why) {
     const [what, later] = REFUSED[why]();
-    title(spaced(here));
+    titleCode(here);
     turn(`refused-${why}`, `
       <h1>${what}</h1>
       <p class="advice">${later}</p>
@@ -268,7 +376,7 @@ export function createPad({ view, calm }) {
   function showLobby(mine) {
     const game = findGame(state.game);
     const host = guest.owner.id === me.id;
-    title(spaced(here));
+    titleCode();
     if (turn('lobby', `
       <div class="seat tile turn me"><input class="name" maxlength="${NAME}" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done" aria-label="${t('Имя')}"></div>
       <p class="advice">${t('Имя можно поменять')}</p>
@@ -283,7 +391,7 @@ export function createPad({ view, calm }) {
       input.addEventListener('change', () => {
         me.name = input.value.trim() || me.name;
         input.value = me.name;
-        remember(here);
+        remember();
         guest.rename(me.name);
       });
       input.addEventListener('keydown', (event) => event.key === 'Enter' && input.blur());
@@ -487,7 +595,7 @@ export function createPad({ view, calm }) {
       ask(game.rules(state.options), (running ? [[t('Закончить'), quit]] : []).concat([[t('Понятно'), null, true]]));
     } else if (playing()) {
       ask(
-        `<h2>${t('Выйти из игры?')}</h2><p>${t('Остальные доиграют без тебя. Вернуться можно по тому же коду')}</p>`,
+        `<h2>${t('Выйти из игры?')}</h2><p>${t('Остальные доиграют без тебя. Вернуться можно с этого же телефона')}</p>`,
         [[t('Выйти'), () => goHome()], [t('Остаться'), null, true]]
       );
     } else goHome();
@@ -495,16 +603,11 @@ export function createPad({ view, calm }) {
 
   /** Куда ведёт адрес: сразу в комнату или к вводу кода. */
   function follow() {
-    const found = location.hash.match(/^#(\d{6})$/);
+    const found = roomIn(location.hash);
     if (!found) {
       drop();
       showCode();
-      return;
-    }
-    if (guest && here === found[1]) return;
-    drop();
-    if (me.name) join(found[1]);
-    else showName(found[1]);
+    } else if (!guest || here !== found.code) join(found);
   }
 
   // Сменился язык: всё, что на экране, пишем заново.
