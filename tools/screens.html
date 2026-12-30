@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <title>Кубик: несколько телевизоров на одном экране</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    body { display: flex; flex-wrap: wrap; align-content: flex-start; margin: 0; padding: 4px; background: #170f30; color: #d9cfe3; font: 13px/1.3 system-ui, sans-serif; }
+    figure { margin: 4px; }
+    div { overflow: hidden; border-radius: 8px; }
+    iframe { display: block; border: 0; transform-origin: 0 0; }
+    figcaption { height: 18px; padding: 2px 6px; overflow: hidden; white-space: nowrap; }
+    .bad { color: #ffb0a0; }
+  </style>
+</head>
+<body>
+  <!--
+    Основной телевизор, до семи дополнительных и телефоны рядом: проверить второй экран одному, на компьютере. Сколько их — в
+    адресе: screens.html?screens=3&pads=2. Картинка идёт с телевизора на телевизор прямо здесь, мимо сервера. Под каждым экраном —
+    совпадает ли он с основным: стенд сам сравнивает страницы, надписи, места и рисунки.
+  -->
+  <script type="module">
+    const NAMES = ['Аня', 'Боря', 'Вика', 'Глеб', 'Даша', 'Егор', 'Женя', 'Зоя'];
+    const TV = [1280, 720], PAD = [390, 760];
+    const wish = new URLSearchParams(location.search), relay = wish.get('relay') ? `relay=${wish.get('relay')}` : '';
+    const count = (name, some, most) => Math.min(Math.max(wish.has(name) ? Number(wish.get(name)) || 0 : some, 0), most);
+    const screens = count('screens', 2, 7), pads = count('pads', 2, NAMES.length);
+
+    const frames = [];
+    function add(size, scale, src, title) {
+      const figure = document.createElement('figure'), box = document.createElement('div'), frame = document.createElement('iframe'), text = document.createElement('figcaption');
+      Object.assign(frame, { width: size[0], height: size[1] });
+      if (src) frame.src = src;
+      text.textContent = title;
+      box.append(frame);
+      figure.append(box, text);
+      document.body.append(figure);
+      frames.push({ box, frame, size, scale });
+      return { frame, text };
+    }
+    /** Дать странице в рамке скрипт стенда: он возьмёт те же модули, что и сама игра. */
+    const enlist = ({ frame }, role) => frame.addEventListener('load', () => {
+      const script = frame.contentDocument.createElement('script');
+      Object.assign(script, { type: 'module', src: new URL(`screens.js?${role}`, location.href), onload: () => stand.mirror && stand.mirror.show(Object.keys(stand.screens)) });
+      frame.contentDocument.head.append(script);
+    });
+
+    // Что делают страницы, рассказывает tools/screens.js: у основного телевизора — запись, у остальных — показ.
+    const stand = (window.stand = { mirror: null, screens: {}, sent: { pieces: 0, shots: 0, bytes: 0 } });
+    stand.send = (text, to, heavy) => {
+      stand.sent[heavy ? 'shots' : 'pieces']++;
+      stand.sent.bytes += text.length;
+      to.forEach((id) => stand.screens[id] && stand.screens[id].take(text));
+      return true;
+    };
+
+    const main = add(TV, 1, `../?${relay}#tv`, 'Основной телевизор'), others = [];
+    enlist(main, 'main');
+    for (let i = 2; i < screens + 2; i++) {
+      const one = Object.assign(add(TV, 1, `../?${relay}#screen`, `Экран ${i}`), { id: `s${i}` });
+      others.push(one);
+      enlist(one, one.id);
+    }
+
+    // Телефоны «наводят камеру»: берут код прямо со страницы телевизора.
+    const phones = NAMES.slice(0, pads).map((name, i) => {
+      const key = `pad${i + 1}`;
+      if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({ id: `test${i + 1}`, name }));
+      return add(PAD, 0.8, '', name).frame;
+    });
+    let code = '';
+    setInterval(() => {
+      const page = main.frame.contentDocument, now = page ? Array.from(page.querySelectorAll('#tv .digits b'), (cell) => cell.textContent.trim()).join('') : '';
+      if (now.length !== 6 || now === code) return;
+      code = now;
+      phones.forEach((pad, i) => (pad.src ? (pad.contentWindow.location.hash = `#${code}`) : (pad.src = `../?as=${i + 1}&${relay}#${code}`)));
+    }, 300);
+
+    let before = Object.assign({}, stand.sent);
+    setInterval(() => {
+      const { pieces, shots, bytes } = stand.sent;
+      main.text.textContent = `Основной телевизор: кусков ${pieces - before.pieces} и снимков ${shots - before.shots} за секунду, ${((bytes - before.bytes) / 1024).toFixed(1)} КБ`;
+      before = Object.assign({}, stand.sent);
+      others.forEach(({ id, text }, i) => {
+        const wrong = stand.screens[id] && stand.compare ? stand.compare(stand.screens[id].page) : ['ещё не показывает'];
+        text.textContent = `Экран ${i + 2}: ${wrong.length ? `отличается, ${wrong.length}: ${wrong[0]}` : 'то же самое'}`;
+        text.className = wrong.length ? 'bad' : '';
+      });
+    }, 1000);
+
+    function layout() {
+      const row = Math.ceil(Math.sqrt(screens + 1)), scale = Math.min((innerWidth - 12 * row - 8) / (row * TV[0]), 1);
+      frames.forEach(({ box, frame, size, scale: own }) => {
+        const k = scale * own;
+        frame.style.transform = `scale(${k})`;
+        Object.assign(box.style, { width: `${size[0] * k}px`, height: `${size[1] * k}px` });
+      });
+    }
+    addEventListener('resize', layout);
+    layout();
+  </script>
+</body>
+</html>

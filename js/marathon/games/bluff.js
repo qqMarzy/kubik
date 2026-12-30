@@ -85,9 +85,6 @@ export const bluff = {
       [0, 170, 340, 510, 680].forEach((ms) => scene.after(ms, () => scene.sound.rattle(0.8)));
       scene.changed();
       scene.after(1000, () => {
-        seats.forEach((seat) => {
-          seat.tray.firstElementChild.innerHTML = values[seat.i].map((v) => `<i>${face(v)}</i>`).join('');
-        });
         scene.sound.thud(0.8);
         stage = 'bid';
         ask();
@@ -133,6 +130,8 @@ export const bluff = {
       await scene.wait(1000);
       seats.forEach((seat, k) => lives[seat.i] && scene.after(k * 90, () => {
         seat.want = 1;
+        // Кубики кладём на стол только сейчас: страницу основного телевизора видят и остальные экраны, см. party/mirror.js.
+        seat.tray.firstElementChild.innerHTML = values[seat.i].map((v) => `<i>${face(v)}</i>`).join('');
         seat.tray.classList.add('shown');
         scene.sound.whoosh(0.07);
       }));

@@ -64,6 +64,27 @@
   background: none;
 }
 
+/* ---------- Дополнительный телевизор ---------- */
+
+/* Окошко с картинкой основного. Размер и место ему даёт js/party/screen.js. */
+.mirror {
+  position: fixed;
+  top: 0;
+  left: 0;
+  border: 0;
+  background: none;
+  pointer-events: none;
+  transform-origin: 0 0;
+}
+
+/* Стрелки и кнопки основного здесь не нажать, поэтому их и не видно, а место за ними остаётся. */
+.mirrored .lobby .back,
+.mirrored .lobby .full,
+.mirrored .lobby .other,
+.mirrored .tv .exit {
+  visibility: hidden;
+}
+
 /* ---------- Телевизор: приглашение ---------- */
 
 .on-tv {

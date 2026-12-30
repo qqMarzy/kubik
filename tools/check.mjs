@@ -27,6 +27,8 @@
 // 18. Комнаты на сервере: кто войдёт, кто владелец, как голосуют и что переживёт сон и аварию, см. check-relay.mjs.
 // 19. Экран телевизора не гаснет: и если на просьбу он не отвечает, и если разрешение забрал или остановил ролик. А когда
 //     играть закончили, его больше ничто не держит.
+// 20. Другие телевизоры показывают ровно то же, что основной, а без них он ничего не записывает. Чужая картинка ничего
+//     не запустит, а кубиков «Блефа» в ней нет до вскрытия, см. check-screens.mjs.
 
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
@@ -1206,6 +1208,12 @@ console.log(`Таблица: ${THROWS.length} бросков, отпечаток
   if (locks.some((one) => one && one.on)) fail('экран: разрешение пришло, когда уже не нужно, и осталось');
   [globalThis.setTimeout, globalThis.setInterval, globalThis.clearInterval, Date.now] = real;
   console.log(`Экран телевизора: просьб ${locks.length}, все разрешения возвращены`);
+}
+
+// ---------- 20 ----------
+{
+  const { status } = spawnSync(process.execPath, [fileURLToPath(new URL('check-screens.mjs', import.meta.url))], { stdio: 'inherit' });
+  if (status) process.exitCode = 1;
 }
 
 if (!process.exitCode) console.log('✓ всё сходится');
