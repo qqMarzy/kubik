@@ -9,7 +9,9 @@ const BEAT = 4000; // как часто напоминаем о себе
 const AGAIN = 700; // нажатие повторяем, пока телевизор его не подтвердит
 const QUIET = 9500; // столько телевизор молчит — связи с ним нет
 const BLINK = 2500; // сервер сказал, что телевизора нет: вдруг связь у него только моргнула, столько молчим
-const FEW = 3; // больше реакций без ответа не копим: вернётся связь — и они посыплются разом
+const FEW = 3; // больше реакций без ответа не копим: вернётся связь — и они посыплются разом…
+const MANY = 60; // …а остальных нажатий — вот столько
+const FAT = 6000; // знаков на нажатия в одной записке: длиннее восьми тысяч сервер её не примет
 const FAST = 33, SLOW = 140; // мс между записками о пальце: по прямому проводу и почтой…
 const STILL = 450; // …а если палец не двигается, хватит и так
 const FRESH = 40000; // столько верим последней сверке часов
@@ -122,11 +124,13 @@ export function createGuest({ key, name, onState, onQuiet, onLink, onRoom, onOwn
   async function send() {
     if (!name) return;
     const seal = await sealing;
-    link.send({ name, v: EDITION, lang: lang.id, got: last, acts, c: Date.now(), key: seal ? seal.key : '' });
+    let some = acts; // не поместятся все — остальные уйдут, когда телевизор ответит на первые
+    while (some.length > 1 && JSON.stringify(some).length > FAT) some = some.slice(0, some.length >> 1);
+    link.send({ name, v: EDITION, lang: lang.id, got: last, acts: some, c: Date.now(), key: seal ? seal.key : '' });
   }
 
   function act(what) {
-    if (what.light && acts.length >= FEW) return;
+    if (acts.length >= (what.light ? FEW : MANY)) return;
     count = Math.max(count + 1, Date.now());
     acts.push([count, what]);
     send();

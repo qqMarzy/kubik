@@ -53,15 +53,16 @@ export function catchUp(version) {
 // только через textContent; sdp — приглашение к прямому проводу, его читает сам браузер.
 const PLAIN = /^[\w|;,.-]*$/;
 const FREE = ['name', 'names', 'sdp'];
+const DEEP = 20; // столько раз одно в другое у нас не вкладывается, а тысячи скобок в скобках сломали бы и проверку
 
 /**
  * Похожа ли записка на наши. Прислать её мог любой, кто вошёл в комнату, поэтому проверяем всё, что пришло: и почтой, и по
  * прямому проводу. Не похожа — выбрасываем целиком, чинить чужое незачем: настоящая придёт следом.
  */
-export function decent(value, key = '') {
+export function decent(value, key = '', depth = 0) {
   if (typeof value === 'string') return FREE.includes(key) || PLAIN.test(value);
   if (!value || typeof value !== 'object') return true;
-  return Object.keys(value).every((one) => PLAIN.test(one) && decent(value[one], Array.isArray(value) ? key : one));
+  return depth < DEEP && Object.keys(value).every((one) => PLAIN.test(one) && decent(value[one], Array.isArray(value) ? key : one, depth + 1));
 }
 
 /**

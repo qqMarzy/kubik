@@ -103,12 +103,19 @@ export function createRoom({ address, store, now, wake, lines, doors, digest }) 
   const tv = () => lineOf(S.main.id);
   const phones = () => live().filter(({ who }) => who.role === 'phone');
   const say = (line, note) => line && line.send(JSON.stringify(note));
-  /** Одно и то же всем, кого выбрал who(пометка). */
-  function sayTo(who, note) {
-    const text = JSON.stringify(note);
-    live().forEach((line) => who(line.who) && line.send(text));
+  /** Собрать чужую записку; '' — не вышло: в ней тысячи скобок в скобках. */
+  function pack(note) {
+    try {
+      return JSON.stringify(note);
+    } catch (error) {
+      return '';
+    }
   }
-  const sayAll = (note) => sayTo(({ id }) => id, note);
+  /** Одно и то же всем, кого впустили. */
+  function sayAll(note) {
+    const text = JSON.stringify(note);
+    live().forEach((line) => line.who.id && line.send(text));
+  }
 
   /**
    * Закрыть соединение. Причину говорим ещё и запиской: о самом закрытии страница порой узнаёт лишь через десять секунд,
@@ -486,8 +493,9 @@ export function createRoom({ address, store, now, wake, lines, doors, digest }) 
 
   const FROM_TV = {
     msg({ to, d }) {
-      if (!isList(to) || !d) return false;
-      sayTo(({ role, id }) => role === 'phone' && to.includes(id), { t: 'msg', d });
+      const text = isList(to) && d && pack({ t: 'msg', d });
+      if (!text) return false;
+      phones().forEach((line) => to.includes(line.who.id) && line.send(text));
       return true;
     },
     table(note) {
@@ -512,8 +520,9 @@ export function createRoom({ address, store, now, wake, lines, doors, digest }) 
 
   const FROM_PHONE = {
     msg(line, note) {
-      if (!note.d || note.to) return false; // телефон говорит только с телевизором
-      say(tv(), { t: 'msg', from: line.who.id, d: note.d });
+      const text = note.d && !note.to && pack({ t: 'msg', from: line.who.id, d: note.d }), screen = tv(); // телефон говорит только с телевизором
+      if (!text) return false;
+      if (screen) screen.send(text);
       return true;
     },
     /** Телевизор молчит? Верим не телефону, а своим часам: выбить живой телевизор так нельзя. */

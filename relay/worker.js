@@ -157,9 +157,13 @@ const reply = (request, body, status = 200) => Response.json(body, { status, hea
 
 /** Прочитать просьбу; null — это не она. */
 async function read(request) {
-  if (Number(request.headers.get('Content-Length')) > SMALL) return null;
-  const text = await request.text();
-  if (text.length > SMALL) return null;
+  if (Number(request.headers.get('Content-Length')) > SMALL || !request.body) return null;
+  const decoder = new TextDecoder();
+  let text = '';
+  for await (const part of request.body) { // размер могли и не назвать: лишнего не читаем
+    text += decoder.decode(part, { stream: true });
+    if (text.length > SMALL) return null;
+  }
   try {
     const note = JSON.parse(text);
     return note && typeof note === 'object' ? note : null;

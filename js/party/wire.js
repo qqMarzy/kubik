@@ -11,6 +11,8 @@ import { decent } from './link.js';
 const HELPERS = { iceServers: [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'] }] };
 const GATHER = 1500; // мс: столько ждём, пока браузер соберёт адреса, по которым его можно найти
 const FULL = 6000; // байт в очереди: дальше копить нет смысла, устаревшее никому не нужно
+const MOST = 200; // записок в секунду: палец шлёт тридцать, а чаще — только тот, кто хочет помешать…
+const LONG = 16 * 1024; // …и таких длинных у нас тоже не бывает
 
 /** Собрать адреса и отдать описание этой стороны. */
 function describe(pc) {
@@ -23,11 +25,19 @@ function describe(pc) {
   });
 }
 
-/** Слушать канал: открылся, закрылся, пришла записка. */
+/** Слушать канал: открылся, закрылся, пришла записка. Кто ими заваливает, с тем говорить по проводу больше не будем. */
 function listen(line, { onNote, onChange }) {
+  let from = 0, count = 0;
   line.onopen = () => onChange(true);
   line.onclose = () => onChange(false);
   line.onmessage = ({ data }) => {
+    const now = Date.now();
+    if (now - from >= 1000) [from, count] = [now, 0];
+    if (++count > MOST || typeof data !== 'string' || data.length > LONG) {
+      line.onmessage = null;
+      line.close();
+      return;
+    }
     let note = null;
     try {
       note = JSON.parse(data);

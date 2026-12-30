@@ -42,7 +42,7 @@ export function createRelay({ server, side, key, onRoom, onNote, onEnd, onChange
   let heard = 0; // когда сервер последний раз подавал голос…
   let asked = 0; // …когда мы спросили, на месте ли он…
   let patience = PATIENCE; // …и сколько ждём
-  let table = null; // что телевизор в последний раз сказал о столе
+  let table = ''; // что телевизор в последний раз сказал о столе
   let term = 0; // номер смены владельца
   let n = 0; // номер последней команды
   let orders = []; // команды владельца, на которые ещё нет ответа
@@ -288,9 +288,11 @@ export function createRelay({ server, side, key, onRoom, onNote, onEnd, onChange
       Object.keys(extras).forEach((one) => post(Object.assign({}, to.includes(one) ? note : brief, extras[one]), [one])); // кого нет за столом, тому остальное знать незачем
     },
 
-    /** Кто за столом, идёт ли партия и кто уже доиграл здесь хотя бы одну: после обрыва скажем ещё раз. */
+    /** Кто за столом, идёт ли партия и кто уже доиграл здесь хотя бы одну: после обрыва скажем ещё раз, а просто так — нет. */
     table({ state, seats, played }) {
-      table = { t: 'table', state, seats, played };
+      const next = JSON.stringify({ t: 'table', state, seats, played });
+      if (next === table) return;
+      table = next;
       say(table);
     },
 
