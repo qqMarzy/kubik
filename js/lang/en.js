@@ -192,6 +192,8 @@ export default {
   'Полный экран и звук': 'Full screen and sound',
   'Включить звук': 'Turn on sound',
   'Звук включит кнопка ОК': 'Press OK for sound',
+  'иначе телевизор погаснет': 'or the TV will go dark',
+  'Нажми ОК, иначе телевизор погаснет': 'Press OK or the TV will go dark',
   'К QR-коду': 'Back to the QR code',
   'Прошлая партия не закончена. Её можно продолжить с телефона': 'The last game isn’t finished. You can continue it from a phone',
   'Партия прервалась из-за ошибки': 'The game stopped because of an error',

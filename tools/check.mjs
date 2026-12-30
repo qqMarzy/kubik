@@ -25,6 +25,8 @@
 // 17. Сервер: /health говорит правду и когда память работает, и когда ломается или молчит. Настройки Cloudflare
 //     не отстали от кода, а скрытые файлы на пробный сайт не попадут.
 // 18. Комнаты на сервере: кто войдёт, кто владелец, как голосуют и что переживёт сон и аварию, см. check-relay.mjs.
+// 19. Экран телевизора не гаснет: и если на просьбу он не отвечает, и если разрешение забрал или остановил ролик. А когда
+//     играть закончили, его больше ничто не держит.
 
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
@@ -1133,6 +1135,77 @@ console.log(`Таблица: ${THROWS.length} бросков, отпечаток
 {
   const { status } = spawnSync(process.execPath, [fileURLToPath(new URL('check-relay.mjs', import.meta.url))], { stdio: 'inherit' });
   if (status) process.exitCode = 1;
+}
+
+// ---------- 19 ----------
+{
+  // Страница, у которой есть только то, о чём спрашивает awake.js, и часы, которые идут по команде.
+  const real = [setTimeout, setInterval, clearInterval, Date.now], heard = {}, listen = (what, fn) => (heard[what] = (heard[what] || []).concat(fn));
+  let now = Date.now(), timers = [], last = 0, videos = [], stands = false, locks = [], answer = 'silence', seen = true;
+  const later = (every) => (fn, ms) => (timers.push({ id: ++last, at: now + ms, fn, every: every && ms }), last);
+  [globalThis.setTimeout, globalThis.setInterval, globalThis.clearInterval, Date.now] = [later(false), later(true), (id) => (timers = timers.filter((one) => one.id !== id)), () => now];
+  const pass = async (ms) => {
+    for (const end = now + ms; ; ) {
+      await new Promise(setImmediate);
+      const next = timers.filter(({ at }) => at <= end).sort((a, b) => a.at - b.at)[0];
+      if (!next) return (now = end);
+      now = next.at;
+      if (next.every) next.at += next.every;
+      else timers = timers.filter((one) => one !== next);
+      next.fn();
+    }
+  };
+  const film = () => {
+    const born = now, video = { plays: 0, play: () => video.plays++, addEventListener() {}, get currentTime() { return stands ? 0 : (now - born) / 1000; } };
+    return { children: [video, { style: {} }], setAttribute() {}, remove: () => (videos = videos.filter((one) => one !== video)), video };
+  };
+  globalThis.document = {
+    documentElement: { classList: { toggle() {} } }, get visibilityState() { return seen ? 'visible' : 'hidden'; }, addEventListener: listen,
+    createElement: film, body: { append: ({ video }) => videos.push(video) },
+  };
+  globalThis.window = { addEventListener: listen };
+  const lock = () => ({ on: true, told() {}, addEventListener(what, fn) { this.told = fn; }, release() { this.on = false; this.told(); } });
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { userAgent: 'NetCast', wakeLock: { request: () => (locks.push(null), answer === 'silence' ? new Promise(() => {}) : Promise.resolve(locks[locks.length - 1] = lock())) } } });
+  const { picky, stayAwake } = await import('../js/awake.js');
+  const tell = (what) => heard[what].forEach((fn) => fn());
+
+  stayAwake(true, { tv: true });
+  tell('click');
+  await pass(3000);
+  if (!picky || locks.length !== 1 || videos.length !== 1) fail('экран: просьбу, на которую ещё не ответили, повторяем или ролика нет');
+  await pass(3000);
+  answer = 'yes';
+  tell('click');
+  await pass(100);
+  if (locks.length !== 2 || !locks[1].on) fail('экран: телевизор промолчал, и больше мы его не просим');
+  locks[1].release();
+  await pass(1500);
+  if (locks.length !== 3 || !locks[2].on) fail('экран: разрешение забрали, а новое не попросили');
+  seen = false;
+  locks[2].release();
+  await pass(30000);
+  const { plays } = videos[0];
+  if (locks.length !== 3) fail('экран: просим, пока страницы не видно');
+  seen = true;
+  tell('visibilitychange');
+  await pass(100);
+  if (locks.length !== 4 || videos[0].plays <= plays) fail('экран: страница вернулась, а ролик стоит или разрешения нет');
+  const [film1] = videos;
+  stands = true;
+  await pass(65000);
+  if (videos.length !== 1 || videos[0] === film1) fail('экран: ролик встал, а новый не завели');
+  await pass(100000);
+  const [film2] = videos;
+  await pass(200000);
+  if (videos[0] !== film2) fail('экран: ролик, который не идёт совсем, заводим без конца');
+  stayAwake(false);
+  if (locks[3].on || videos.length || timers.some(({ every }) => every)) fail('экран: играть закончили, а телевизор всё не гаснет');
+  stayAwake(true);
+  stayAwake(false);
+  await pass(5000);
+  if (locks.some((one) => one && one.on)) fail('экран: разрешение пришло, когда уже не нужно, и осталось');
+  [globalThis.setTimeout, globalThis.setInterval, globalThis.clearInterval, Date.now] = real;
+  console.log(`Экран телевизора: просьб ${locks.length}, все разрешения возвращены`);
 }
 
 if (!process.exitCode) console.log('✓ всё сходится');

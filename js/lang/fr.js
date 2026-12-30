@@ -192,6 +192,8 @@ export default {
   'Полный экран и звук': 'Plein écran et son',
   'Включить звук': 'Activer le son',
   'Звук включит кнопка ОК': 'Pour le son, appuie sur OK',
+  'иначе телевизор погаснет': 'sinon la télé s’éteindra',
+  'Нажми ОК, иначе телевизор погаснет': 'Appuie sur OK, sinon la télé s’éteindra',
   'К QR-коду': 'Vers le code QR',
   'Прошлая партия не закончена. Её можно продолжить с телефона': 'La dernière partie n’est pas finie. On peut la reprendre depuis un téléphone',
   'Партия прервалась из-за ошибки': 'Une erreur a interrompu la partie',

@@ -192,6 +192,8 @@ export default {
   'Полный экран и звук': 'Tela cheia e som',
   'Включить звук': 'Ligar o som',
   'Звук включит кнопка ОК': 'Som: aperte OK',
+  'иначе телевизор погаснет': 'senão a TV vai apagar',
+  'Нажми ОК, иначе телевизор погаснет': 'Aperte OK, senão a TV vai apagar',
   'К QR-коду': 'Voltar ao QR code',
   'Прошлая партия не закончена. Её можно продолжить с телефона': 'A última partida não terminou. Dá para continuar pelo telefone',
   'Партия прервалась из-за ошибки': 'Um erro interrompeu a partida',

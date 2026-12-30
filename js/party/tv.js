@@ -7,7 +7,7 @@ import { createCheerStage, isCheer } from './cheers.js';
 import { qrPicture } from './qr.js';
 import { GAMES, MOST, fetchAll, fetchGame, findGame, renew, settled, valuesOf } from '../games.js';
 import { listOf, memory, number, restore, stamp, text } from '../memory.js';
-import { stayAwake } from '../awake.js';
+import { picky, stayAwake } from '../awake.js';
 import { sound } from '../sound/sound.js';
 import { safely, sweep, within } from '../safe.js';
 import { catchUp, detour, strict } from './link.js';
@@ -44,7 +44,7 @@ export function createTv({ view, calm }) {
       <a class="icon back" href="#" data-t-label aria-label="На главный экран">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5 7.5 12l7 7"/></svg>
       </a>
-      <button class="key full"><b></b></button>
+      <button class="key full"><b></b><span></span></button>
       <div class="qr tile"></div>
       <div class="how">
         <h1></h1>
@@ -62,7 +62,7 @@ export function createTv({ view, calm }) {
     <button class="icon exit away" data-t-label aria-label="К QR-коду">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5 7.5 12l7 7"/></svg>
     </button>
-    <p class="reminder"><span><span data-t>Код комнаты</span> <b></b></span><span data-t hidden>Звук включит кнопка ОК</span></p>
+    <p class="reminder"><span><span data-t>Код комнаты</span> <b></b></span><span hidden></span></p>
     <section class="elsewhere away">
       <h1 data-t>Приставка открыта в другой вкладке</h1>
       <button class="key"><b data-t>Вернуть сюда</b></button>
@@ -586,14 +586,19 @@ export function createTv({ view, calm }) {
     const asked = expand.call(page);
     if (asked && asked.catch) asked.catch(() => {});
   }
-  /** Звук, как и полный экран, браузер включает только по нажатию — пусть хватит одного. */
+  /**
+   * Звук, как и полный экран, браузер включает только по нажатию — пусть хватит одного. Есть телевизоры, которые гаснут, пока
+   * страница не на весь экран, см. awake.js: там об этом говорим прямо, и посреди партии тоже.
+   */
   function showFull() {
-    const small = Boolean(expand) && !isFull(), { locked } = sound;
+    const small = Boolean(expand) && !isFull(), { locked } = sound, dims = picky && small;
+    const [act, why] = fullKey.children, [code, wait] = reminder.children;
     fullKey.hidden = !small && !locked;
-    fullKey.children[0].textContent = !locked ? t('На весь экран') : small ? t('Полный экран и звук') : t('Включить звук');
-    const [code, wait] = reminder.children;
-    code.hidden = locked;
-    wait.hidden = !locked;
+    act.textContent = !locked ? t('На весь экран') : small ? t('Полный экран и звук') : t('Включить звук');
+    why.textContent = dims ? t('иначе телевизор погаснет') : '';
+    code.hidden = locked || dims;
+    wait.hidden = !code.hidden;
+    wait.textContent = dims ? t('Нажми ОК, иначе телевизор погаснет') : t('Звук включит кнопка ОК');
   }
   sound.watch(() => {
     if (root.hidden) return;

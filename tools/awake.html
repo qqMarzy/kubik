@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <title>Кубик: гаснет ли телевизор</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <base href="../">
+  <style>
+    :root { --table: #5c4d6d; }
+    html { background: var(--table); }
+    body, dialog { margin: 0; padding: 5vmin; color: #d9cfe3; font: 16px/1.5 system-ui, sans-serif; font-size: calc(11px + 1.6vmin); }
+    dialog { width: auto; max-width: none; height: auto; max-height: none; border: 0; background: none; }
+    dialog::backdrop { background: none; }
+    h1 { margin: 0 0 8px; color: #f4f2f6; font-size: 1.5em; }
+    p { margin: 0 0 14px; max-width: 46em; }
+    b { color: #f4f2f6; }
+    b.big { display: block; margin: 16px 0; color: #b8b42d; font-size: 2.6em; font-variant-numeric: tabular-nums; }
+    pre { margin: 0; white-space: pre-wrap; font: 0.8em/1.5 monospace; opacity: 0.85; }
+    button { padding: 14px 26px; border: 0; border-radius: 12px; background: #66781f; color: #fff; font: inherit; }
+    .lamp, .lamp video, .lamp i { position: fixed; top: 0; left: 0; width: 100%; height: 100%; }
+    .lamp { z-index: -1; pointer-events: none; }
+    .lamp video, .own { object-fit: fill; }
+    .lamp i { background: var(--table); opacity: 0.98; }
+    .lit body { background: none; }
+    .own { position: fixed; top: 0; left: 0; width: 100%; height: 100%; }
+  </style>
+</head>
+<body>
+  <!--
+    Гаснет ли телевизор, если его не трогать, и что его удерживает. Открой на телевизоре, нажми ОК и отойди. Удержать экран пробуем
+    по очереди тремя способами: сработал один — остальные не нужны, и страница проверит, погаснет ли телевизор совсем без него.
+  -->
+  <main>
+    <h1>Гаснет ли телевизор</h1>
+    <p>Нажми ОК на пульте и больше его не трогай. Погаснет экран или появится заставка — разбуди телевизор и нажми ОК ещё раз. Минут через двадцать сфотографируй экран.</p>
+    <button>Начать</button>
+    <b class="big"></b>
+    <pre></pre>
+  </main>
+  <script type="module">
+    import { stayAwake } from './js/awake.js';
+
+    const MINUTE = 60000, HOLD = 10, CHECK = 8; // минут: столько должен продержаться экран; столько ждём, что без помощи он погаснет
+    const main = document.querySelector('main'), key = document.querySelector('button'), big = document.querySelector('.big'), log = document.querySelector('pre');
+    const lines = [], results = [];
+    const clock = (time = new Date()) => time.toLocaleTimeString('ru-RU');
+    const span = (ms) => `${Math.floor(ms / MINUTE)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
+    const note = (text) => (lines.push(`${clock()}  ${text}`), show());
+    const show = () => (log.textContent = results.concat(lines.slice(-14)).join('\n'));
+
+    let own = null; // свой ролик у способов 2 и 3
+    let over = null; // и страница поверх него
+    function drop() {
+      stayAwake(false);
+      if (own) own.remove();
+      if (over) {
+        document.body.append(main);
+        over.remove();
+      }
+      own = over = null;
+    }
+
+    /** Свой ролик: сам на весь экран, а страница лежит поверх него. */
+    async function film(src, muted) {
+      own = document.createElement('video');
+      Object.assign(own, { className: 'own', src, muted, loop: true, playsInline: true });
+      document.body.append(own);
+      await own.play().catch((error) => note(`ролик не пошёл: ${error.name}`));
+      if (own.requestFullscreen) await own.requestFullscreen().catch((error) => note(`полный экран не дали: ${error.name}`));
+      over = document.createElement('dialog');
+      over.append(main);
+      document.body.append(over);
+      over.showModal();
+    }
+
+    const WAYS = [
+      ['1. Как в игре: страница на весь экран, под ней ролик', async () => {
+        const root = document.documentElement, asked = (root.requestFullscreen || root.webkitRequestFullscreen).call(root);
+        stayAwake(true, { tv: true });
+        await Promise.resolve(asked).catch((error) => note(`полный экран не дали: ${error.name}`));
+      }],
+      ['2. На весь экран сам ролик, страница поверх него', () => film('video/awake.mp4', true)],
+      ['3. То же, и у ролика есть звуковая дорожка с тишиной', () => film('tools/awake-sound.mp4', false)],
+    ];
+
+    let step = -1; // какой способ проверяем; WAYS.length — уже без помощи
+    let started = 0, saved = false, last = 0;
+
+    async function next() {
+      step++;
+      drop();
+      if (step >= WAYS.length) {
+        if (document.fullscreenElement) await document.exitFullscreen().catch(() => {});
+        note(saved ? 'теперь без помощи: должен погаснуть' : 'не удержал ни один способ');
+        if (!saved) return finish();
+      } else {
+        note(WAYS[step][0]);
+        await WAYS[step][1]();
+      }
+      started = Date.now();
+      note(`полный экран ${document.fullscreenElement ? 'есть' : 'нет'}, окно ${innerWidth}×${innerHeight} из ${screen.width}×${screen.height}`);
+    }
+
+    function finish() {
+      step = -2;
+      big.textContent = 'Готово. Сфотографируй экран';
+      key.hidden = true;
+      drop();
+    }
+
+    /** Нажали ОК: значит, экран гас. */
+    key.addEventListener('click', () => {
+      if (step === -2) return;
+      if (step >= 0) {
+        const held = span(Date.now() - started);
+        if (step < WAYS.length) results.push(`✗ ${WAYS[step][0]} — погас, разбудили через ${held}`);
+        else {
+          results.push(`✓ Без помощи погас, разбудили через ${held}`);
+          finish();
+          return;
+        }
+      }
+      key.textContent = 'Экран погас — нажми ОК';
+      next();
+    });
+    key.focus();
+
+    setInterval(() => {
+      const now = Date.now();
+      if (last && now - last > 4000) note(`страница стояла ${span(now - last)}`); // телевизор усыплял её
+      last = now;
+      if (step < 0) return;
+      const held = now - started, limit = (step < WAYS.length ? HOLD : CHECK) * MINUTE;
+      big.textContent = `${span(held)} из ${span(limit)}`;
+      if (document.activeElement !== key) key.focus();
+      if (held < limit) return;
+      if (step < WAYS.length) {
+        results.push(`✓ ${WAYS[step][0]} — держит ${HOLD} минут`);
+        saved = true;
+        step = WAYS.length - 1; // остальные способы не нужны
+        next();
+      } else {
+        results.push(`? Без помощи не погас за ${CHECK} минут`);
+        finish();
+      }
+    }, 500);
+
+    document.addEventListener('visibilitychange', () => note(document.visibilityState === 'visible' ? 'страница снова видна' : 'страницу спрятали'));
+    addEventListener('blur', () => note('окно потеряло внимание'));
+    addEventListener('focus', () => note('внимание снова здесь'));
+    document.addEventListener('fullscreenchange', () => note(`полный экран ${document.fullscreenElement ? 'открыт' : 'закрыт'}`));
+
+    // Понимает ли телевизор прямую просьбу: LG может не ответить вовсе.
+    note(navigator.userAgent);
+    if (!navigator.wakeLock) note('wakeLock: нет');
+    else Promise.race([navigator.wakeLock.request('screen').then((lock) => lock.release() && 'есть', (error) => `отказ, ${error.name}`), new Promise((done) => setTimeout(done, 6000, 'не отвечает'))]).then((text) => note(`wakeLock: ${text}`));
+  </script>
+</body>
+</html>

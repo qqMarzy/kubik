@@ -192,6 +192,8 @@ export default {
   'Полный экран и звук': 'Vollbild und Ton',
   'Включить звук': 'Ton einschalten',
   'Звук включит кнопка ОК': 'Für den Ton OK drücken',
+  'иначе телевизор погаснет': 'sonst geht der Fernseher aus',
+  'Нажми ОК, иначе телевизор погаснет': 'OK drücken, sonst geht der Fernseher aus',
   'К QR-коду': 'Zum QR-Code',
   'Прошлая партия не закончена. Её можно продолжить с телефона': 'Das letzte Spiel ist noch offen. Weiter geht’s vom Handy aus',
   'Партия прервалась из-за ошибки': 'Ein Fehler hat das Spiel unterbrochen',

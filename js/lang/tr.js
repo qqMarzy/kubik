@@ -192,6 +192,8 @@ export default {
   'Полный экран и звук': 'Tam ekran ve ses',
   'Включить звук': 'Sesi aç',
   'Звук включит кнопка ОК': 'Ses için OK’a bas',
+  'иначе телевизор погаснет': 'yoksa televizyon kararır',
+  'Нажми ОК, иначе телевизор погаснет': 'OK’a bas, yoksa televizyon kararır',
   'К QR-коду': 'QR koduna dön',
   'Прошлая партия не закончена. Её можно продолжить с телефона': 'Son oyun bitmedi. Telefondan devam edebilirsin',
   'Партия прервалась из-за ошибки': 'Oyun bir hata yüzünden durdu',
