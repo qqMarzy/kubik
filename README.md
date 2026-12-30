@@ -77,15 +77,18 @@
 `stage-2-relay`, в папке `relay/`, и сайт для всех не трогает. Готов первый шаг: сервер отвечает, жив ли он. Телефоны
 и телевизор пока говорят по-прежнему, через MQTT.
 
-После каждого пуша в `stage-2-relay` Cloudflare сам собирает из неё пробный сайт `kubik-test`: игра и сервер по одному
-адресу. Там `/health` — ответ самого сервера, а `/tools/relay.html` — ещё и сколько этот ответ идёт до твоего устройства.
+[Пробный сайт](https://kubik-test.qqmarzy.workers.dev) — игра и сервер по одному адресу. Там
+[`/health`](https://kubik-test.qqmarzy.workers.dev/health) — ответ самого сервера, а
+[`/tools/relay.html`](https://kubik-test.qqmarzy.workers.dev/tools/relay.html) — ещё и сколько этот ответ идёт до твоего
+устройства.
 
-Подключается это в кабинете Cloudflare один раз, на бесплатном тарифе:
+Собирать его после каждого пуша в `stage-2-relay` Cloudflare может сам, бесплатно. Для этого в его кабинете один раз
+подключают GitHub, а до тех пор сайт обновляют вручную:
 
-1. **Workers & Pages → Create application → Hello World**, имя `kubik-test`, **Deploy**.
-2. В нём **Settings → Builds → Connect → GitHub**. Доступ дать только к `kubik`, ветку выбрать `stage-2-relay`.
-3. В **Advanced settings** в поле **Path** написать `relay`, сборку остальных веток выключить, команды не трогать.
-4. Сайт появится после следующего пуша в эту ветку.
+1. **Workers & Pages → kubik-test → Settings → Builds → Connect → GitHub**. Доступ дать только к `kubik`, ветку выбрать
+   `stage-2-relay`.
+2. В **Advanced settings** в поле **Path** написать `relay`, сборку остальных веток выключить, команды не трогать.
+3. Следующий пуш в эту ветку соберётся сам.
 
 На своём компьютере то же самое, вместе с сервером, открывает `npx wrangler dev -c relay/wrangler.jsonc`.
 
