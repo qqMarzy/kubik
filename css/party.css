@@ -329,7 +329,7 @@
 }
 
 /* Приставку открыли в другой вкладке: здесь остаётся только эта надпись. */
-.taken {
+.elsewhere {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -337,7 +337,7 @@
   text-align: center;
 }
 
-.taken h1 {
+.elsewhere h1 {
   margin-bottom: calc(var(--u) * 5);
   color: var(--flash);
   font-size: calc(var(--u) * 6);
@@ -345,12 +345,12 @@
   line-height: 1.2;
 }
 
-.taken .key {
+.elsewhere .key {
   min-height: calc(var(--u) * 11);
   padding: 0 calc(var(--u) * 6);
 }
 
-.taken .key b {
+.elsewhere .key b {
   font-size: calc(var(--u) * 4);
 }
 

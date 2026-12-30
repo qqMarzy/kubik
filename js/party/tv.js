@@ -63,14 +63,14 @@ export function createTv({ view, calm }) {
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5 7.5 12l7 7"/></svg>
     </button>
     <p class="reminder"><span><span data-t>Код комнаты</span> <b></b></span><span data-t hidden>Звук включит кнопка ОК</span></p>
-    <section class="taken away">
+    <section class="elsewhere away">
       <h1 data-t>Приставка открыта в другой вкладке</h1>
       <button class="key"><b data-t>Вернуть сюда</b></button>
     </section>`;
   translate(root);
   const $ = (selector) => root.querySelector(selector);
   const lobby = $('.lobby'), guests = $('.guests'), hint = $('.hint'), digits = $('.digits'), spot = $('.spot');
-  const fullKey = $('.full'), reminder = $('.reminder'), exit = $('.exit'), taken = $('.taken');
+  const fullKey = $('.full'), reminder = $('.reminder'), exit = $('.exit'), elsewhere = $('.elsewhere');
 
   const dice = createDice(view, { calm });
   const tables = {}; // столы игр, которые уже открывали
@@ -172,7 +172,7 @@ export function createTv({ view, calm }) {
     Promise.resolve(gone).then(() => room || view.draw({ dice: [] }));
     [lobby, reminder, exit].forEach((el) => el.classList.add('away'));
     Object.keys(tables).forEach((id) => tables[id].place.classList.add('away'));
-    taken.classList.remove('away');
+    elsewhere.classList.remove('away');
   }
 
   /** Код и QR-код. Сервер ещё не ответил — на их месте пусто, а скрыл владелец код или закрыл вход — так и скажем. */
@@ -589,7 +589,7 @@ export function createTv({ view, calm }) {
     if (!root.hidden && event.key === 'Enter' && event.target === document.body) goFull();
   });
   $('.other').addEventListener('click', replace);
-  taken.addEventListener('click', (event) => event.target.closest('button') && location.reload()); // партия записана: откроется снова и заберёт комнату
+  elsewhere.addEventListener('click', (event) => event.target.closest('button') && location.reload()); // партия записана: откроется снова и заберёт комнату
   exit.addEventListener('click', () => pause(false));
 
   // Указатель мыши или пульта прячется, если им не двигать.
@@ -613,7 +613,7 @@ export function createTv({ view, calm }) {
 
     enter(from) {
       root.hidden = false;
-      taken.classList.add('away');
+      elsewhere.classList.add('away');
       requestAnimationFrame(() => root.classList.remove('away'));
       sound.open();
       sound.music(true);
