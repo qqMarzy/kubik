@@ -24,6 +24,7 @@
 //     испорченная — нет; если проверка её всё же пропустила, партию можно доиграть.
 // 17. Сервер: /health говорит правду и когда память работает, и когда ломается или молчит. Настройки Cloudflare
 //     не отстали от кода, а скрытые файлы на пробный сайт не попадут.
+// 18. Комнаты на сервере: кто войдёт, кто владелец, как голосуют и что переживёт сон и аварию, см. check-relay.mjs.
 
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
@@ -51,6 +52,7 @@ import { OFFICES } from '../js/party/mail.js';
 import { qrCells } from '../js/party/qr.js';
 import * as tones from '../js/sound/tones.js';
 import { SCALE, createTune } from '../js/sound/tune.js';
+import { checkRelay } from './check-relay.mjs';
 
 const fail = (text) => {
   if (!process.exitCode) console.error(`✗ ${text}`);
@@ -509,7 +511,7 @@ console.log(`Таблица: ${THROWS.length} бросков, отпечаток
     for (const [, key] of text.matchAll(/\bdata-t(?: [^>]*)?>([^<]+)</g)) keys.add(key);
     for (const [tag] of text.matchAll(/<[^<>]*\bdata-t-label\b[^<>]*>/g)) keys.add(tag.match(/aria-label="([^"]+)"/)[1]);
     // Что осталось по-русски мимо перевода. Ошибки и заметки для разработчика можно не переводить.
-    if (/dice\/|party\/(mail|qr)|lang\.js|index\.html|nouns\.js/.test(file)) continue;
+    if (/dice\/|party\/(mail|qr|code)|lang\.js|index\.html|nouns\.js/.test(file)) continue;
     const rest = text.replace(/\b(?:new Error|console\.warn)\('[^']*'/g, '').replace(/\b(?:t|plural)\('(?:[^'\\]|\\.)*'/g, '').replace(/\bdata-t(?: [^>]*)?>[^<]+</g, '').replace(/<[^<>]*\bdata-t-label\b[^<>]*>/g, '').replace(/\/\/.*$/gm, '');
     for (const line of rest.split('\n')) if (/[а-яё]/i.test(line)) fail(`${file}: надпись мимо перевода: ${line.trim().slice(0, 90)}`);
   }
@@ -1118,6 +1120,9 @@ console.log(`Таблица: ${THROWS.length} бросков, отпечаток
   if (!hidden.includes('.*') || !hidden.includes('relay')) fail('.assetsignore: на пробный сайт попадёт скрытое вроде .git или папка сервера');
   console.log(`Сервер ${settings.name}: /health правдив, объектов в настройках ${known.length}`);
 }
+
+// ---------- 18 ----------
+await checkRelay();
 
 if (!process.exitCode) console.log('✓ всё сходится');
 process.exit();

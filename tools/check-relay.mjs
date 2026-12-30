@@ -1,0 +1,1121 @@
+// Проверка сервера приставки из relay/: node tools/check-relay.mjs [сколько случайных вечеров] [номер первого]
+//
+// Запускает настоящий код сервера в понарошечном Cloudflare (cloud.mjs) и играет с ним роли телевизора, телефонов и
+// посторонних. Номера случаев — из спецификации, раздел 12. То же самое, но коротко, делает и tools/check.mjs.
+
+import { readFileSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
+
+import { LENGTH, SIGNS, isCode, readCode } from '../js/party/code.js';
+import { newCode } from '../relay/room.js';
+import * as server from '../relay/worker.js';
+import { createClock, createCloud } from './cloud.mjs';
+
+const SECOND = 1000, MINUTE = 60 * SECOND, HOUR = 60 * MINUTE;
+const settings = JSON.parse(readFileSync(new URL('../relay/wrangler.jsonc', import.meta.url), 'utf8').replace(/(^|\s)\/\/.*$/gm, ''));
+
+const fail = (text) => {
+  if (!process.exitCode) console.error(`✗ сервер: ${text}`);
+  process.exitCode = 1;
+};
+// Случай свой, с номером: вечер, в котором что-то сломалось, можно повторить.
+let seed = 1;
+const chance = () => {
+  seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+  return (seed >>> 8) / 16777216;
+};
+const random = (n) => Math.floor(chance() * n), one = (list) => list[random(list.length)];
+const mark = () => crypto.randomUUID();
+
+// ---------- Телевизор и телефон, которые умеют только говорить с сервером ----------
+
+export class Page {
+  constructor(cloud, clock, name, { net = `198.51.100.${random(250)}`, id = mark() } = {}) {
+    Object.assign(this, { cloud, clock, name, net, mark: id, code: 0, got: [], n: 0, term: 0, owner: '', door: null, on: false });
+  }
+
+  /** Просьба впустить или открыть комнату. Впустили — помним пропуск. */
+  async ask(path, note, options) {
+    const answer = await this.cloud.fetch(path, Object.assign({ net: this.net, method: 'POST', body: JSON.stringify(Object.assign({ v: 1 }, note)) }, options));
+    const data = await answer.json();
+    if (data.pass) Object.assign(this, { room: data.room, id: data.id, pass: data.pass, n: 0 });
+    await this.clock.settle();
+    return data.why || 'ok';
+  }
+
+  open() {
+    this.main = true;
+    return this.ask('/v1/rooms', {});
+  }
+
+  join(code, more) {
+    return this.ask('/v1/join', Object.assign({ as: 'phone', code, mark: this.mark }, more));
+  }
+
+  /** Подключиться. hello — чем представиться; без него — только открыть соединение. */
+  async connect(hello = { t: 'hello', v: 1, pass: this.pass }, room = this.room) {
+    const { webSocket: line } = await this.cloud.fetch(`/v1/room/${room}`, { net: this.net, headers: { Upgrade: 'websocket' } });
+    if (!line) return false;
+    Object.assign(this, { line, code: 0, on: true });
+    line.onmessage = ({ data }) => this.line === line && this.hear(data);
+    line.onclose = ({ code }) => {
+      if (this.line === line) Object.assign(this, { code, on: false });
+    };
+    if (hello) await this.say(hello);
+    await this.clock.settle();
+    return this.on;
+  }
+
+  hear(data) {
+    if (data === 'pong') return this.got.push({ t: 'pong' });
+    const note = JSON.parse(data);
+    this.got.push(note);
+    if (note.t === 'welcome') Object.assign(this, { n: Math.max(this.n, note.n || 0), welcome: note });
+    if (note.t === 'welcome' || note.t === 'owner') Object.assign(this, { owner: note.t === 'owner' ? note.id : note.owner, term: note.term, wait: note.wait });
+    if (note.t === 'vote') this.poll = note.vote; // номер идущего голосования знает каждый, кто за столом
+    if (note.t === 'door' || (note.t === 'welcome' && this.main)) this.door = note;
+    return undefined;
+  }
+
+  async say(note) {
+    if (this.on) this.line.send(typeof note === 'string' ? note : JSON.stringify(note));
+    await this.clock.settle();
+  }
+
+  /** Команда владельца. Вернёт отказ или '' — сделано. */
+  async order(t, more, { n = ++this.n, term = this.term } = {}) {
+    this.got = [];
+    await this.say(Object.assign({ t, term, n }, more));
+    const reply = this.last('re');
+    return reply ? reply.why || '' : 'молчит';
+  }
+
+  /** Просьба участника: отвечают на неё, только если отказали. */
+  async wish(t, more) {
+    this.got = [];
+    await this.say(Object.assign({ t }, more));
+    const reply = this.last('re');
+    return reply ? reply.why : '';
+  }
+
+  last(t) {
+    return this.got.filter((note) => note.t === t).pop();
+  }
+
+  /** Сеть пропала: закрылось соединение или, если молча, — ни одна сторона не знает. */
+  async cut(silent) {
+    if (silent) this.line.mute = true;
+    else this.line.close();
+    this.on = false;
+    await this.clock.settle();
+  }
+}
+
+/** Понарошечный мир: сцена для одного случая. */
+async function scene(names, play) {
+  const clock = createClock(), cloud = createCloud(server, settings, clock);
+  const world = {
+    clock, cloud,
+    pass: (ms) => clock.pass(ms),
+    page: (name, options) => new Page(cloud, clock, name, options),
+    /** Войти по коду с экрана и подключиться. */
+    async enter(page, more) {
+      const why = await page.join(world.tv.door.code, more);
+      if (why === 'ok') await page.connect();
+      return why;
+    },
+    /** Что говорит телевизор о столе: сидят все, кто назван. */
+    seat: (pages, { state = 'open', played = [] } = {}) => world.tv.say({ t: 'table', state, seats: pages.map(({ id }) => id), played: played.map(({ id }) => id) }),
+    room: () => cloud.stored('Room')[0].data,
+    owner: () => world.room().owner.id,
+    /** Все, у кого есть соединение, думают об этом так же, как сервер. */
+    agree(pages, what) {
+      const { id, term } = world.room().owner;
+      if (pages.some((page) => page.on && (page.owner !== id || page.term !== term))) fail(`${what}: страницы и сервер считают владельцами разных`);
+    },
+  };
+  try {
+    world.tv = world.page('телевизор');
+    if ((await world.tv.open()) !== 'ok' || !(await world.tv.connect())) return fail('телевизор не смог открыть комнату');
+    const pages = [];
+    for (const name of names) {
+      const page = world.page(name);
+      if ((await world.enter(page)) !== 'ok') fail(`${name} не вошла по коду с экрана`);
+      pages.push(page);
+      await world.seat(pages);
+    }
+    world.pages = pages;
+    await play(world, ...pages);
+  } finally {
+    clock.stop();
+    cloud.close();
+  }
+  return undefined;
+}
+
+const cases = {};
+
+// ---------- Вход ----------
+
+cases['1. Вход по коду'] = () => scene(['Аня'], async ({ tv, cloud, seat, page }, anya) => {
+  const { code } = tv.door, later = page('Боря');
+  if (!isCode(code) || !/^[\w-]{22}$/.test(tv.door.ticket)) fail(`код ${code} или билет не того вида`);
+  if ((await later.join(code)) !== 'ok' || later.id === anya.id || !(await later.connect())) fail('верный код не впустил новым игроком');
+  if (!tv.got.some((note) => note.t === 'pad' && note.id === later.id && note.on)) fail('телевизор не узнал о вошедшем');
+  for (const state of ['busy', 'full']) {
+    await seat([anya], { state });
+    const calls = cloud.count('Room');
+    if ((await page('опоздавший').join(code)) !== state) fail(`при ${state} впустили или сказали не то`);
+    if (cloud.count('Room') !== calls) fail(`при ${state} чужие просьбы будят комнату`);
+  }
+  if ((await page('чужой').join('222222')) !== 'none') fail('несуществующий код куда-то впустил');
+});
+
+cases['2. Снимок QR-кода'] = () => scene(['Аня', 'Боря'], async ({ tv, page }, anya, borya) => {
+  const { code, ticket } = tv.door, guest = page('гость');
+  if ((await guest.join(code, { ticket })) !== 'ok') fail('билет из QR не впустил');
+  if ((await page('чужой').join(code, { ticket: 'x'.repeat(22) })) !== 'none') fail('впустил выдуманный билет');
+  if ((await anya.order('code')) !== '' || tv.door.code === code || anya.door.code !== tv.door.code) fail('владелец не сменил код');
+  if ((await page('чужой').join(code, { ticket })) !== 'none' || (await page('чужой').join(code)) !== 'none') fail('прежние код или билет впустили после смены');
+  if (![anya, borya].every(({ on }) => on)) fail('смена кода кого-то отключила');
+});
+
+cases['3 и 14. Подбор кодов'] = () => scene(['Аня'], async ({ tv, cloud, page, pass }) => {
+  const calls = cloud.count('Room'), notes = tv.got.length, answers = {};
+  const guess = async (who) => {
+    let code = tv.door.code;
+    while (code === tv.door.code) code = newCode();
+    const why = await who.join(code);
+    answers[why] = (answers[why] || 0) + 1;
+  };
+  const thief = page('взломщик');
+  for (let i = 0; i < 1000; i++) {
+    thief.net = `2001:db8:7:7::${i.toString(16)}`; // адресов у него сколько угодно, а сеть одна
+    await guess(thief);
+  }
+  if (answers.none !== 60 || answers.slow !== 940) fail(`с одной сети за минуту разобрали кодов: ${answers.none}, а можно 60`);
+  await pass(MINUTE);
+  answers.none = 0;
+  const crowd = Array.from({ length: 30 }, (_, i) => page('толпа', { net: `2001:db8:${i}:1::${i}` }));
+  for (let i = 0; i < 600; i++) await guess(crowd[i % 30]);
+  if (answers.none > 120 + 30 * 5) fail(`толпа с тридцати сетей перебрала за минуту ${answers.none} кодов`);
+  if (cloud.count('Room') !== calls || tv.got.length !== notes) fail('перебор кодов будит комнаты или виден на телевизоре');
+  const camera = page('камера', { net: '2001:db8:3:1::99' });
+  if ((await camera.join(tv.door.code, { ticket: tv.door.ticket })) !== 'ok') fail('пока подбирают коды, по QR не войти');
+});
+
+cases['4 и 5. Чужой номер и роль'] = () => scene(['Аня', 'Боря'], async ({ tv, seat, owner, page, room }, anya, borya) => {
+  tv.got = [];
+  await borya.say({ t: 'msg', from: anya.id, id: anya.id, d: { id: anya.id } });
+  if (tv.last('msg').from !== borya.id) fail('телефон подписался чужим номером');
+  const liar = page('обманщик');
+  if ((await liar.join(tv.door.code, { id: anya.id, role: 'main', owner: true, term: 1 })) !== 'ok' || liar.id === anya.id) fail('номер выбирает не сервер');
+  await liar.connect({ t: 'hello', v: 1, pass: liar.pass, id: tv.id, role: 'main' });
+  await seat([anya, borya, liar]);
+  if (liar.welcome.role || owner() !== anya.id || room().main.id !== tv.id) fail('роль можно присвоить себе');
+  if ((await page('экран').join(tv.door.code, { as: 'screen' })) !== 'full') fail('второй телевизор впустили, а он пока один');
+});
+
+cases['6 и 43. Телефон говорит за телевизор'] = () => scene(['Аня'], async ({ tv, enter, page, seat, room }, anya) => {
+  for (const note of [{ t: 'table', state: 'open', seats: [] }, { t: 'drop', id: anya.id }, { t: 'end' }, { t: 'pic' }, { t: 'main', id: 's1' }, { t: 'msg', to: [anya.id], d: { s: 1 } }]) {
+    const liar = page('обманщик');
+    await enter(liar);
+    await seat([anya, liar]);
+    anya.got = [];
+    await liar.say(note);
+    if (liar.code !== 4400) fail(`телефон прислал ${note.t}, а его не отключили`);
+    if (!anya.on || !tv.on || anya.last('msg') || room().room.closed || room().room.seats.length !== 2) fail(`телефон прислал ${note.t}, и это сработало`);
+  }
+});
+
+cases['7. Записка доходит только тем, кого назвали'] = () => scene(['Аня', 'Боря', 'Вика'], async ({ tv, enter, page }, anya, borya, vika) => {
+  const silent = page('без имени');
+  await enter(silent);
+  [anya, borya, vika, silent].forEach((one) => (one.got = []));
+  await tv.say({ t: 'msg', to: [borya.id, 'p000000000'], d: { secret: 1 } });
+  await tv.say({ t: 'msg', to: [], d: { secret: 2 } });
+  if (!borya.last('msg') || borya.last('msg').d.secret !== 1 || borya.got.length !== 1) fail('названный не получил записку');
+  if ([anya, vika, silent].some((one) => one.got.length)) fail('записку получил тот, кого не назвали');
+});
+
+cases['8, 9 и 10. Пропуска'] = () => scene(['Аня', 'Боря', 'Вика'], async ({ tv, page, pass, owner, seat }, anya, borya, vika) => {
+  const stranger = page('чужой');
+  await stranger.connect({ t: 'hello', v: 1, pass: 'x'.repeat(43) }, anya.room);
+  if (stranger.code !== 4401) fail(`выдуманный пропуск: ${stranger.code} вместо 4401`);
+  await stranger.connect({ t: 'hello', v: 1, id: anya.id }, anya.room);
+  if (stranger.code !== 4400 || !anya.on) fail('по одному номеру без пропуска кого-то пустили или вытеснили');
+  await stranger.connect({ t: 'hello', v: 99, pass: anya.pass }, anya.room);
+  if (stranger.code !== 4426 || !anya.on) fail('слишком старую страницу не попросили обновиться');
+
+  // Запись о комнате скопировали в другой браузер: на связи всегда один, последний.
+  const copy = Object.assign(page('копия'), { room: borya.room, pass: borya.pass, id: borya.id });
+  for (let i = 0; i < 10; i++) {
+    const [now, was] = i % 2 ? [borya, copy] : [copy, borya];
+    await now.connect();
+    if (!now.on || was.on || was.code !== 4409) fail('место открыли в другой вкладке, а на связи обе или ни одной');
+  }
+  if (!borya.on || owner() !== anya.id || tv.last('pad').on !== true) fail('перехват места задел остальных');
+
+  if (await anya.order('kick', { id: borya.id })) fail('владелец не смог исключить');
+  if (await anya.order('ban', { id: vika.id })) fail('владелец не смог забанить');
+  if (borya.code !== 4403 || vika.code !== 4423) fail('исключённый или забаненный остался на связи');
+  await borya.connect();
+  await vika.connect();
+  if (borya.code !== 4403 || vika.code !== 4423) fail('отозванный пропуск подошёл');
+  await seat([anya]);
+  await tv.say({ t: 'end' });
+  if (anya.code !== 4410 || tv.code !== 4410) fail('комнату закрыли, а страницы об этом не узнали');
+  await pass(SECOND);
+  await anya.connect();
+  if (anya.code !== 4410) fail('пропуск закрытой комнаты куда-то пустил');
+});
+
+cases['11 и 12. Толпа у двери и пустые соединения'] = () => scene(['Аня', 'Боря'], async ({ tv, cloud, page, seat, pass }, anya, borya) => {
+  await seat([anya, borya], { state: 'busy' });
+  const calls = cloud.count('Room');
+  for (let i = 0; i < 1000; i++) await page('толпа', { net: `10.${i >> 8}.${i & 255}.1` }).join(tv.door.code, { ticket: tv.door.ticket });
+  if (cloud.count('Room') !== calls) fail('толпа у двери разбудила комнату посреди партии');
+  const empty = [];
+  for (let i = 0; i < 300; i++) {
+    const guest = page('молчун', { net: `10.${i >> 8}.${i & 255}.2` });
+    await guest.connect(i % 3 ? null : { t: 'hello', v: 1, pass: 'нет' }, tv.room);
+    empty.push(guest);
+  }
+  if (empty.filter(({ on }) => on).length > 24) fail('непредставившихся соединений больше двадцати четырёх');
+  await pass(6 * SECOND);
+  if (empty.some(({ on }) => on)) fail('соединение не представилось за пять секунд, а его держат');
+  await tv.say({ t: 'msg', to: [borya.id], d: { ok: 1 } });
+  if (!anya.on || !tv.on || borya.last('msg').d.ok !== 1) fail('пустые соединения помешали игре');
+});
+
+cases['13. Комнаты тысячами'] = () => scene([], async ({ page, cloud, tv, pass }) => {
+  const net = '203.0.113.9', rooms = [];
+  for (let i = 0; i < 50; i++) rooms.push(await page('чужой телевизор', { net }).open());
+  if (rooms.filter((why) => why === 'ok').length !== 3) fail(`с одной сети открылось комнат за минуту: ${rooms.filter((why) => why === 'ok').length}`);
+  await pass(11 * MINUTE);
+  if (cloud.stored('Room').length !== 1 || cloud.stored('Door').length !== 1 || !tv.on) fail('пустые комнаты не стёрли себя через десять минут');
+});
+
+cases['15. Мусор и потоп'] = () => scene(['Аня', 'Боря', 'Вика', 'Гена'], async ({ tv, pass, room }, anya, borya, vika, gena) => {
+  const bad = ['{', '[]', '1', 'null', '{"t":5}', '{"t":"constructor"}', '{"t":"msg"}', '<b>', 'x'.repeat(9000), JSON.stringify({ t: 'msg', d: 'x'.repeat(8200) })];
+  for (const text of bad) {
+    await vika.connect();
+    await vika.say(text);
+    if (vika.code !== 4400) fail(`на «${text.slice(0, 20)}» не ответили закрытием: ${vika.code}`);
+  }
+  tv.got = [];
+  for (let i = 0; i < 400 && gena.on; i++) await gena.say({ t: 'msg', d: { i } });
+  if (gena.code !== 4429 || tv.got.filter(({ t }) => t === 'msg').length > 45) fail('потоп записок дошёл до телевизора');
+  await gena.connect();
+  if (gena.code !== 4429) fail('того, кто слишком много писал, пустили сразу');
+  await pass(31 * SECOND);
+  await gena.connect();
+  if (!gena.on) fail('через полминуты он не смог вернуться');
+  tv.got = [];
+  for (let i = 0; i < 200; i++) {
+    await borya.say({ t: 'msg', d: { i } });
+    await tv.say({ t: 'msg', to: [anya.id, borya.id], d: { i } });
+    await pass(100); // десять в секунду: столько телефон не присылает и в самой быстрой игре
+  }
+  if (tv.got.filter(({ t }) => t === 'msg').length !== 200 || anya.got.filter(({ t }) => t === 'msg').length < 200) fail('честные записки потерялись');
+  if (room().room.closed) fail('мусор закрыл комнату');
+});
+
+cases['17. Телевизор пропадает'] = () => scene(['Аня', 'Боря'], async ({ tv, pass, seat, owner, cloud, page }, anya, borya) => {
+  await seat([anya, borya], { state: 'busy' });
+  const { code } = tv.door;
+  for (const away of [10 * SECOND, 5 * MINUTE, 3 * HOUR]) {
+    await tv.cut();
+    if (anya.last('main').on !== false) fail('телефоны не узнали, что телевизора нет');
+    await pass(away);
+    await tv.connect();
+    if (!tv.on || tv.door.code !== code || owner() !== anya.id || tv.welcome.pads.filter(({ on }) => on).length !== 2) fail(`телевизора не было ${away / MINUTE} мин, и комната стала другой`);
+    if (anya.last('main').on !== true) fail('телефоны не узнали, что телевизор вернулся');
+  }
+  await tv.cut();
+  await pass(3 * HOUR + 40 * MINUTE);
+  if (anya.code !== 4410 || cloud.stored('Room').length || cloud.stored('Door').length) fail('через три с половиной часа без телевизора от комнаты что-то осталось');
+  if ((await page('гость').join(code)) !== 'none') fail('код закрытой комнаты ещё живёт');
+  await tv.connect();
+  if (tv.code !== 4410) fail('телевизор не узнал, что его комнаты больше нет');
+});
+
+cases['18. Телефон пропадает'] = () => scene(['Аня', 'Боря'], async ({ tv, pass, seat, room, page }, anya, borya) => {
+  await seat([anya, borya], { state: 'busy' });
+  const { id } = borya;
+  for (const [away, silent] of [[5 * SECOND, false], [MINUTE, true]]) {
+    await borya.cut(silent);
+    await pass(away);
+    borya.net = '100.64.1.2'; // дома был Wi-Fi, теперь мобильная сеть
+    await borya.connect();
+    if (!borya.on || borya.welcome.id !== id || !tv.last('pad').on || !room().room.seats.includes(id)) fail('телефон вернулся не на своё место');
+  }
+  // Навёл камеру ещё раз: он здесь уже был, новый номер не нужен.
+  const again = Object.assign(page('Боря', { id: borya.mark }), { pass: borya.pass });
+  if ((await again.join(tv.door.code, { ticket: tv.door.ticket, room: borya.room })) !== 'back') fail('свой навёл камеру, а его впустили новым игроком');
+  if (Object.keys(room().phones).length !== 2) fail('появился лишний игрок');
+});
+
+cases['19. Сон и авария'] = () => scene(['Аня', 'Боря', 'Вика'], async ({ tv, pass, seat, cloud, room }, anya, borya, vika) => {
+  await seat([anya, borya, vika], { state: 'busy', played: [anya, borya, vika] });
+  const before = room(), look = ({ owner, main, phones, room: { code, seats, state } }) => JSON.stringify([owner.id, owner.term, main.id, code, seats, state, phones]);
+  await pass(MINUTE);
+  await borya.say({ t: 'msg', d: { hi: 1 } });
+  if (tv.last('msg').from !== borya.id || look(room()) !== look(before)) fail('комната проспала минуту и что-то забыла');
+  cloud.crash();
+  await tv.clock.settle();
+  if ([tv, anya, borya, vika].some(({ on, code }) => on || code !== 1006)) fail('сервер упал, а соединения остались');
+  for (const one of [vika, borya, tv, anya]) await one.connect();
+  await borya.say({ t: 'msg', d: { hi: 2 } });
+  if (tv.last('msg').d.hi !== 2 || look(room()) !== look(before)) fail('после аварии роли, места или номера другие');
+});
+
+// ---------- Исключение и бан ----------
+
+cases['20 и 21. Исключение'] = () => scene(['Аня', 'Боря', 'Вика'], async ({ tv, enter, page, seat, room, owner }, anya, borya) => {
+  await seat([anya, borya], { state: 'busy' });
+  const was = borya.id, { code, ticket } = tv.door;
+  tv.got = [];
+  if (await anya.order('kick', { id: was })) fail('владелец не смог исключить игрока');
+  if (borya.code !== 4403 || tv.last('pad').out !== 'kick') fail('исключённый на связи, или телевизор об этом не знает');
+  if (tv.door.code !== code || room().phones[was].out !== 'kick' || room().room.seats.includes(was)) fail('исключение сменило код, а то и не сработало');
+  await seat([anya]);
+  tv.got = [];
+  anya.got = [];
+  if ((await enter(borya, { ticket })) !== 'ok' || borya.id === was) fail('исключённый не вошёл по прежнему коду новым игроком');
+  if (anya.last('pad').was !== was || tv.last('pad').was !== was || owner() !== anya.id) fail('владелец не узнал, что исключённый вернулся');
+  const gone = page('пропавший');
+  await enter(gone);
+  await gone.cut(true);
+  if (await anya.order('kick', { id: gone.id })) fail('нельзя исключить того, кого нет на связи');
+});
+
+cases['22, 23 и 24. Бан'] = () => scene(['Аня', 'Боря'], async ({ tv, enter, page, seat }, anya, borya) => {
+  const { code, ticket } = tv.door, twin = page('вторая вкладка Бори', { id: borya.mark }), was = Object.assign({}, borya);
+  await enter(twin);
+  if (await anya.order('ban', { id: borya.id })) fail('владелец не смог забанить');
+  if (borya.code !== 4423 || twin.code !== 4423) fail('забанили браузер, а одна из его вкладок на связи');
+  if ((await borya.join(code)) !== 'banned' || (await borya.join(code, { ticket })) !== 'banned') fail('забаненный вошёл по коду или билету');
+  if ((await page('сосед', { net: borya.net }).join(code)) !== 'ok') fail('вместе с забаненным не пускают его соседа по сети');
+  if ((await page('Боря в приватном окне').join(code)) !== 'ok') fail('граница бана не там, где мы обещали: метка другая, а не впустили');
+  await anya.order('shut', { on: true });
+  if ((await page('Боря в приватном окне').join(code)) !== 'closed') fail('вход закрыт, а новый вошёл');
+  await anya.order('shut', { on: false });
+  if ((await anya.order('unban', { id: anya.id })) !== 'gone') fail('сняли бан, которого не было');
+  if (await anya.order('unban', { id: was.id })) fail('владелец не смог снять бан');
+  await borya.connect();
+  if (borya.code !== 4403) fail(`снятый бан оживил прежний пропуск: ${borya.code}`);
+  if ((await enter(borya)) !== 'ok' || borya.id === was.id) fail('бан сняли, а войти нельзя');
+  await seat([anya, borya]);
+});
+
+cases['25. Новая комната после бана'] = () => scene(['Аня', 'Боря', 'Вика'], async ({ tv, page }, anya, borya, vika) => {
+  await anya.order('ban', { id: borya.id });
+  await anya.order('ban', { id: vika.id });
+  await tv.say({ t: 'end' });
+  const next = page('телевизор');
+  await next.open();
+  await next.connect();
+  if ((await borya.join(next.door.code)) !== 'ok' || (await vika.join(next.door.code)) !== 'ok') fail('бан пережил свою комнату');
+});
+
+// ---------- Владелец ----------
+
+cases['26 и 27. Права и команды'] = () => scene(['Аня', 'Боря', 'Вика'], async ({ tv, enter, page, room, owner, agree, seat, pages }, anya, borya, vika) => {
+  if (owner() !== anya.id || !anya.door || borya.door) fail('владелец — не первый севший, или код достался не только ему');
+  const nameless = page('ещё без имени');
+  await enter(nameless);
+  await vika.cut();
+  for (const [id, why] of [[anya.id, 'self'], [vika.id, 'away'], [nameless.id, 'away'], ['p000000000', 'away'], ['constructor', 'away']]) if ((await anya.order('give', { id })) !== why) fail(`права: отдали ${id}, ждали отказа ${why}`);
+  await vika.connect();
+  const { term } = anya;
+  if (await anya.order('give', { id: borya.id })) fail('владелец не смог передать права');
+  if (owner() !== borya.id || borya.term !== term + 1 || !borya.door) fail('права не перешли, или новый владелец не увидел код');
+  agree([tv, ...pages], 'передача прав');
+  const all = () => JSON.stringify([room().owner.id, room().room.code, room().room.shut, room().room.hidden, Object.values(room().phones).map(({ out }) => out)]), before = all();
+  for (const [t, more] of [['give', { id: vika.id }], ['kick', { id: vika.id }], ['ban', { id: vika.id }], ['unban', { id: vika.id }], ['code', {}], ['hide', { on: true }], ['shut', { on: true }]]) {
+    for (const one of [vika, anya]) if ((await one.order(t, more, { term })) !== 'owner' || (await one.order(t, more)) !== 'owner') fail(`команду ${t} выполнили не для владельца`);
+  }
+  if (all() !== before || !anya.on || !vika.on) fail('команда не владельца что-то изменила или порвала связь');
+  // Права вернулись к прежнему владельцу, а его старая команда только сейчас дошла.
+  await borya.order('give', { id: anya.id });
+  if ((await anya.order('kick', { id: vika.id }, { term, n: 99 })) !== 'owner') fail('выполнили команду из прошлой смены');
+  await anya.order('give', { id: borya.id });
+  // Одна и та же команда дважды: телефон не дождался ответа и прислал её снова.
+  await borya.order('code');
+  const { code } = tv.door;
+  if ((await borya.order('code', {}, { n: borya.n })) !== '' || tv.door.code !== code) fail('повтор команды сменил код второй раз');
+  if ((await borya.order('kick', { id: borya.id })) !== 'self' || (await borya.order('ban', { id: borya.id })) !== 'self') fail('владелец исключил сам себя');
+  if ((await borya.order('kick', { id: 'p000000000' })) !== 'gone') fail('исключили того, кого нет');
+  let slow = 0;
+  for (let i = 0; i < 30; i++) slow += (await borya.order('hide', { on: Boolean(i % 2) })) === 'slow' ? 1 : 0;
+  if (slow < 10) fail('команд владельца больше двадцати в минуту');
+  await seat(pages);
+});
+
+cases['28 и 29. Владелец пропал'] = () => scene(['Аня', 'Боря', 'Вика'], async ({ tv, pass, owner, agree, room }, anya, borya, vika) => {
+  const { term } = anya;
+  for (const away of [10, 40]) {
+    await anya.cut();
+    if (!borya.last('owner').wait) fail('никто не узнал, что владельца ждут');
+    await pass(away * SECOND);
+    await anya.connect();
+    if (owner() !== anya.id || room().owner.term !== term || room().owner.until || borya.wait) fail(`владельца не было ${away} секунд, и права ушли`);
+  }
+  await anya.cut();
+  await pass(59 * SECOND);
+  if (owner() !== anya.id) fail('права ушли раньше, чем через минуту');
+  await pass(2 * SECOND);
+  if (owner() !== borya.id || borya.last('owner').why !== 'lost' || !borya.door) fail('владельца нет больше минуты, а права не у следующего');
+  await anya.connect();
+  if (owner() !== borya.id) fail('вернувшийся отобрал права');
+  agree([tv, anya, borya, vika], 'владелец вернулся');
+  await borya.say({ t: 'leave' });
+  if (owner() !== vika.id || borya.code !== 1000) fail('владелец вышел сам, а права сразу не перешли тому, кто ещё не владел');
+  await borya.connect();
+  if (!borya.on) fail('вышедший сам не смог вернуться по своему пропуску');
+});
+
+cases['30. Пропали все'] = () => scene(['Аня', 'Боря', 'Вика'], async ({ pass, owner }, anya, borya, vika) => {
+  for (const [late, who] of [[30, anya], [90, borya]]) {
+    for (const one of [anya, borya, vika]) await one.cut();
+    await pass(5 * MINUTE);
+    if (owner() !== anya.id) fail('права ушли, хотя передавать их было некому');
+    await borya.connect();
+    await pass(late * SECOND);
+    await anya.connect();
+    await vika.connect();
+    if (owner() !== who.id) fail(`все пропали, владелец вернулся через ${late} секунд после первого, а права у ${owner() === anya.id ? 'него' : 'другого'}`);
+  }
+});
+
+cases['31. Очередь владельцев'] = () => scene([], async ({ tv, page, enter, seat, owner }) => {
+  const [anya, borya, vika] = ['Аня', 'Боря', 'Вика'].map((name) => page(name));
+  await enter(anya); // по коду, без билета
+  await enter(borya, { ticket: tv.door.ticket });
+  await enter(vika, { ticket: tv.door.ticket });
+  if (owner()) fail('владелец есть, хотя за стол никто не сел');
+  await seat([anya]);
+  await seat([anya, borya, vika]);
+  if (owner() !== anya.id) fail('первый севший не стал владельцем: вошёл по коду, а не по QR');
+  await anya.say({ t: 'leave' });
+  await seat([borya, vika]);
+  if (owner() !== borya.id) fail('после первого владеет не второй');
+  await anya.connect();
+  await seat([borya, vika, anya]);
+  await borya.say({ t: 'leave' });
+  if (owner() !== vika.id) fail('прежний владелец получил права раньше того, кто ещё не владел');
+  await vika.say({ t: 'leave' });
+  await seat([anya]);
+  if (owner() !== anya.id) fail('остался один прежний владелец, а права не у него');
+});
+
+// ---------- Голосование ----------
+
+/** Сцена, где все за столом уже доиграли вместе партию. */
+const afterGame = (names, play) => scene(names, async (world, ...pages) => {
+  await world.seat(pages, { state: 'busy' });
+  await world.seat(pages, { state: 'open', played: pages });
+  await play(world, ...pages);
+});
+export const vote = (from, to) => from.wish('vote', { term: from.term, id: to.id });
+export const ballot = (from, yes, number = from.poll) => from.wish('ballot', { vote: number, yes });
+
+cases['33. Кто может голосовать'] = () => scene(['Аня', 'Боря', 'Вика', 'Гена'], async ({ seat, room, owner }, anya, borya, vika, gena) => {
+  const all = [anya, borya, vika, gena];
+  if ((await vote(borya, borya)) !== 'early') fail('голосует тот, кто не доиграл здесь ни одной партии');
+  await seat(all, { state: 'busy' });
+  await seat(all, { state: 'open' }); // «Закончить»: партия не доиграна
+  if ((await vote(borya, vika)) !== 'early') fail('оборванная партия дала право голоса');
+  await seat(all, { state: 'busy', played: all });
+  if ((await vote(borya, anya)) !== 'self') fail('голосуют за того, кто и так владелец');
+  if (await vote(borya, vika)) fail('после доигранной партии голосование не начать');
+  if ((await vote(vika, borya)) !== 'vote') fail('два голосования сразу');
+  if (room().vote.need !== 2 || room().vote.voters.length !== 3) fail(`вчетвером голосуют трое и нужно двое, а записано ${room().vote.voters.length} и ${room().vote.need}`);
+  await ballot(vika, true);
+  if (owner() !== vika.id || room().vote) fail('большинство «за», а владелец прежний');
+});
+
+cases['33. Сколько нужно голосов'] = async () => {
+  for (const [people, voters, need] of [[3, 2, 2], [4, 3, 2], [5, 4, 3], [6, 5, 3], [8, 7, 4], [16, 15, 8]]) {
+    await afterGame(Array.from({ length: people }, (_, i) => `Игрок ${i + 1}`), async ({ room, owner }, first, ...rest) => {
+      await vote(rest[0], rest[1]);
+      const { vote: poll } = room();
+      if (poll.voters.length !== voters || poll.need !== need || poll.voters.includes(first.id)) fail(`за столом ${people}: голосуют ${poll.voters.length}, нужно ${poll.need}`);
+      for (let yes = 2; yes <= need; yes++) {
+        if (owner() !== first.id) fail(`за столом ${people}: хватило ${yes - 1} голосов`);
+        await ballot(rest[yes - 1], true, poll.id);
+      }
+      if (owner() !== rest[1].id) fail(`за столом ${people}: ${need} «за», а владелец прежний`);
+    });
+  }
+};
+
+cases['34 и 35. Лишние голоса'] = () => afterGame(['Аня', 'Боря', 'Вика', 'Гена', 'Дима'], async ({ room, owner, page, enter, seat, pages, pass }, anya, borya, vika, gena, dima) => {
+  const late = page('вошёл позже');
+  await enter(late);
+  await seat([...pages, late]);
+  await vote(borya, vika);
+  const first = borya.poll, yes = () => room().vote.yes.length;
+  for (const [who, why] of [[borya, 'gone'], [anya, 'gone'], [late, 'gone']]) if ((await ballot(who, true, first)) !== why || yes() !== 1) fail(`голос: ${who.name} — посчитали лишнее`);
+  await gena.say({ t: 'ballot', vote: first, yes: true, id: dima.id, from: dima.id });
+  if (yes() !== 2 || !room().vote.yes.includes(gena.id)) fail('голос засчитали по номеру внутри записки');
+  if ((await ballot(gena, false, first)) !== 'gone') fail('голос можно поменять');
+  if ((await ballot(dima, false, first)) || !room().vote) fail('против голосует один, а голосование уже кончилось');
+  await ballot(vika, false, first); // два на два: ничья
+  if (room().vote || owner() !== anya.id) fail('при ничьей владелец сменился');
+  if (JSON.stringify(borya.got).includes(gena.id)) fail('сервер рассказал, кто как голосовал');
+  await pass(31 * SECOND);
+  await vote(vika, dima);
+  if ((await ballot(gena, true, first)) !== 'gone' || yes() !== 1) fail('голос из прошлого голосования посчитали в новом');
+  await pass(29 * SECOND);
+  if (!room().vote) fail('голосование кончилось раньше тридцати секунд');
+  await pass(2 * SECOND);
+  if (room().vote || owner() !== anya.id || dima.last('vote').end !== 'lost') fail('все промолчали, а владелец сменился');
+});
+
+cases['36. Владелец во время голосования'] = () => afterGame(['Аня', 'Боря', 'Вика', 'Гена'], async ({ room, owner, pass }, anya, borya, vika, gena) => {
+  await vote(borya, vika);
+  if ((await anya.order('kick', { id: borya.id })) !== 'vote' || (await anya.order('ban', { id: vika.id })) !== 'vote') fail('владелец убрал голосующего посреди голосования');
+  await anya.order('give', { id: gena.id });
+  if (room().vote || owner() !== gena.id || borya.last('vote').end !== 'off') fail('права передали, а голосование идёт');
+  await pass(31 * SECOND);
+  await vote(borya, vika);
+  await gena.say({ t: 'leave' });
+  if (room().vote || !owner() || owner() === gena.id) fail('владелец вышел, а голосование идёт или права у него');
+});
+
+cases['36. Владелец пропал посреди голосования'] = () => afterGame(['Аня', 'Боря', 'Вика', 'Гена'], async ({ room, owner, pass }, anya, borya, vika) => {
+  await vote(borya, vika);
+  await anya.cut();
+  if (!room().vote) fail('владелец пропал, и голосование остановилось');
+  if ((await vote(vika, borya)) !== 'vote') fail('второе голосование');
+  await ballot(vika, true);
+  if (owner() !== vika.id) fail('владелец пропал, и голоса не посчитали');
+  await vika.cut();
+  if ((await vote(borya, borya)) !== 'away') fail('голосование против пропавшего: через минуту права уйдут сами');
+  await pass(61 * SECOND);
+  if (owner() !== borya.id) fail('после голосования прежние владельцы не в конце очереди');
+});
+
+cases['37. Паузы'] = () => afterGame(['Аня', 'Боря', 'Вика', 'Гена', 'Дима'], async ({ pass, owner }, anya, borya, vika, gena, dima) => {
+  await vote(borya, vika);
+  for (const one of [vika, gena, dima]) await ballot(one, false);
+  await pass(10 * SECOND);
+  if ((await vote(gena, vika)) !== 'rest') fail('новое голосование раньше тридцати секунд');
+  await pass(21 * SECOND);
+  if ((await vote(borya, vika)) !== 'rest') fail('тот, чьё предложение не прошло, предложил снова раньше десяти минут');
+  if (await vote(gena, vika)) fail('через полминуты новое голосование не начать');
+  await ballot(vika, true);
+  await ballot(dima, true);
+  if (owner() !== vika.id) fail('три «за» из четырёх, а владелец прежний');
+  await pass(31 * SECOND);
+  if ((await vote(dima, gena)) !== 'rest') fail('нового владельца сместили раньше пяти минут');
+  await pass(5 * MINUTE);
+  if (await vote(dima, gena)) fail('через пять минут нового владельца не сместить');
+  await pass(6 * MINUTE);
+  if (await vote(borya, gena)) fail('через десять минут прежний зачинщик не может предложить снова');
+});
+
+cases['37. Просьба вдвоём'] = () => afterGame(['Аня', 'Боря'], async ({ pass, owner, room, seat }, anya, borya) => {
+  await vote(borya, borya);
+  if (!room().vote.pair || !anya.last('vote').can || borya.last('vote').can) fail('вдвоём вместо голосования — просьба, и отвечает на неё владелец');
+  await ballot(anya, false);
+  if (owner() !== anya.id || room().vote) fail('владелец оставил права себе, а просьба идёт');
+  await pass(31 * SECOND);
+  if ((await vote(borya, borya)) !== 'rest') fail('после отказа просьбу повторили раньше десяти минут');
+  await pass(10 * MINUTE);
+  await vote(borya, borya);
+  await pass(30 * SECOND);
+  await seat([borya, anya], { state: 'busy' });
+  await pass(29 * SECOND);
+  if (owner() !== anya.id) fail('права ушли раньше, чем через минуту молчания');
+  await pass(2 * SECOND);
+  if (owner() !== borya.id) fail('владелец молчал минуту, а права не перешли');
+  await pass(6 * MINUTE);
+  await vote(anya, anya);
+  if (await borya.order('kick', { id: anya.id })) fail('вдвоём владелец не может исключить просящего');
+  if (room().vote || owner() !== borya.id) fail('просящего исключили, а просьба идёт');
+});
+
+cases['38. Кандидат и голосующий отключаются'] = () => afterGame(['Аня', 'Боря', 'Вика', 'Гена', 'Дима'], async ({ pass, owner, room }, anya, borya, vika, gena, dima) => {
+  await vote(borya, vika);
+  await ballot(gena, true);
+  await gena.cut();
+  await vika.cut();
+  await ballot(dima, true);
+  if (room().vote.need !== 3 || room().vote.yes.length !== 3 || owner() !== anya.id) fail('порог снизился, или права достались тому, кого нет на связи');
+  await vika.connect();
+  if (owner() !== vika.id) fail('кандидат вернулся до конца голосования, голосов хватает, а права не его');
+  await pass(6 * MINUTE);
+  await gena.connect();
+  await vote(gena, dima);
+  await dima.cut();
+  await ballot(borya, true);
+  await ballot(anya, true);
+  await pass(31 * SECOND);
+  if (owner() !== vika.id || room().vote) fail('кандидат не вернулся, а права ушли к нему или голосование висит');
+});
+
+// ---------- Код и вход ----------
+
+cases['39. Входят, пока меняется код'] = () => scene(['Аня'], async ({ tv, clock, page, cloud, pass }, anya) => {
+  const { code } = tv.door, crowd = Array.from({ length: 10 }, (_, i) => page(`гость ${i}`));
+  const [, ...answers] = await Promise.all([anya.order('code'), ...crowd.map((one) => one.join(code))]);
+  await clock.settle();
+  if (answers.some((why) => !['ok', 'none'].includes(why))) fail(`пока меняется код, ответили ${answers.join()}`);
+  if ((await page('опоздал').join(code)) !== 'none' || (await page('вовремя').join(tv.door.code)) !== 'ok') fail('после смены кода прежний впускает или новый не впускает');
+  if (cloud.stored('Door').length !== 1) fail('после смены кода осталась лишняя дверь');
+
+  // Новый код записан, а прежнюю дверь стереть не вышло: она ещё стоит, но никуда не ведёт.
+  const { code: second } = tv.door;
+  cloud.deafen((kind, what) => what === 'drop');
+  await anya.order('code');
+  if (tv.door.code === second || cloud.stored('Door').length !== 2) fail('сцена не получилась: прежняя дверь должна была остаться');
+  if ((await page('опоздал').join(second)) !== 'none') fail('прежняя дверь ещё стоит и впускает');
+  cloud.deafen();
+  await pass(5 * SECOND);
+  if (cloud.stored('Door').length !== 1) fail('прежнюю дверь так и не стёрли');
+});
+
+cases['39. Код уже занят'] = () => scene(['Аня'], async ({ tv, page, cloud }, anya) => {
+  const { getRandomValues } = crypto;
+  let twos = 1;
+  crypto.getRandomValues = (list) => (list.length === LENGTH * 2 && twos-- > 0 ? list.fill(0) : getRandomValues.call(crypto, list));
+  await anya.order('code');
+  twos = 1;
+  const next = page('второй телевизор');
+  await next.open();
+  await next.connect();
+  delete crypto.getRandomValues;
+  if (tv.door.code !== '222222' || next.door.code === '222222' || cloud.stored('Door').length !== 2) fail(`две комнаты с одним кодом: ${tv.door.code} и ${next.door.code}`);
+  const guest = page('гость');
+  if ((await guest.join('222222')) !== 'ok' || guest.room !== tv.room) fail('по коду попали в чужую комнату');
+});
+
+cases['40 и 41. Закрытый вход и скрытый код'] = () => scene(['Аня', 'Боря'], async ({ tv, page, cloud, pass }, anya, borya) => {
+  const { code, ticket } = tv.door;
+  await anya.order('shut', { on: true });
+  if (!tv.door.shut || !anya.door.shut) fail('телевизор и владелец не знают, что вход закрыт');
+  const calls = cloud.count('Room');
+  for (const more of [{}, { ticket }, { as: 'screen' }]) if ((await page('новый').join(code, more)) !== 'closed') fail('вход закрыт, а новый вошёл');
+  if (cloud.count('Room') !== calls) fail('вход закрыт, а просьбы будят комнату');
+  await borya.cut();
+  await borya.connect();
+  if (!borya.on) fail('вход закрыт, и свой не смог вернуться');
+  await anya.order('shut', { on: false });
+  borya.got = [];
+  await anya.order('hide', { on: true });
+  if (!tv.door.hidden || borya.got.some((note) => note.code) || !anya.door.code) fail('код скрыт, а знает его не только владелец');
+  if ((await page('помнит код').join(code)) !== 'ok') fail('скрыть код — не то же, что закрыть вход');
+  await anya.order('hide', { on: false });
+  if (tv.door.hidden) fail('код не вернулся на экран');
+
+  // До двери не дозваться: она ещё думает, что вход открыт. Комната верит своей записи, а двери скажет позже.
+  cloud.deafen((kind, what) => what === 'tell');
+  await anya.order('shut', { on: true });
+  if ((await page('новый').join(code)) !== 'closed') fail('дверь не знает, что вход закрыт, и комната впустила');
+  cloud.deafen();
+  await pass(5 * SECOND);
+  const asked = cloud.count('Room');
+  if ((await page('новый').join(code)) !== 'closed' || cloud.count('Room') !== asked) fail('дверь так и не узнала, что вход закрыт');
+});
+
+// ---------- Мимо правил ----------
+
+cases['Чужие сайты, большие просьбы и чужие адреса'] = () => scene(['Аня'], async ({ tv, cloud, page }, anya) => {
+  const body = JSON.stringify({ v: 1, as: 'phone', code: tv.door.code, mark: mark() }), ask = (more) => cloud.fetch('/v1/join', Object.assign({ method: 'POST', body }, more)).then(({ status }) => status);
+  if ((await ask({ origin: 'https://example.com' })) !== 403 || (await ask({ origin: '' })) !== 403) fail('сервер слушает чужие сайты');
+  if ((await ask({ origin: 'https://qqmarzy.github.io' })) !== 200) fail('сервер не слушает основной сайт игры');
+  if ((await ask({ body: `${body}${' '.repeat(600)}` })) !== 400 || (await ask({ body: 'не JSON' })) !== 400 || (await ask({ body: 'null' })) !== 400) fail('сервер читает то, что на просьбу не похоже');
+  if ((await ask({ method: 'GET', body: undefined })) !== 405) fail('просьба впустить — это POST');
+  const socket = (more) => cloud.fetch(`/v1/room/${anya.room}`, Object.assign({ headers: { Upgrade: 'websocket' } }, more)).then(({ status }) => status);
+  if ((await socket({ origin: 'https://example.com' })) !== 403) fail('чужой сайт открыл соединение');
+  if ((await socket({ headers: {} })) !== 426) fail('соединение без WebSocket');
+  if ((await cloud.fetch(`/v1/room/${'f'.repeat(64)}`, { headers: { Upgrade: 'websocket' } })).status !== 404) fail('выдуманный адрес комнаты куда-то ведёт');
+  if ((await anya.ask('/v1/join', { v: 99, as: 'phone', code: tv.door.code, mark: mark() })) !== 'old') fail('слишком старой странице не сказали обновиться');
+  if ((await page('без метки', { id: '' }).join(tv.door.code)) !== 'none') fail('впустили без метки браузера: бан к такому не применить');
+});
+
+cases['Молчун и живой телевизор'] = () => scene(['Аня', 'Боря'], async ({ tv, pass }, anya, borya) => {
+  // Телефон жалуется, что телевизор молчит. Сервер верит своим часам.
+  await tv.say({ t: 'msg', to: [anya.id], d: {} });
+  await pass(9 * SECOND);
+  await borya.say({ t: 'quiet' });
+  if (!tv.on) fail('телефон выбил живой телевизор');
+  await tv.say('ping');
+  await pass(9 * SECOND);
+  await borya.say({ t: 'quiet' });
+  if (!tv.on || !tv.last('pong')) fail('телевизор только что подал голос, а его выбили');
+  await tv.cut(true);
+  await pass(12 * SECOND);
+  borya.got = [];
+  await borya.say({ t: 'quiet' });
+  if (!borya.last('main') || borya.last('main').on) fail('телевизор пропал молча, а сервер ему верит');
+  // Телефон пропал молча: это первым видит телевизор.
+  await tv.connect();
+  await anya.cut(true);
+  await tv.say({ t: 'drop', id: anya.id });
+  if (tv.last('pad').on !== false || !borya.last('owner').wait) fail('телевизор попросил закрыть мёртвое соединение, а отсчёт для владельца не пошёл');
+});
+
+cases['Семнадцатый телефон'] = () => scene([], async ({ tv, enter, page, pass, cloud }) => {
+  const crowd = Array.from({ length: 16 }, (_, i) => page(`телефон ${i + 1}`));
+  for (const guest of crowd) if ((await enter(guest)) !== 'ok') fail('в комнате нет шестнадцати мест');
+  const extra = page('семнадцатый');
+  if ((await extra.join(tv.door.code)) !== 'full') fail('впустили семнадцатый телефон');
+  await crowd[3].cut();
+  if ((await enter(extra)) !== 'ok') fail('место освободилось, а войти нельзя');
+  await crowd[3].connect();
+  if (crowd[3].code !== 4413) fail(`мест нет, а вернувшемуся ответили ${crowd[3].code}`);
+  // Все пишут, кроме одного: его соединение мёртвое, и место достаётся тому, кто жив.
+  await crowd[5].cut(true);
+  await pass(6 * SECOND);
+  for (const guest of [...crowd, extra]) if (guest.on) await guest.say('ping');
+  await pass(6 * SECOND);
+  await crowd[3].connect();
+  if (!crowd[3].on) fail('мёртвое соединение не уступило место');
+  // Толпа новых: дверь отвечает сама, комнату не будит.
+  for (let i = 0; i < 40; i++) await page('новый', { net: `10.1.${i}.1` }).join(tv.door.code);
+  for (const guest of crowd) if (guest.on) await guest.cut();
+  const answers = [];
+  for (let i = 0; i < 40; i++) answers.push(await page('новый', { net: `10.2.${i}.1` }).join(tv.door.code));
+  if (answers.filter((why) => why === 'ok').length > 30 || !answers.includes('slow')) fail('за десять минут в комнату вошло больше тридцати новых');
+  const calls = cloud.count('Room');
+  for (let i = 0; i < 40; i++) await page('новый', { net: `10.3.${i}.1` }).join(tv.door.code);
+  if (cloud.count('Room') !== calls) fail('толпа новых будит комнату каждой просьбой');
+});
+
+cases['Пустая комната почти не тратит запросов'] = () => scene([], async ({ tv, cloud, pass }) => {
+  const all = () => cloud.count('Room') + cloud.count('Room', 'rings'), calls = all();
+  for (let i = 0; i < 360; i++) {
+    await pass(10 * SECOND);
+    await tv.say('ping');
+  }
+  if (all() - calls > 2) fail(`за час пустого приглашения комнату будили ${all() - calls} раз`);
+  await pass(24 * HOUR);
+  if (tv.on || cloud.stored('Room').length || cloud.stored('Door').length) fail('пустая комната живёт дольше суток');
+});
+
+// ---------- Авария на каждом шаге ----------
+
+/** Телефон потерял ответ на команду: подключается и повторяет её с тем же номером, если он всё ещё владелец. */
+async function retry(world, page, order) {
+  for (const one of [world.tv, ...world.pages]) if (!one.on && ![4403, 4423, 4410].includes(one.code)) await one.connect();
+  if (page.owner === page.id && page.term === order.term) await page.order(order.t, order.more, { n: order.n });
+  await world.pass(5 * SECOND);
+}
+
+cases['32, 38 и 39. Авария на каждом шаге'] = async () => {
+  let crashes = 0;
+  const jobs = {
+    give: [(w, a, b) => ({ id: b.id }), (w, a, b) => w.owner() === b.id && w.room().owner.term === 2],
+    kick: [(w, a, b) => ({ id: b.id }), (w, a, b) => w.owner() === a.id && w.room().phones[b.id].out === 'kick' && !b.on],
+    ban: [(w, a, b) => ({ id: b.id }), (w, a, b) => w.owner() === a.id && w.room().phones[b.id].out === 'ban' && !b.on],
+    unban: [(w, a, b, c) => ({ id: c.id }), (w, a, b, c) => w.room().phones[c.id].out === 'kick'],
+    shut: [() => ({ on: true }), (w) => w.room().room.shut && w.cloud.stored('Door')[0].data.door.shut],
+    hide: [() => ({ on: true }), (w) => w.room().room.hidden && w.tv.door.hidden],
+    code: [() => ({}), (w, a) => w.room().room.code !== w.was && w.tv.door.code === w.room().room.code && a.door.code === w.room().room.code],
+  };
+  for (const [t, [more, done]] of Object.entries(jobs)) {
+    for (const [kind, twice] of [['Room', false], ['Room', true], ['Door', false]]) {
+      for (let step = 1, fell = true; fell; step++) {
+        await scene(['Аня', 'Боря', 'Вика'], async (world, anya, borya, vika) => {
+          const { cloud, tv, page } = world;
+          if (t === 'unban') await anya.order('ban', { id: vika.id });
+          world.was = tv.door.code;
+          const writes = cloud.count(kind, 'writes'), order = { t, more: more(world, anya, borya, vika), term: anya.term, n: anya.n + 1 };
+          cloud.fuse(step, kind);
+          await anya.order(t, order.more);
+          await world.pass(100);
+          fell = cloud.count(kind, 'writes') - writes >= step;
+          if (fell) crashes++;
+          cloud.fuse(fell && twice ? 1 : 0, kind); // и ещё раз, как только поднимется
+          await retry(world, anya, order);
+          cloud.fuse(0);
+          await retry(world, anya, order);
+          await retry(world, anya, order);
+          const where = `${t}, авария после записи ${step}${twice ? ' и ещё раз' : ''}, ${kind}`;
+          if (!done(world, anya, borya, vika)) fail(`${where}: команда не выполнена или выполнена дважды`);
+          if (cloud.stored('Door').length !== 1 || cloud.stored('Door')[0].name !== world.room().room.code) fail(`${where}: осталась лишняя дверь`);
+          world.agree([tv, anya, borya, vika], where);
+          if (t === 'code' && (await page('чужой').join(world.was)) !== 'none') fail(`${where}: прежний код впускает`);
+          if (!['shut'].includes(t) && (await page('гость').join(tv.door.code)) !== 'ok') fail(`${where}: нынешний код не впускает`);
+        });
+      }
+    }
+  }
+
+  // Голосование: упасть после первого, решающего и последнего голоса, а будильник пусть звонит дважды.
+  for (let step = 1; step <= 5; step++) {
+    await afterGame(['Аня', 'Боря', 'Вика', 'Гена', 'Дима'], async (world, anya, borya, vika, gena, dima) => {
+      const { cloud, room, owner, pass, tv, pages } = world;
+      cloud.fuse(step);
+      const back = async () => {
+        for (const one of [tv, ...pages]) if (!one.on) await one.connect();
+      };
+      await vote(borya, vika);
+      await back();
+      if (!room().vote) await vote(borya, vika);
+      for (const one of [gena, dima, vika]) {
+        if (room().vote && !room().vote.yes.includes(one.id)) await ballot(one, true, room().vote.id);
+        await back();
+        if (room().vote && !room().vote.yes.includes(one.id)) await ballot(one, true, room().vote.id);
+      }
+      cloud.fuse(0);
+      if (owner() !== vika.id || room().owner.term !== 2 || room().vote) fail(`голосование, авария после записи ${step}: владелец не тот или голос посчитан дважды`);
+      await pass(MINUTE);
+      if (owner() !== vika.id) fail(`голосование, авария после записи ${step}: права ушли дальше`);
+    });
+  }
+
+  // Комната закрывается: на каком бы шаге она ни упала, от неё ничего не останется.
+  for (let step = 1, fell = true; fell; step++) {
+    await scene(['Аня'], async ({ cloud, tv, pass }) => {
+      const writes = cloud.count('Room', 'writes');
+      cloud.fuse(step);
+      await tv.say({ t: 'end' });
+      fell = cloud.count('Room', 'writes') - writes >= step;
+      await pass(4 * HOUR);
+      if (cloud.stored('Room').length || cloud.stored('Door').length) fail(`комнату закрыли, авария после записи ${step}: что-то осталось`);
+    });
+  }
+  return crashes;
+};
+
+// ---------- Код комнаты ----------
+
+cases['Знаки кода'] = async () => {
+  const seen = {};
+  const many = 200000;
+  for (let i = 0; i < many; i++) for (const sign of newCode()) seen[sign] = (seen[sign] || 0) + 1;
+  const mean = (many * LENGTH) / SIGNS.length;
+  if (Object.keys(seen).sort().join('') !== SIGNS || Object.values(seen).some((n) => Math.abs(n / mean - 1) > 0.025)) fail('одни знаки в кодах встречаются чаще других');
+  const ticket = 'Ab3-_x9QwErTyUiOpAs0Zz', link = `https://qqmarzy.github.io/kubik/#K7MP2X.${ticket}`;
+  for (const [text, code, odd = ''] of [
+    ['K7MP2X', 'K7MP2X'], ['k7mp2x', 'K7MP2X'], ['K7M P2X', 'K7MP2X'], [' k7m-p2x\n', 'K7MP2X'], ['К7МР2Х', 'K7MP2X'], ['к7м р2х', 'K7MP2X'],
+    ['https://qqmarzy.github.io/kubik/#K7MP2X', 'K7MP2X'], [link, 'K7MP2X'], ['Заходи: https://qqmarzy.github.io/kubik/#K7MP2X', 'K7MP2X'],
+    ['K7BP5X'.replace('5', 'S'), 'K78P5X'], ['Z7MP2X', '27MP2X'], ['K7', 'K7'], ['', ''], ['O7MP2X', '7MP2X', 'O'], ['1', '', '1'],
+  ]) {
+    const got = readCode(text);
+    if (got.code !== code || got.odd !== odd) fail(`вставили «${text}», а прочитали ${JSON.stringify(got)}`);
+  }
+  if (readCode(link).ticket !== ticket || readCode('#K7MP2X').ticket !== '') fail('билет из ссылки прочитан неверно');
+  if (['tv', 'pad', 'farkle', 'ludo', 'tycoon'].some((name) => isCode(readCode(name).code))) fail('адрес экрана похож на код комнаты');
+};
+
+// ---------- Случайные вечера ----------
+
+const OFTEN = {
+  enter: 12, back: 14, cut: 6, leave: 2, table: 12, order: 14, echo: 4, vote: 10, ballot: 14, press: 4, drop: 3, quiet: 2,
+  screen: 3, crash: 2, fuse: 3, sleep: 3, ring: 3, time: 12, long: 1,
+};
+const BAG = Object.keys(OFTEN).flatMap((name) => Array(OFTEN[name]).fill(name));
+
+/**
+ * Вечер, где случается что угодно: входят и пропадают, командуют и голосуют, сервер спит, падает на любой записи и слышит
+ * будильник дважды, а команды приходят ещё раз. После каждого шага сверяем то, что обязано быть верным всегда, а в конце,
+ * когда все вернулись, — что спорить не о чем. number — номер вечера, stats — чего сколько случилось.
+ */
+export async function evening(number, stats) {
+  seed = Math.imul(number, 2654435761) >>> 0;
+  await scene(Array.from({ length: 2 + random(4) }, (_, i) => `№ ${i + 1}`), async (world, ...people) => {
+    const { tv, cloud, clock, page, pass, seat, room } = world;
+    const count = (what) => (stats[what] = (stats[what] || 0) + 1);
+    const wrong = (what) => fail(`случайный вечер № ${number}, ${step}: ${what}`);
+    const owners = {}, sent = [], codes = [], banned = new Set(), played = new Set(); // played — кто правда доиграл здесь партию
+    let step = 'начало', was = room(), seen = clock.time, ended = 0;
+    people.push(page('№ 6'), page('вторая вкладка № 1', { id: people[0].mark }));
+
+    const refused = [4403, 4423]; // после этих кодов страница сама обратно не просится
+    const linked = ({ line }) => Boolean(line) && line.other.readyState === 1 && !(line.other.mark || {}).gone;
+    const present = (id) => people.some((guest) => guest.id === id && linked(guest)) && room().room.seats.includes(id);
+    const boss = () => people.find(({ on, id, owner }) => on && id === owner);
+    const some = (test) => one(people.filter(test).concat(null)) || people.find(test);
+
+    /** Что бы ни случилось, это верно. */
+    const look = () => {
+      const now = room(), { owner, vote: poll, room: { code, seats }, phones, main } = now, { term } = owner;
+      if (owners[term] !== undefined && owners[term] !== owner.id) wrong('один номер смены, а владельцев двое');
+      owners[term] = owner.id;
+      if (term < was.owner.term || main.id !== tv.id || main.term !== 1) wrong('номер смены пошёл назад, или основной телевизор сменился сам');
+      if (owner.id && phones[owner.id].out) wrong('владелец исключён');
+      if (owner.id && owner.id !== was.owner.id) {
+        count('владельцев');
+        const { why } = people.concat(tv).map((guest) => guest.last('owner')).find((note) => note && note.term === term) || {};
+        if (!seats.includes(owner.id)) wrong('права у того, кого нет за столом');
+        if (why === 'lost' && clock.time - seen < MINUTE) wrong('права ушли раньше, чем через минуту');
+      }
+      if (!owner.id || present(owner.id)) seen = clock.time;
+      if (poll) {
+        const said = poll.yes.concat(poll.no);
+        if (new Set(said).size !== said.length || said.some((id) => !poll.voters.includes(id))) wrong('лишний голос');
+        if (poll.voters.concat(poll.to).some((id) => !played.has(id) || id === owner.id)) wrong('голосует тот, кому нельзя');
+        if (poll.term !== term || poll.need !== Math.floor(poll.voters.length / 2) + 1) wrong('порог не тот, или голосуют против прежнего владельца');
+        if (!was.vote || was.vote.id !== poll.id) {
+          count('голосований');
+          if (ended && clock.time - ended < 30 * SECOND) wrong('новое голосование раньше, чем через тридцать секунд');
+        }
+      }
+      if (was.vote && (!poll || poll.id !== was.vote.id)) ended = Math.min(clock.time, was.vote.until);
+      if (code !== was.room.code) {
+        codes.push(was.room.code);
+        count('кодов');
+        if (codes.length > new Set(sent.filter(({ t }) => t === 'code').map(({ term: of, n }) => `${of} ${n}`)).size) wrong('код сменился сам');
+      }
+      if (people.some((guest) => linked(guest) && guest.id && phones[guest.id].out)) wrong('исключённый на связи');
+      was = now;
+    };
+
+    const steps = {
+      /** Кто-то новый просится по нынешнему коду или по прежнему. */
+      async enter() {
+        const guest = some(({ on }) => !on), old = codes.length && chance() < 0.3 ? one(codes) : '';
+        if (!guest) return;
+        const { shut } = room().room, why = await guest.join(old || room().room.code);
+        if (why !== 'ok') return;
+        if (old || shut || banned.has(guest.mark)) wrong('впустили по прежнему коду, при закрытом входе или забаненного');
+        count('вошло');
+        await guest.connect();
+      },
+      async back() {
+        const guest = some(({ on, pass: own, code }) => !on && own && !refused.includes(code));
+        if (guest) await guest.connect();
+      },
+      async cut() {
+        const guest = some(({ on }) => on), silent = chance() < 0.4;
+        if (!guest) return;
+        const { line } = guest;
+        await guest.cut(silent);
+        // Весть о том, что прежнее соединение умерло, порой приходит, когда уже есть новое.
+        if (silent) clock.after(random(40 * SECOND), () => (line.mute = false) || line.close(1006));
+      },
+      async leave() {
+        const guest = some(({ on }) => on);
+        if (guest) await guest.say({ t: 'leave' });
+      },
+      async table() {
+        if (!tv.on) return;
+        const { phones } = room(), list = people.filter(({ id }) => id && !phones[id].out && chance() < 0.9), whole = chance() < 0.6;
+        if (whole) list.forEach(({ id }) => played.add(id));
+        await seat(list, { state: one(['open', 'busy']), played: whole ? list : [] });
+      },
+      async order() {
+        const from = chance() < 0.85 ? boss() : some(({ on }) => on), t = one(['give', 'kick', 'ban', 'unban', 'code', 'hide', 'shut']), target = one(people);
+        if (!from) return;
+        const more = { id: target.id, on: chance() < 0.4 }, order = { t, more, from, term: from.term, n: from.n + 1 };
+        sent.push(order);
+        await from.order(t, more);
+      },
+      /** Прежняя команда приходит ещё раз. */
+      async echo() {
+        const { from, t, more, term, n } = one(sent.concat({ from: {} }));
+        if (from.on) await from.say(Object.assign({ t, term, n }, more));
+      },
+      async vote() {
+        const from = some(({ on, id }) => on && id !== room().owner.id), to = chance() < 0.5 ? from : one(people);
+        if (from) await vote(from, to);
+      },
+      async ballot() {
+        const { vote: poll } = room(), from = poll && (poll.pair ? boss() : some(({ on, id }) => on && poll.voters.includes(id)));
+        if (from) await ballot(from, chance() < 0.75, poll.id);
+      },
+      async press() {
+        const from = some(({ on }) => on);
+        tv.got = [];
+        if (!from) return;
+        await from.say({ t: 'msg', d: { n: 1 } });
+        if (tv.last('msg') && (tv.last('msg').from !== from.id || room().phones[from.id].out)) wrong('нажатие пришло от чужого имени или от исключённого');
+      },
+      async drop() {
+        const guest = some(({ on, id }) => !on && id);
+        if (guest) await tv.say({ t: 'drop', id: guest.id });
+      },
+      async quiet() {
+        const guest = some(({ on }) => on);
+        if (guest) await guest.say({ t: 'quiet' });
+      },
+      async screen() {
+        if (tv.on) await tv.cut(chance() < 0.4);
+        else await tv.connect();
+      },
+      async crash() {
+        count('аварий');
+        cloud.crash();
+      },
+      /** Упадёт позже, посреди какого-то дела. */
+      async fuse() {
+        cloud.fuse(1 + random(3), one(['Room', 'Room', 'Door']));
+      },
+      async sleep() {
+        cloud.sleep();
+      },
+      async ring() {
+        await cloud.ring();
+      },
+      time: () => pass(one([300, 2 * SECOND, 11 * SECOND, 31 * SECOND, 61 * SECOND])),
+      long: () => pass(one([5 * MINUTE, 11 * MINUTE])),
+    };
+
+    for (let i = 0; i < 100; i++) {
+      step = one(BAG);
+      if (!cloud.stored('Room').length) return wrong('комната пропала сама');
+      const before = JSON.stringify(Object.keys(room().phones).filter((id) => room().phones[id].out === 'ban'));
+      await steps[step]();
+      await clock.settle();
+      look();
+      const { phones } = room(), bans = Object.keys(phones).filter((id) => phones[id].out === 'ban');
+      if (JSON.stringify(bans) !== before) {
+        banned.clear();
+        people.forEach((guest) => people.some(({ mark: same, id }) => same === guest.mark && bans.includes(id)) && banned.add(guest.mark));
+      }
+    }
+
+    // Все вернулись, сервер больше не падает.
+    step = 'конец вечера';
+    cloud.fuse(0);
+    [tv, ...people].forEach((guest) => guest.line && guest.line.mute && (guest.on = false));
+    for (let i = 0; i < 3; i++) {
+      for (const guest of [tv, ...people]) if (!guest.on && guest.pass && !refused.includes(guest.code)) await guest.connect();
+      await pass(20 * SECOND);
+    }
+    const here = people.filter(({ on }) => on);
+    await seat(here);
+    await pass(2 * MINUTE);
+    look();
+    const { owner, room: { code, shut, hidden }, vote: poll } = room(), doors = cloud.stored('Door'), { door } = doors[0].data;
+    if (poll) wrong('голосование пережило свой срок');
+    if (here.length && !here.some(({ id }) => id === owner.id)) wrong('все на месте, а владельца нет');
+    world.agree([tv, ...here], 'случайный вечер');
+    if (doors.length !== 1 || doors[0].name !== code || door.state !== 'open' || door.shut !== shut) wrong('дверь думает иначе, чем комната, или дверей две');
+    if (tv.door.code !== code || tv.door.shut !== shut || tv.door.hidden !== hidden) wrong('на телевизоре не тот код');
+    await tv.say({ t: 'end' });
+    await pass(5 * SECOND);
+    if (cloud.stored('Room').length || cloud.stored('Door').length) wrong('от закрытой комнаты что-то осталось');
+    return undefined;
+  });
+}
+
+/** evenings — сколько случайных вечеров, from — номер первого. */
+export async function checkRelay(evenings = 150, from = 1 + Math.floor(Math.random() * 1e6)) {
+  let crashes = 0;
+  for (const name of Object.keys(cases)) {
+    const failed = process.exitCode;
+    process.exitCode = 0;
+    try {
+      crashes += Number(await cases[name]()) || 0;
+    } catch (error) {
+      fail(`случай сломался: ${error.stack}`);
+    }
+    if (process.exitCode) console.error(`  в случае «${name}»`);
+    process.exitCode = process.exitCode || failed;
+  }
+  const stats = {};
+  for (let i = 0; i < evenings && !process.exitCode; i++) await evening(from + i, stats);
+  console.log(`Комнаты: ${Object.keys(cases).length} случаев, аварий на каждом шаге ${crashes}; случайных вечеров ${evenings}: ${Object.keys(stats).map((what) => `${what} ${stats[what]}`).join(', ')}`);
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
+  await checkRelay(...process.argv.slice(2).map(Number));
+  if (!process.exitCode) console.log('✓ сервер держит правила');
+}

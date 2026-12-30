@@ -1,18 +1,210 @@
-// Сервер «Кубика» на Cloudflare. Пока умеет одно — сказать, жив ли он: GET /health.
+// Сервер приставки на Cloudflare: вход. Проверяет, с нашего ли сайта пришли, не слишком ли часто и не слишком ли много
+// прислали, а дальше дело за дверью и комнатой (door.js и room.js). Обе — объекты с памятью (Durable Objects): каждый
+// существует в одном экземпляре и помнит своё, поэтому спора о том, кто есть кто, не бывает.
 //
-// Запрос приходит в центр данных рядом с человеком, а там же живут объекты с памятью (Durable
-// Objects): на втором шаге такой объект будет у каждой комнаты. /health проверяет всё, на чём
-// комнаты будут стоять, разом: ответил сам сервер, ответил объект, и запись легла на диск.
+//   POST /v1/rooms          телевизор открывает новую комнату
+//   POST /v1/join           телефон просит впустить: код с экрана, а у камеры ещё и билет
+//   wss  /v1/room/<адрес>   играть; пропуск — первым сообщением, а не в адресе: адреса попадают в журналы
+//   GET  /health            жив ли сервер и его память
 //
-// Файлы игры на пробном сайте Cloudflare раздаёт сам, эти запросы сюда не доходят. Настройки — в
-// wrangler.jsonc. Библиотек нет: код уходит на сервер как есть, и проверить его можно в Node,
-// см. tools/check.mjs. Старых телевизоров тут нет, поэтому новые слова языка разрешены — везде,
-// кроме страницы, которую сервер отдаёт браузеру.
+// Файлы игры на пробном сайте Cloudflare раздаёт сам, эти запросы сюда не доходят. Настройки — в wrangler.jsonc.
+// Библиотек нет: код уходит на сервер как есть, и проверить его можно в Node, см. tools/check-relay.mjs. Старых
+// телевизоров тут нет, поэтому новые слова языка разрешены — везде, кроме страницы, которую сервер отдаёт браузеру.
+
+import { VERSION, isCode } from '../js/party/code.js';
+import { createDoor } from './door.js';
+import { createRoom } from './room.js';
+
+const SITES = ['https://qqmarzy.github.io']; // чьи страницы слушаем кроме тех, что лежат рядом с сервером
+const SMALL = 512; // просьба впустить больше не бывает
+
+const digest = async (text) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))), (byte) => byte.toString(16).padStart(2, '0')).join('');
+
+/** Позвать дверь или комнату. Не ответила — ошибка, а не молчание. */
+async function call(stub, what, note) {
+  const answer = await stub.fetch(`https://kubik/${what}`, { method: 'POST', body: JSON.stringify(note) });
+  if (!answer.ok) throw new Error(`${what}: ${answer.status}`);
+  return answer.json();
+}
+
+/** Записи объекта: несколько вещей разом ложатся одной записью. */
+const storeOf = ({ storage }) => ({
+  get: (name) => storage.kv.get(name),
+  put: (things) => storage.transactionSync(() => Object.keys(things).forEach((name) => storage.kv.put(name, things[name]))),
+  wipe: () => storage.deleteAll(),
+});
+
+/** Дверь: одна на каждый код. */
+export class Door {
+  constructor(ctx, { ROOM }) {
+    this.door = createDoor({ store: storeOf(ctx), now: Date.now, digest, admit: (room, ask) => call(ROOM.get(ROOM.idFromString(room)), 'admit', ask) });
+  }
+
+  async fetch(request) {
+    const what = new URL(request.url).pathname.slice(1);
+    return Response.json(await this.door[what](await request.json()));
+  }
+}
+
+/** Комната: одна на каждый телевизор. Соединения держит платформа, поэтому в тишине комната спит, а они остаются. */
+export class Room {
+  constructor(ctx, { DOOR }) {
+    this.ctx = ctx;
+    this.known = new WeakMap();
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong')); // отвечает сама платформа, комнату не будит
+    const ask = (what) => (code, note) => call(DOOR.get(DOOR.idFromName(code)), what, note);
+    this.room = createRoom({
+      address: ctx.id.toString(),
+      store: storeOf(ctx),
+      now: Date.now,
+      wake: (at) => (at ? ctx.storage.setAlarm(at) : ctx.storage.deleteAlarm()),
+      lines: () => ctx.getWebSockets().map((socket) => this.line(socket)),
+      doors: { claim: ask('claim'), tell: ask('tell'), drop: ask('drop') },
+      digest,
+    });
+  }
+
+  /** Соединение глазами комнаты, см. room.js. */
+  line(socket) {
+    if (!this.known.has(socket)) {
+      const { ctx } = this;
+      let who = socket.deserializeAttachment() || {};
+      this.known.set(socket, {
+        get who() {
+          return who;
+        },
+        set who(next) {
+          socket.serializeAttachment((who = next));
+        },
+        heard: () => Number(ctx.getWebSocketAutoResponseTimestamp(socket)),
+        send(text) {
+          try {
+            socket.send(text);
+          } catch (error) {
+            // Уже закрыто: платформа скажет об этом сама.
+          }
+        },
+        close(code) {
+          try {
+            socket.close(code);
+          } catch (error) {
+            // Закрылось раньше нас.
+          }
+        },
+      });
+    }
+    return this.known.get(socket);
+  }
+
+  async fetch(request) {
+    const what = new URL(request.url).pathname.slice(1);
+    if (request.headers.get('Upgrade') !== 'websocket') return Response.json(await this.room[what === 'open' ? 'open' : 'admit'](await request.json()));
+    const { 0: client, 1: server } = new WebSocketPair();
+    this.ctx.acceptWebSocket(server);
+    this.room.enter(this.line(server));
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  webSocketMessage(socket, data) {
+    return this.room.hear(this.line(socket), data);
+  }
+
+  webSocketClose(socket) {
+    this.room.left(this.line(socket));
+    try {
+      socket.close(); // ответить на прощание, если мы ещё не прощались
+    } catch (error) {
+      // Прощались.
+    }
+  }
+
+  webSocketError(socket) {
+    this.room.left(this.line(socket));
+  }
+
+  alarm() {
+    return this.room.alarm();
+  }
+}
+
+// ---------- Вход ----------
+
+/** С нашего ли сайта: страница с чужого сюда не попросится. Чужую программу это не остановит, от неё — пропуска и лимиты. */
+function ours(request) {
+  const from = request.headers.get('Origin');
+  return Boolean(from) && (SITES.includes(from) || from === new URL(request.url).origin);
+}
+
+/** Сеть, из которой пришли: адрес IPv4 или первые 64 бита IPv6 — столько обычно у одной квартиры. */
+function netOf(request) {
+  const from = request.headers.get('CF-Connecting-IP') || '';
+  if (!from.includes(':')) return from;
+  const [head, tail] = from.split('::'), left = head ? head.split(':') : [], right = tail ? tail.split(':') : [];
+  const all = tail === undefined ? left : [...left, ...Array(Math.max(0, 8 - left.length - right.length)).fill('0'), ...right];
+  return all.slice(0, 4).map((part) => parseInt(part, 16).toString(16)).join(':');
+}
+
+/** Не кончился ли лимит. Счёт у Cloudflare приблизительный и свой в каждом городе: он тормозит, а не запрещает. */
+async function allows(limiter, key) {
+  try {
+    return (await limiter.limit({ key })).success;
+  } catch (error) {
+    return true; // счётчик сломался — играть можно и без него: деньги бережёт предел расходов, а комнату — её собственные лимиты
+  }
+}
+
+const reply = (request, body, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': request.headers.get('Origin') || '', Vary: 'Origin' } });
+
+/** Прочитать просьбу; null — это не она. */
+async function read(request) {
+  if (Number(request.headers.get('Content-Length')) > SMALL) return null;
+  const text = await request.text();
+  if (text.length > SMALL) return null;
+  try {
+    const note = JSON.parse(text);
+    return note && typeof note === 'object' ? note : null;
+  } catch (error) {
+    return null;
+  }
+}
+
+async function openRoom(request, env, { v }) {
+  if (v !== VERSION) return { why: 'old' };
+  if (!(await allows(env.OPENINGS, netOf(request)))) return { why: 'slow' };
+  return call(env.ROOM.get(env.ROOM.newUniqueId()), 'open', {});
+}
+
+async function join(request, env, { v, as, code, mark, ticket, room }) {
+  if (v !== VERSION) return { why: 'old' };
+  if (!['phone', 'screen'].includes(as) || !isCode(code) || !/^[\w-]{16,64}$/.test(mark)) return { why: 'none' };
+  const net = netOf(request);
+  // Билет не угадать, поэтому камере частый перебор кодов рядом не мешает. А набранных руками кодов в минуту — немного,
+  // и ещё меньше, когда в этом городе их вдруг набирает слишком много сетей разом.
+  if (ticket) {
+    if (!(await allows(env.TICKETS, net))) return { why: 'slow' };
+  } else if (!(await allows(env.CODES, net)) || (!(await allows(env.TOWN, 'all')) && !(await allows(env.STRICT, net)))) return { why: 'slow' };
+  return call(env.DOOR.get(env.DOOR.idFromName(code)), 'knock', { as, code, mark, ticket: String(ticket || ''), room: String(room || '') });
+}
+
+/** Соединение: адрес комнаты знают только впущенные, а выдуманный не подойдёт ни к одной. */
+async function connect(request, env, address) {
+  if (request.headers.get('Upgrade') !== 'websocket') return new Response('Здесь только WebSocket', { status: 426 });
+  if (!(await allows(env.TICKETS, netOf(request)))) return new Response('Слишком часто', { status: 429 });
+  let id;
+  try {
+    id = env.ROOM.idFromString(address);
+  } catch (error) {
+    return new Response('Такой комнаты нет', { status: 404 });
+  }
+  return env.ROOM.get(id).fetch(request);
+}
+
+// ---------- Жив ли сервер ----------
 
 const PATIENCE = 3000; // столько ждём объект, мс
 const FRESH = 10000; // столько верим прошлой проверке: иначе частыми вопросами съели бы бесплатный лимит
 
-/** Крошечный объект с памятью: считает проверки. */
+/** Крошечный объект с памятью: считает проверки. На таких же объектах стоят двери и комнаты. */
 export class Pulse {
   constructor({ storage }) {
     this.storage = storage;
@@ -104,10 +296,23 @@ function page({ ok, n, ms, why, place, born, now, zone }) {
 </html>`;
 }
 
+const ASKS = { '/v1/rooms': openRoom, '/v1/join': join };
+const ROOM = /^\/v1\/room\/(\w{1,80})$/;
+
 export default {
   async fetch(request, env) {
-    if (new URL(request.url).pathname !== '/health') return new Response('Такого адреса здесь нет', { status: 404, headers: { 'Cache-Control': 'no-store' } });
-    if (request.method !== 'GET' && request.method !== 'HEAD') return new Response('Здесь только GET', { status: 405, headers: { Allow: 'GET, HEAD' } });
-    return health(request, env);
+    const { pathname } = new URL(request.url), { method } = request, only = (allowed) => new Response(`Здесь только ${allowed}`, { status: 405, headers: { Allow: allowed } });
+    if (pathname === '/health') return method === 'GET' || method === 'HEAD' ? health(request, env) : only('GET, HEAD');
+    const ask = ASKS[pathname], [, room] = pathname.match(ROOM) || [];
+    if (!ask && !room) return new Response('Такого адреса здесь нет', { status: 404, headers: { 'Cache-Control': 'no-store' } });
+    if (method !== (ask ? 'POST' : 'GET')) return only(ask ? 'POST' : 'GET');
+    if (!ours(request)) return new Response('Только для «Кубика»', { status: 403 });
+    try {
+      if (room) return await connect(request, env, room);
+      const note = await read(request);
+      return note ? reply(request, await ask(request, env, note)) : reply(request, { why: 'none' }, 400);
+    } catch (error) {
+      return reply(request, { why: 'down' }, 503); // дверь или комната не ответила: страница попросит снова сама
+    }
   },
 };

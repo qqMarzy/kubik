@@ -11,8 +11,29 @@
   "assets": { "directory": ".." },
 
   // Объекты с памятью. На бесплатном тарифе бывают только такие, на SQLite.
-  "durable_objects": { "bindings": [{ "name": "PULSE", "class_name": "Pulse" }] },
-  "exports": { "Pulse": { "type": "durable-object", "storage": "sqlite" } },
+  "durable_objects": {
+    "bindings": [
+      { "name": "DOOR", "class_name": "Door" },
+      { "name": "ROOM", "class_name": "Room" },
+      { "name": "PULSE", "class_name": "Pulse" }
+    ],
+    // Новый код комната возьмёт, когда уснёт. Играют — ждём её до четырёх часов: вечер обновлением не обрываем.
+    "code_update_strategy": { "mode": "deferred", "max_delay": 14400 }
+  },
+  "exports": {
+    "Door": { "type": "durable-object", "storage": "sqlite" },
+    "Room": { "type": "durable-object", "storage": "sqlite" },
+    "Pulse": { "type": "durable-object", "storage": "sqlite" }
+  },
+
+  // Сколько раз в минуту можно постучаться из одной сети; у TOWN — изо всех сетей города вместе.
+  "ratelimits": [
+    { "name": "CODES", "namespace_id": "1", "simple": { "limit": 60, "period": 60 } }, // коды, набранные руками
+    { "name": "TOWN", "namespace_id": "2", "simple": { "limit": 120, "period": 60 } }, // их же больше — перебирают…
+    { "name": "STRICT", "namespace_id": "3", "simple": { "limit": 5, "period": 60 } }, // …и каждой сети достаётся меньше
+    { "name": "TICKETS", "namespace_id": "4", "simple": { "limit": 120, "period": 60 } }, // камеры и подключения
+    { "name": "OPENINGS", "namespace_id": "5", "simple": { "limit": 3, "period": 60 } } // новые комнаты
+  ],
 
   "version_metadata": { "binding": "BUILD" }, // когда собрано: видно на /health
 
