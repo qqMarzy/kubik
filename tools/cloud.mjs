@@ -94,7 +94,7 @@ export function createClock() {
 
 /** server — relay/worker.js, settings — разобранный relay/wrangler.jsonc: лимиты и имена объектов берём из него. */
 export function createCloud(server, settings, clock) {
-  const objects = new Map(), plain = { Response: globalThis.Response, digest: crypto.subtle.digest };
+  const objects = new Map(), plain = { Response: globalThis.Response };
   let bomb = null; // { kind, left }: какой объект упадёт и через сколько своих записей
   let deaf = () => false; // до кого не дозваться
 
@@ -182,8 +182,13 @@ export function createCloud(server, settings, clock) {
       if (init.webSocket) this.webSocket = init.webSocket;
     }
   };
-  // Отпечаток тот же, но сразу: так порядок событий не зависит от того, чем занят процессор.
+  // Отпечаток тот же, но сразу: так порядок событий не зависит от того, чем занят процессор. Остальное настоящее, но часы ждут.
   crypto.subtle.digest = async (_, data) => createHash('sha256').update(data).digest();
+  const slow = ['generateKey', 'exportKey', 'importKey', 'deriveKey', 'encrypt', 'decrypt'];
+  slow.forEach((name) => {
+    const real = crypto.subtle[name];
+    crypto.subtle[name] = (...args) => clock.during(() => real.apply(crypto.subtle, args));
+  });
 
   // ---------- Объекты с памятью ----------
 
@@ -349,7 +354,92 @@ export function createCloud(server, settings, clock) {
 
     close() {
       globalThis.Response = plain.Response;
-      delete crypto.subtle.digest;
+      ['digest', ...slow].forEach((name) => delete crypto.subtle[name]);
     },
+  };
+}
+
+/**
+ * Понарошечный браузер, один на все страницы: сеть, вкладка и события окна для js/party/. Чьё это соединение, узнаём по
+ * пропуску. Вернёт { cut(пропуск, молча), dark — у кого сети нет совсем, alive(пропуск), wake(), close() }.
+ */
+export function createBrowser(cloud, clock) {
+  const kept = {}, names = ['window', 'document', 'location', 'fetch', 'WebSocket', 'addEventListener', 'removeEventListener'];
+  names.forEach((name) => (kept[name] = globalThis[name]));
+  const listeners = [], sockets = new Set(), dark = new Set(), net = '198.51.100.7'; // все из одной квартиры
+  const events = {
+    addEventListener: (what, run) => void listeners.push([what, run]),
+    removeEventListener: (what, run) => void listeners.splice(listeners.findIndex((one) => one[0] === what && one[1] === run), 1),
+  };
+
+  Object.assign(globalThis, events, {
+    window: globalThis,
+    document: Object.assign({ visibilityState: 'visible' }, events),
+    location: { search: '?relay=new', hostname: 'localhost', origin: 'https://kubik.test' },
+    fetch: (url, { method, body }) => cloud.fetch(url.replace('https://kubik.test', ''), { method, body, net }),
+
+    /** Соединение страницы: пока сервер не ответил, оно только открывается. */
+    WebSocket: class {
+      readyState = 0;
+      bufferedAmount = 0;
+
+      constructor(url) {
+        clock.during(async () => {
+          const { webSocket: line } = await cloud.fetch(url.replace('wss://kubik.test', ''), { headers: { Upgrade: 'websocket' }, net });
+          if (this.readyState) return line && line.close();
+          if (!line) return this.shut(1006);
+          sockets.add(this);
+          this.line = line;
+          line.onmessage = (event) => this.onmessage && this.onmessage(event);
+          line.onclose = ({ code }) => this.shut(code);
+          this.readyState = 1;
+          if (this.onopen) this.onopen();
+          return undefined;
+        });
+      }
+
+      send(data) {
+        if (this.readyState !== 1) return;
+        const { t, pass } = data === 'ping' ? {} : JSON.parse(data);
+        if (t === 'hello') this.pass = pass;
+        if (dark.has(this.pass)) this.line.mute = true;
+        this.line.send(data);
+      }
+
+      close() {
+        if (this.readyState === 1) this.line.close();
+        if (this.readyState < 2) this.readyState = 2;
+      }
+
+      shut(code) {
+        this.readyState = 3;
+        sockets.delete(this);
+        if (this.onclose) this.onclose({ code });
+      }
+    },
+  });
+
+  return {
+    dark,
+    /** Обрыв: соединение закрылось или, если молча, — ни одна сторона об этом не знает. */
+    async cut(pass, silent) {
+      sockets.forEach((socket) => {
+        if (socket.pass !== pass) return;
+        if (silent) socket.line.mute = true;
+        else {
+          socket.line.close();
+          socket.shut(1006);
+        }
+      });
+      await clock.settle();
+    },
+    /** Есть ли у этой страницы живое соединение: не то, что она сама о нём думает. */
+    alive: (pass) => Array.from(sockets).some((socket) => socket.pass === pass && socket.readyState === 1 && !socket.line.mute),
+    /** Все телефоны разблокировали, и сеть вернулась. */
+    async wake() {
+      listeners.slice().forEach(([what, run]) => what === 'online' && run());
+      await clock.settle();
+    },
+    close: () => names.forEach((name) => (globalThis[name] = kept[name])),
   };
 }

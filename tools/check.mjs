@@ -29,6 +29,7 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 
 import { THROWS } from '../js/dice/throws.js';
 import { simulate, FRAME, HALF } from '../js/dice/physics.js';
@@ -47,17 +48,19 @@ import { NOUNS } from '../js/marathon/nouns.js';
 import { SAVE as MARATHON, another, makePlan, points, ranking, standing } from '../js/marathon/plan.js';
 import { isKeys, tidy } from '../js/marathon/press.js';
 import { restore, stamp } from '../js/memory.js';
-import { createLink, decent } from '../js/party/link.js';
 import { OFFICES } from '../js/party/mail.js';
 import { qrCells } from '../js/party/qr.js';
 import * as tones from '../js/sound/tones.js';
 import { SCALE, createTune } from '../js/sound/tune.js';
-import { checkRelay } from './check-relay.mjs';
 
 const fail = (text) => {
   if (!process.exitCode) console.error(`✗ ${text}`);
   process.exitCode = 1;
 };
+// Здесь — прежняя связь, через MQTT. Новую, через свой сервер, проверяет check-relay.mjs.
+globalThis.location = { search: '?relay=old', hostname: 'localhost', origin: 'http://localhost' };
+const { SERVERS, createLink, decent } = await import('../js/party/link.js');
+
 const random = (a, b) => a + Math.random() * (b - a);
 const middle = (list) => list.sort((a, b) => a - b)[list.length >> 1].toFixed(2);
 
@@ -255,7 +258,10 @@ console.log(`Таблица: ${THROWS.length} бросков, отпечаток
   const rules = {}, [, policy = ''] = page.match(/Content-Security-Policy" content="([^"]+)"/) || [];
   policy.split('; ').forEach((rule) => (rules[rule.split(' ')[0]] = rule.split(' ').slice(1).join(' ')));
   const prints = Array.from(page.replace(/\r/g, '').matchAll(/<script(?! type="module")[^>]*>([^]*?)<\/script>/g), ([, code]) => `'sha256-${createHash('sha256').update(code).digest('base64')}'`);
-  const wanted = { 'default-src': `'self'`, 'script-src': ["'self'", "'unsafe-inline'"].concat(prints).join(' '), 'connect-src': ["'self'"].concat(OFFICES.map(({ url }) => url.match(/^wss:\/\/[^/]+/)[0])).join(' ') };
+  // Свой сервер — у пробного сайта он там же, где игра, но старым телевизорам и такое соединение надо разрешить отдельно.
+  const servers = Object.keys(SERVERS).filter((host) => host !== 'localhost').map((host) => SERVERS[host]).filter((url, i, all) => all.indexOf(url) === i);
+  const connect = servers.map((url) => url.replace(/^http/, 'ws')).concat(OFFICES.map(({ url }) => url.match(/^wss:\/\/[^/]+/)[0]));
+  const wanted = { 'default-src': `'self'`, 'script-src': ["'self'", "'unsafe-inline'"].concat(prints).join(' '), 'connect-src': ["'self'"].concat(connect).join(' ') };
   for (const what of Object.keys(wanted)) if (rules[what] !== wanted[what]) fail(`CSP в index.html, ${what} должно быть: ${wanted[what]}`);
   for (const file of files.concat('index.html')) {
     const found = readFileSync(new URL(file, root), 'utf8').match(/<[^<>]*\son[a-z]+=["'`]/);
@@ -315,11 +321,13 @@ console.log(`Таблица: ${THROWS.length} бросков, отпечаток
   };
   const acts = [];
   const own = { anna: { dice: [1, 2, 3] }, other: { dice: [4, 5, 6] }, ghost: { dice: [6, 6, 6] } }; // личное: ghost ещё не вошёл
-  const room = createRoom({ saved: null, compose: () => ({ stage: 'lobby', play: { own } }), onPeople() {}, onLink() {}, onKeys() {}, onAct: (who, what) => acts.push(`${who.name} ${what.n}`) });
+  const room = createRoom({ saved: null, compose: () => ({ stage: 'lobby', play: { own } }), onPeople() {}, onLink() {}, onKeys() {}, onDoor() {}, onAct: (who, what) => acts.push(`${who.name} ${what.n}`) });
   room.seat(true, 2);
+  await until(() => room.door, 'код комнаты');
+  const { code } = room.door;
   const phone = (id, name) => {
-    const one = { state: null };
-    one.guest = createGuest({ code: room.code, id, name, onState: (state) => (one.state = state), onQuiet() {}, onLink() {} });
+    const one = { state: null, over: '' };
+    one.guest = createGuest({ key: { code, id }, name, onState: (state) => (one.state = state), onQuiet() {}, onLink() {}, onRoom() {}, onOwner() {}, onEnd: (why) => (one.over = why) });
     return one;
   };
   const anna = phone('anna', ' Аня '), other = phone('other', 'аня');
@@ -347,7 +355,7 @@ console.log(`Таблица: ${THROWS.length} бросков, отпечаток
   // Личное открывается только у хозяина, а тот, кто узнал код и слушает всё подряд, видит одни печати.
   let overheard = null;
   const spy = (side) => new Promise((done) => {
-    const link = createLink({ code: room.code, side, onNote: (note) => (overheard = note), onChange: (n) => n && done(link) });
+    const link = createLink({ key: { code, id: 'anna' }, side, onNote: (note) => (overheard = note), onRoom() {}, onDoor() {}, onOwner() {}, onEnd() {}, onChange: (n) => n && done(link) });
   });
   const ear = await spy('pad');
   room.send();
@@ -363,8 +371,8 @@ console.log(`Таблица: ${THROWS.length} бросков, отпечаток
   let thrown = 0;
   console.warn = () => thrown++;
   const fake = await spy('tv'), liar = await spy('pad'), later = Date.now() + 1e6, people = [{ id: 'anna', name: tag, on: true }];
-  for (const bad of [{ people: [{ id: tag, name: 'Аня', on: true }] }, { people, play: { mini: { bid: [tag, 3] } } }, { people, options: { goal: tag } }, { people, out: { [tag]: 'full' } }, { people, play: { names: { [tag]: 1 } } }]) fake.send(Object.assign({ s: later, tv: 'fake' }, bad));
-  for (const bad of [{ acts: [[later, { do: 'set', key: tag }]] }, { lang: tag }, { k: [later, [0, tag]] }]) liar.send(Object.assign({ id: 'anna', name: 'Аня' }, bad));
+  for (const bad of [{ people: [{ id: tag, name: 'Аня', on: true }] }, { people, play: { mini: { bid: [tag, 3] } } }, { people, options: { goal: tag } }, { people, out: { [tag]: 'full' } }, { people, play: { names: { [tag]: 1 } } }]) fake.send(Object.assign({ s: later, tv: 'fake' }, bad), []);
+  for (const bad of [{ acts: [[later, { do: 'set', key: tag }]] }, { lang: tag }, { k: [later, [0, tag]] }]) liar.send(Object.assign({ name: 'Аня' }, bad));
   await until(() => thrown === 4 * 5 + 2 * 3, 'записки с разметкой отбросили все: три телефона, телевизор и сами подставные');
   if (anna.state.tv !== tv || acts.length !== 40) fail('приставка: записка с разметкой дошла');
   if (!decent({ name: tag, names: [tag], sdp: tag })) fail('приставка: имя с любыми знаками должно проходить');
@@ -375,7 +383,7 @@ console.log(`Таблица: ${THROWS.length} бросков, отпечаток
   room.remove('other', true);
   await until(() => other.state.out.other === 'removed' && late.state.people.some((one) => one.id === 'late'), 'лишнего убрали, а ждавший вошёл сам');
   room.close(true);
-  await until(() => anna.state.closed, 'комната закрылась');
+  await until(() => anna.over === 'gone', 'комната закрылась');
   [anna, other, late].forEach((one) => one.guest.close());
   console.log(`Приставка: комната на ${urls.length} серверах, нажатий ${acts.length}, все дошли по порядку`);
 }
@@ -1122,7 +1130,10 @@ console.log(`Таблица: ${THROWS.length} бросков, отпечаток
 }
 
 // ---------- 18 ----------
-await checkRelay();
+{
+  const { status } = spawnSync(process.execPath, [fileURLToPath(new URL('check-relay.mjs', import.meta.url))], { stdio: 'inherit' });
+  if (status) process.exitCode = 1;
+}
 
 if (!process.exitCode) console.log('✓ всё сходится');
 process.exit();

@@ -57,6 +57,7 @@ export function createPad({ view, calm }) {
   });
   const me = { id: remembered.id, name: remembered.name };
   let guest = null;
+  let here = ''; // код комнаты, в которой мы
   let state = null; // последнее, что сказал телевизор
   let page = ''; // какая страница открыта в body
   let pads = {}; // джойстики игр, которые уже открывали
@@ -154,14 +155,25 @@ export function createPad({ view, calm }) {
   function join(code) {
     remember(code);
     drop();
+    here = code;
     state = null;
     quiet = false;
     fetchAll();
     guest = createGuest({
-      code,
+      key: { code, id: me.id },
       onTell: (note) => pad && pad.tell && pad.tell(note),
-      id: me.id,
       name: me.name,
+      onRoom() {},
+      onOwner: render,
+      onDoor() {},
+      onVote() {},
+      onReply() {},
+      onWait() {},
+      onEnd() {
+        drop();
+        history.replaceState(null, '', '#pad');
+        showCode(t('На телевизоре теперь другой код'));
+      },
       onState(next) {
         state = next;
         catchUp(state.v);
@@ -203,12 +215,6 @@ export function createPad({ view, calm }) {
       showSearch();
       return;
     }
-    if (state.closed) {
-      drop();
-      history.replaceState(null, '', '#pad');
-      showCode(t('На телевизоре теперь другой код'));
-      return;
-    }
     const mine = state.people.find((person) => person.id === me.id);
     const why = state.out[me.id];
     if (!mine) {
@@ -221,7 +227,7 @@ export function createPad({ view, calm }) {
   }
 
   function showSearch() {
-    title(spaced(guest.code));
+    title(spaced(here));
     turn('search', `
       <h1></h1>
       <p class="advice"></p>
@@ -243,7 +249,7 @@ export function createPad({ view, calm }) {
 
   function showRefused(why) {
     const [what, later] = REFUSED[why]();
-    title(spaced(guest.code));
+    title(spaced(here));
     turn(`refused-${why}`, `
       <h1>${what}</h1>
       <p class="advice">${later}</p>
@@ -261,8 +267,8 @@ export function createPad({ view, calm }) {
   /** Все в сборе? Имя, соседи, а у ведущего ещё правила и кнопка «Начать». */
   function showLobby(mine) {
     const game = findGame(state.game);
-    const host = state.host === me.id;
-    title(spaced(guest.code));
+    const host = guest.owner.id === me.id;
+    title(spaced(here));
     if (turn('lobby', `
       <div class="seat tile turn me"><input class="name" maxlength="${NAME}" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="done" aria-label="${t('Имя')}"></div>
       <p class="advice">${t('Имя можно поменять')}</p>
@@ -277,7 +283,7 @@ export function createPad({ view, calm }) {
       input.addEventListener('change', () => {
         me.name = input.value.trim() || me.name;
         input.value = me.name;
-        remember(guest.code);
+        remember(here);
         guest.rename(me.name);
       });
       input.addEventListener('keydown', (event) => event.key === 'Enter' && input.blur());
@@ -292,7 +298,7 @@ export function createPad({ view, calm }) {
       });
       body.querySelector('.crew').addEventListener('click', (event) => {
         const button = event.target.closest('[data-kick]');
-        if (button) guest.act({ do: 'kick', id: button.dataset.kick });
+        if (button) guest.order('kick', { id: button.dataset.kick });
       });
     }
 
@@ -338,7 +344,7 @@ export function createPad({ view, calm }) {
     if (fresh(settings, rows)) settings.innerHTML = rows;
 
     const enough = total >= game.min, many = total > game.max;
-    const leader = state.people.find((person) => person.id === state.host);
+    const leader = state.people.find((person) => person.id === guest.owner.id);
     body.querySelector('.message').textContent = !enough
       ? t('Ждём ещё хотя бы один телефон')
       : many ? t('{game}: не больше {n} игроков', { game: game.title(), n: game.max })
@@ -358,7 +364,7 @@ export function createPad({ view, calm }) {
     if (page === 'broken' && hurt === state.play.step) return;
     try {
       if (page !== 'game') openPad(game);
-      pad.render({ play: state.play, me: mine, host: state.host, people: state.people, waiting: guest.waiting });
+      pad.render({ play: state.play, me: mine, host: guest.owner.id, people: state.people, waiting: guest.waiting });
     } catch (error) {
       console.error(error);
       mend();
@@ -440,7 +446,7 @@ export function createPad({ view, calm }) {
 
   /** Ведущий отсюда же настраивает звук и язык телевизора. */
   function openSettings() {
-    const leads = guest && state && state.sound && state.host === me.id;
+    const leads = guest && state && state.sound && guest.owner.id === me.id;
     // Не ждём ответа телевизора, чтобы кнопка переключилась сразу.
     const turnSound = (key, value) => {
       state.sound.on[key] = value;
@@ -454,7 +460,7 @@ export function createPad({ view, calm }) {
   }
 
   function goHome() {
-    if (guest && state) guest.act({ do: 'leave' });
+    if (guest && state) guest.leave();
     location.hash = '';
   }
 
@@ -467,7 +473,7 @@ export function createPad({ view, calm }) {
     if (button.dataset.act === 'settings') openSettings();
     else if (button.dataset.act === 'help') {
       const game = findGame(state.game);
-      const running = playing() && state.host === me.id && state.play && state.play.phase !== 'over';
+      const running = playing() && guest.owner.id === me.id && state.play && state.play.phase !== 'over';
       const quit = (key) => {
         if (key.dataset.sure) {
           guest.act({ do: 'lobby' });
@@ -495,7 +501,7 @@ export function createPad({ view, calm }) {
       showCode();
       return;
     }
-    if (guest && guest.code === found[1]) return;
+    if (guest && here === found[1]) return;
     drop();
     if (me.name) join(found[1]);
     else showName(found[1]);

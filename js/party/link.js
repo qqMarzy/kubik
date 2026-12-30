@@ -1,16 +1,31 @@
-// Связь внутри одной комнаты. Из шестизначного кода получаются и тайный адрес, по
-// которому ходят записки, и ключ к ним: кто кода не знает, не найдёт комнату и не
-// прочтёт, что в ней пишут.
+// Связь внутри одной комнаты: единственный вход в неё для телевизора и телефонов. Чем связь сделана, игре всё равно —
+// своим сервером (relay.js) или по-старому, через чужие (old.js).
 
-import { createMail } from './mail.js';
-
-const SALT = 'kubik-1'; // сменить, если изменится смысл записок: старые страницы не помешают новым
-const ROUNDS = 60000; // перебирать коды подряд долго, а вход не тормозит даже на телевизоре
-const COPIES = 300; // столько последних записок помним, чтобы отбросить их копии
+import { isCode } from './code.js';
+import { createOld } from './old.js';
+import { createRelay } from './relay.js';
 
 // Номер версии приставки. Прибавить единицу, если старая страница новую игру не покажет: тогда
 // та сторона, что отстала, откроется заново сама.
-export const EDITION = 7;
+export const EDITION = 8;
+
+// У какого сайта какой сервер. Берём адрес только отсюда, а не из ссылки: иначе чужая ссылка привела бы на чужой сервер.
+// У проверок на своём компьютере он там же, где сама игра. Новый адрес вписать и в CSP, в начало index.html.
+export const SERVERS = { 'kubik-test.qqmarzy.workers.dev': 'https://kubik-test.qqmarzy.workers.dev', localhost: location.origin };
+
+// Какой связью пользоваться там, где есть обе: ?relay=new или ?relay=old в адресе, а без этого — USUAL.
+const USUAL = 'old';
+const [, wish = USUAL] = location.search.match(/[?&]relay=(old|new)\b/) || [];
+const server = wish === 'new' ? SERVERS[location.hostname] || '' : '';
+
+/** Есть ли у этой страницы свой сервер: он сам раздаёт коды и номера, знает владельца и умеет больше прежней связи. */
+export const strict = Boolean(server);
+/** Похоже ли на код комнаты: у прежней связи это шесть цифр. */
+export const fitsCode = (code) => (strict ? isCode(code) : /^\d{6}$/.test(code));
+/** Можно ли с такой записью вернуться в комнату, см. onRoom. */
+export const fitsKey = (key) => (strict ? /^\w{20,80}$/.test(key.room) && /^[\w-]{20,64}$/.test(key.pass) : /^\d{6}$/.test(key.code));
+/** Что дописать к адресу игры в QR-коде, чтобы телефон пришёл той же связью. */
+export const detour = wish === USUAL ? '' : `?relay=${wish}`;
 
 /** На другой стороне игра новее: открываем страницу заново, но только раз — вдруг обновление сюда ещё не доехало. */
 export function catchUp(version) {
@@ -30,7 +45,7 @@ const PLAIN = /^[\w|;,.-]*$/;
 const FREE = ['name', 'names', 'sdp'];
 
 /**
- * Похожа ли записка на наши. Прислать её мог любой, кто знает код, поэтому проверяем всё, что пришло: и почтой, и по
+ * Похожа ли записка на наши. Прислать её мог любой, кто вошёл в комнату, поэтому проверяем всё, что пришло: и почтой, и по
  * прямому проводу. Не похожа — выбрасываем целиком, чинить чужое незачем: настоящая придёт следом.
  */
 export function decent(value, key = '') {
@@ -39,68 +54,37 @@ export function decent(value, key = '') {
   return Object.keys(value).every((one) => PLAIN.test(one) && decent(value[one], Array.isArray(value) ? key : one));
 }
 
-const encoder = new TextEncoder(), decoder = new TextDecoder();
-const hex = (bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
-
-async function unlock(code) {
-  const secret = await crypto.subtle.importKey('raw', encoder.encode(code), 'PBKDF2', false, ['deriveBits']);
-  const recipe = { name: 'PBKDF2', hash: 'SHA-256', salt: encoder.encode(SALT), iterations: ROUNDS };
-  const bits = new Uint8Array(await crypto.subtle.deriveBits(recipe, secret, 384));
-  const key = await crypto.subtle.importKey('raw', bits.slice(0, 32), 'AES-GCM', false, ['encrypt', 'decrypt']);
-  return { key, room: hex(bits.slice(32)) };
-}
-
 /**
- * side — кто мы: 'tv' или 'pad'; телевизор слышит только телефоны и наоборот.
- * onNote(записка) — пришла новая; onChange(n) — сколько серверов сейчас на связи.
+ * side — кто мы: 'tv' или 'pad'.
+ * key  — чем войти. Уже были в комнате — ключ, который в прошлый раз дал onRoom. Телефон в первый раз — { code, ticket, mark }:
+ *        код, билет из QR-кода и метка браузера; можно вместе с прежним ключом: вдруг код от той же комнаты. Прежней связи
+ *        телефон называет ещё и свой id. Телевизор в первый раз — {}: откроется новая комната.
+ *
+ * Дальше — что связь рассказывает:
+ *   onRoom(ключ)                           впустили: { room, pass, id }, у прежней связи { code, id }. С ним и возвращаться;
+ *   onDoor({ code, ticket, hidden, shut }) телевизору и владельцу: код на экране, скрыт ли он и закрыт ли вход;
+ *   onNote(записка, от кого);
+ *   onPeer(id, on, out, was)               телевизору: телефон на связи или пропал; out — 'left', 'kick' или 'ban';
+ *                                          was — это вернулся тот, кого исключали под номером was;
+ *   onOwner({ id, term, why, wait })       кто владелец и сколько секунд ещё ждём, если он пропал;
+ *   onMain(on)                             телефону: на связи ли телевизор;
+ *   onVote(голосование), onReply(команда, почему нет, сколько ждать)   '' — сделано;
+ *   onWait(почему)                         пока не впускают, спросим снова сами: 'closed', 'busy', 'full' или 'slow';
+ *   onEnd(почему)                          сюда больше нельзя: 'none' — нет такой комнаты, 'gone' — её закрыли, 'pass' — пропуск
+ *                                          не подошёл, 'kick', 'ban', 'taken' — открыто в другой вкладке, 'old' — страница устарела;
+ *   onChange(n)                            сколько серверов на связи: 0 — связи нет.
+ *
+ * Вернёт у всех { close(), bye(), back() }; у телевизора ещё send(записка, кому, что добавить кому-то одному), table(стол),
+ * drop(id), end(); у телефона — send(записка), quiet(), leave(), propose(id), ballot(номер, да или нет), а у владельца —
+ * order(команда, подробности), см. relay.js.
  */
-export function createLink({ code, side, onNote, onChange }) {
-  const seen = new Set();
-  let mail = null;
-  let key = null;
-  let closed = false;
-  const topic = (room, to) => `kubik/${room}/${to}`;
-  let target = '';
-
-  const opening = unlock(code).then((found) => {
-    if (closed) return;
-    key = found.key;
-    target = topic(found.room, side === 'tv' ? 'pad' : 'tv');
-    mail = createMail(topic(found.room, side), { onNote: receive, onChange });
-  });
-
-  async function receive(bytes) {
-    if (bytes.length < 29) return;
-    const stamp = hex(bytes.subarray(0, 12));
-    if (seen.has(stamp)) return; // та же записка с другого сервера
-    seen.add(stamp);
-    if (seen.size > COPIES) seen.delete(seen.values().next().value);
-    let note;
-    try {
-      const open = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes.subarray(0, 12) }, key, bytes.subarray(12));
-      note = JSON.parse(decoder.decode(open));
-    } catch (e) {
-      return; // не для нас или мусор
-    }
-    if (!decent(note)) console.warn('В записке лишнее, выбрасываю:', note); // новое поле с текстом назвать name или names
-    else if (!closed) onNote(note);
-  }
-
-  return {
-    async send(note) {
-      await opening;
-      if (closed) return;
-      const iv = crypto.getRandomValues(new Uint8Array(12));
-      const body = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, encoder.encode(JSON.stringify(note))));
-      const bytes = new Uint8Array(12 + body.length);
-      bytes.set(iv);
-      bytes.set(body, 12);
-      if (!closed) mail.send(target, bytes);
+export function createLink(options) {
+  const { onNote } = options;
+  return (strict ? createRelay : createOld)(Object.assign({}, options, {
+    server,
+    onNote(note, from) {
+      if (decent(note)) onNote(note, from);
+      else console.warn('В записке лишнее, выбрасываю:', note); // новое поле с текстом назвать name или names
     },
-
-    close() {
-      closed = true;
-      if (mail) mail.close();
-    },
-  };
+  }));
 }

@@ -110,10 +110,14 @@ export function createRoom({ address, store, now, wake, lines, doors, digest }) 
   }
   const sayAll = (note) => sayTo(({ id }) => id, note);
 
-  /** Закрыть соединение. Весть об этом придёт позже, и до комнаты ей уже нет дела. */
+  /**
+   * Закрыть соединение. Причину говорим ещё и запиской: о самом закрытии страница порой узнаёт лишь через десять секунд,
+   * так на Cloudflare бывает. Весть об этом придёт и нам, но комнате до неё уже нет дела.
+   */
   function drop(line, code) {
     delete traffic[line.who.key];
     line.who = { gone: true };
+    say(line, { t: 'bye', code });
     line.close(code);
   }
 

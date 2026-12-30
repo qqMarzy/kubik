@@ -1,4 +1,4 @@
-// Экран телевизора: сначала приглашение — QR-код, цифры и кто уже вошёл, — потом стол
+// Экран телевизора: сначала приглашение — QR-код, код и кто уже вошёл, — потом стол
 // выбранной игры. Пульт не нужен: всё остальное нажимают на телефонах.
 
 import { createDice } from '../dice/dice.js';
@@ -10,7 +10,8 @@ import { listOf, memory, number, restore, stamp, text } from '../memory.js';
 import { stayAwake } from '../awake.js';
 import { sound } from '../sound/sound.js';
 import { safely, sweep, within } from '../safe.js';
-import { catchUp } from './link.js';
+import { catchUp, detour, strict } from './link.js';
+import { spaced } from './code.js';
 import { lang, t, translate } from '../lang.js';
 
 const KEEP = 3 * 60 * 60 * 1000; // столько помним комнату и незаконченную партию: телевизор могли выключить
@@ -25,11 +26,15 @@ const DOZE = 10 * 60 * 1000; // столько на приглашение ни�
  * подойдёт она — комната и её код всё равно останутся.
  */
 const SAVE = {
-  version: 1,
+  version: 2,
   fits: ({ time, room, stage, game }) => number(time) && isRoom(room) && ['lobby', 'game'].includes(stage) && text(game),
+  // Раньше в комнату возвращались по одному коду, а баны и голоса никто не считал.
+  older: { 1: ({ room: { code, removed, crew, people }, ...rest }) => Object.assign(rest, { room: { key: { code }, removed, crew, people, banned: [], played: [] } }) },
 };
 
-const spaced = (code) => `${code.slice(0, 3)} ${code.slice(3)}`;
+// Вместо QR-кода: вход закрыт — замок, код скрыт — перечёркнутый глаз.
+const LOCK = '<svg class="door-sign" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 10.5V7.8a4.5 4.5 0 0 1 9 0v2.7M12 14.6v2.2"/><rect x="5" y="10.5" width="14" height="10" rx="2.4"/></svg>';
+const VEIL = '<svg class="door-sign" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12s3.4-5.8 9-5.8S21 12 21 12s-3.4 5.8-9 5.8S3 12 3 12zM4.5 4.5l15 15"/><circle cx="12" cy="12" r="2.6"/></svg>';
 
 export function createTv({ view, calm }) {
   const root = document.getElementById('tv');
@@ -42,12 +47,13 @@ export function createTv({ view, calm }) {
       <button class="key full"><b></b></button>
       <div class="qr tile"></div>
       <div class="how">
-        <h1 data-t>Подключай телефон</h1>
+        <h1></h1>
+        <p class="closed"></p>
         <p data-t>Наведи камеру на код или открой</p>
         <p><b>${address}</b></p>
-        <p data-t>нажми «Телевизор» и введи цифры:</p>
+        <p data-t>нажми «Телевизор» и введи код:</p>
         <div class="digits"></div>
-        <button class="other" data-t>Другой код</button>
+        <button class="other" data-t>Новая комната</button>
       </div>
       <div class="spot"></div>
       <ol class="guests"></ol>
@@ -56,11 +62,15 @@ export function createTv({ view, calm }) {
     <button class="icon exit away" data-t-label aria-label="К QR-коду">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5 7.5 12l7 7"/></svg>
     </button>
-    <p class="reminder"><span><span data-t>Код комнаты</span> <b></b></span><span data-t hidden>Звук включит кнопка ОК</span></p>`;
+    <p class="reminder"><span><span data-t>Код комнаты</span> <b></b></span><span data-t hidden>Звук включит кнопка ОК</span></p>
+    <section class="taken away">
+      <h1 data-t>Приставка открыта в другой вкладке</h1>
+      <button class="key"><b data-t>Вернуть сюда</b></button>
+    </section>`;
   translate(root);
   const $ = (selector) => root.querySelector(selector);
   const lobby = $('.lobby'), guests = $('.guests'), hint = $('.hint'), digits = $('.digits'), spot = $('.spot');
-  const fullKey = $('.full'), reminder = $('.reminder'), exit = $('.exit');
+  const fullKey = $('.full'), reminder = $('.reminder'), exit = $('.exit'), taken = $('.taken');
 
   const dice = createDice(view, { calm });
   const tables = {}; // столы игр, которые уже открывали
@@ -107,6 +117,12 @@ export function createTv({ view, calm }) {
         linked = n;
         showLobby();
       },
+      onDoor() {
+        showDoor();
+        changed();
+      },
+      onVote() {},
+      onEnd,
       compose: () => ({
         stage,
         game: current.id,
@@ -119,13 +135,59 @@ export function createTv({ view, calm }) {
       }),
     });
     room.seat(true, MOST);
-    $('.qr').innerHTML = qrPicture(`${location.origin}${location.pathname}#${room.code}`);
-    translate($('.qr'));
-    digits.innerHTML = room.code.split('').map((d) => `<b class="tile">${d}</b>`).join('');
-    reminder.querySelector('b').textContent = spaced(room.code);
     clearTimeout(nagging);
     nagging = setTimeout(showLobby, HOPE);
+    showDoor();
     showLobby();
+  }
+
+  /** Этой комнаты у нас больше нет. */
+  function onEnd(why) {
+    if (why === 'old') renew(); // сервер новее страницы
+    else if (why === 'taken') retire();
+    else replace(); // её закрыли, или вышел срок
+  }
+
+  /** Другая комната, с новым кодом: все входят заново. */
+  function replace() {
+    if (stage === 'game') invite();
+    room.close(true);
+    memory.write('party', null);
+    open(null);
+    reveal();
+  }
+
+  /** Приставку открыли в другой вкладке. Решает теперь она, а эта молчит и ничего не записывает. */
+  function retire() {
+    room.close(false);
+    room = null;
+    paused = null;
+    const gone = stage === 'game' && clear(aim());
+    stage = 'lobby';
+    [nagging, alone, dozing].forEach(clearTimeout);
+    stayAwake(false);
+    sound.music(false);
+    dice.finish();
+    dice.show(false);
+    Promise.resolve(gone).then(() => room || view.draw({ dice: [] }));
+    [lobby, reminder, exit].forEach((el) => el.classList.add('away'));
+    Object.keys(tables).forEach((id) => tables[id].place.classList.add('away'));
+    taken.classList.remove('away');
+  }
+
+  /** Код и QR-код. Сервер ещё не ответил — на их месте пусто, а скрыл владелец код или закрыл вход — так и скажем. */
+  function showDoor() {
+    const { code = '', ticket = '', hidden = false, shut = false } = room.door || {}, shown = Boolean(code) && !hidden && !shut;
+    const [h1, closed] = $('.how').children;
+    $('.how').classList.toggle('shut', hidden || shut);
+    h1.textContent = shut ? t('Вход закрыт') : hidden ? t('Код скрыт') : t('Подключай телефон');
+    closed.textContent = shut ? t('Попроси владельца открыть') : hidden ? t('Его видит владелец комнаты') : '';
+    $('.qr').innerHTML = shown ? qrPicture(`${location.origin}${location.pathname}${detour}#${code}${ticket && `.${ticket}`}`) : shut ? LOCK : hidden ? VEIL : '';
+    translate($('.qr'));
+    digits.innerHTML = (shown ? code : '      ').split('').map((sign) => `<b class="tile">${sign}</b>`).join('');
+    digits.classList.toggle('empty', !shown);
+    reminder.querySelector('b').textContent = shown ? spaced(code) : '';
+    reminder.children[0].classList.toggle('away', !shown);
   }
 
   /** Стол текущей игры: создаём один раз и дальше только показываем. */
@@ -142,6 +204,7 @@ export function createTv({ view, calm }) {
   /** Что на столе — для телефонов. Стол не отвечает — повторяем прошлое: замолчим, и они решат, что телевизор пропал. */
   function news() {
     safely(() => (told = table().state()));
+    if (told && told.phase === 'over') room.finish(); // так о конце партии сообщают столы всех игр; «Закончить» — не конец
     return told;
   }
 
@@ -176,8 +239,9 @@ export function createTv({ view, calm }) {
   function onAct(person, what) {
     const host = person.id === room.host;
     const waiting = stage === 'lobby';
-    if (what.do === 'leave') room.remove(person.id, false);
-    else if (what.do === 'kick' && host && waiting && room.people.some(({ id }) => id === what.id)) room.remove(what.id, true);
+    // Выйти и убрать лишнего: на своём сервере это решает он сам, а прежняя связь присылает нажатием.
+    if (what.do === 'leave' && !strict) room.remove(person.id, false);
+    else if (what.do === 'kick' && !strict && host && waiting && room.people.some(({ id }) => id === what.id)) room.remove(what.id, true);
     else if (what.do === 'set' && host && waiting) {
       const option = current.options.find(({ key }) => key === what.key);
       if (option && valuesOf(option, room.people.length).includes(what.value)) options = Object.assign({}, options, { [what.key]: what.value });
@@ -259,14 +323,16 @@ export function createTv({ view, calm }) {
 
   function advice() {
     if (!linked) return Date.now() - opened < HOPE ? t('Подключаюсь…') : t('Нет связи. Проверь интернет на телевизоре');
-    const { people, host } = room;
+    const { people, host, awaited } = room;
     const { min, max } = current, game = current.about(chosen());
     if (!people.length && offer()) return t('Прошлая партия не закончена. Её можно продолжить с телефона');
     if (!people.length) return lost ? t('Прошлая партия не открылась') : t('Кто войдёт раньше всех, тот и ведёт: выбирает игру и начинает');
-    if (lost || broken) return `${lost ? t('Прошлая партия не открылась') : t('Партия прервалась из-за ошибки')}. ${t('Дальше решает {name}', { name: people.find((one) => one.id === host).name })}`;
+    if (awaited) return t('Ждём владельца: {name}', { name: awaited.name });
+    const { name } = people.find((one) => one.id === host) || people[0];
+    if (lost || broken) return `${lost ? t('Прошлая партия не открылась') : t('Партия прервалась из-за ошибки')}. ${t('Дальше решает {name}', { name })}`;
     if (people.length < min) return t('{game}. Нужен ещё хотя бы один телефон', { game });
     if (people.length > max) return t('{game}: не больше {n} игроков', { game: current.title(), n: max });
-    return t('{game}. Начинает {name} — кнопкой на телефоне', { game, name: people.find((one) => one.id === host).name });
+    return t('{game}. Начинает {name} — кнопкой на телефоне', { game, name });
   }
 
   /** Кубик показывает, сколько вас: на каждого нового подпрыгивает. */
@@ -507,6 +573,7 @@ export function createTv({ view, calm }) {
     showFull();
     Object.keys(tables).forEach((id) => safely(() => tables[id].relabel()));
     if (root.hidden || !room) return;
+    showDoor();
     showLobby();
     changed();
   });
@@ -521,11 +588,8 @@ export function createTv({ view, calm }) {
   document.addEventListener('keydown', (event) => {
     if (!root.hidden && event.key === 'Enter' && event.target === document.body) goFull();
   });
-  $('.other').addEventListener('click', () => {
-    room.close(true);
-    memory.write('party', null);
-    open(null);
-  });
+  $('.other').addEventListener('click', replace);
+  taken.addEventListener('click', (event) => event.target.closest('button') && location.reload()); // партия записана: откроется снова и заберёт комнату
   exit.addEventListener('click', () => pause(false));
 
   // Указатель мыши или пульта прячется, если им не двигать.
@@ -549,6 +613,7 @@ export function createTv({ view, calm }) {
 
     enter(from) {
       root.hidden = false;
+      taken.classList.add('away');
       requestAnimationFrame(() => root.classList.remove('away'));
       sound.open();
       sound.music(true);

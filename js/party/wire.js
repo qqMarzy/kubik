@@ -1,5 +1,5 @@
 // Прямой провод от телефона к телевизору, мимо серверов: WebRTC. Записка по нему доходит за
-// сотые доли секунды, а через чужие серверы — за десятые. Это заметно только в играх на
+// сотые доли секунды, а через сервер — чуть дольше. Это заметно только в играх на
 // ловкость, где телефон всё время шлёт, куда сдвинули палец.
 //
 // Провод — подарок, а не обязанность: сеть или телевизор его не позволят, и те же записки
@@ -110,11 +110,16 @@ export function createWire({ onNote, onChange }) {
 export function createSwitchboard({ onNote }) {
   const lines = {}; // номер телефона → { pc, line }
 
+  /** Этого телефона за столом больше нет: его провод никуда не ведёт. */
+  function cut(id) {
+    if (lines[id]) drop(lines[id].pc);
+    delete lines[id];
+  }
+
   return {
     /** Ответ на приглашение телефона id; пустая строка — не вышло. */
     async answer(id, sdp) {
-      if (lines[id]) drop(lines[id].pc);
-      delete lines[id];
+      cut(id);
       try {
         const pc = new RTCPeerConnection(HELPERS), mine = { pc, line: null };
         lines[id] = mine;
@@ -132,12 +137,7 @@ export function createSwitchboard({ onNote }) {
 
     send: (id, note) => lines[id] && push(lines[id].line, note),
     has: (id) => Boolean(lines[id] && lines[id].line && lines[id].line.readyState === 'open'),
-
-    close() {
-      Object.keys(lines).forEach((id) => {
-        drop(lines[id].pc);
-        delete lines[id];
-      });
-    },
+    drop: cut,
+    close: () => Object.keys(lines).forEach(cut),
   };
 }

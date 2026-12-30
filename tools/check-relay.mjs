@@ -9,7 +9,7 @@ import { pathToFileURL } from 'node:url';
 import { LENGTH, SIGNS, isCode, readCode } from '../js/party/code.js';
 import { newCode } from '../relay/room.js';
 import * as server from '../relay/worker.js';
-import { createClock, createCloud } from './cloud.mjs';
+import { createBrowser, createClock, createCloud } from './cloud.mjs';
 
 const SECOND = 1000, MINUTE = 60 * SECOND, HOUR = 60 * MINUTE;
 const settings = JSON.parse(readFileSync(new URL('../relay/wrangler.jsonc', import.meta.url), 'utf8').replace(/(^|\s)\/\/.*$/gm, ''));
@@ -56,10 +56,12 @@ export class Page {
   async connect(hello = { t: 'hello', v: 1, pass: this.pass }, room = this.room) {
     const { webSocket: line } = await this.cloud.fetch(`/v1/room/${room}`, { net: this.net, headers: { Upgrade: 'websocket' } });
     if (!line) return false;
-    Object.assign(this, { line, code: 0, on: true });
+    Object.assign(this, { line, code: 0, bye: 0, on: true });
     line.onmessage = ({ data }) => this.line === line && this.hear(data);
     line.onclose = ({ code }) => {
-      if (this.line === line) Object.assign(this, { code, on: false });
+      if (this.line !== line) return;
+      if (this.bye && this.bye !== code) fail(`сервер сказал ${this.bye}, а закрыл с ${code}`);
+      Object.assign(this, { code, on: false });
     };
     if (hello) await this.say(hello);
     await this.clock.settle();
@@ -70,6 +72,7 @@ export class Page {
     if (data === 'pong') return this.got.push({ t: 'pong' });
     const note = JSON.parse(data);
     this.got.push(note);
+    if (note.t === 'bye') Object.assign(this, { bye: note.code, code: note.code, on: false });
     if (note.t === 'welcome') Object.assign(this, { n: Math.max(this.n, note.n || 0), welcome: note });
     if (note.t === 'welcome' || note.t === 'owner') Object.assign(this, { owner: note.t === 'owner' ? note.id : note.owner, term: note.term, wait: note.wait });
     if (note.t === 'vote') this.poll = note.vote; // номер идущего голосования знает каждый, кто за столом
@@ -106,7 +109,7 @@ export class Page {
   async cut(silent) {
     if (silent) this.line.mute = true;
     else this.line.close();
-    this.on = false;
+    Object.assign(this, { on: false, code: 0, bye: 0 });
     await this.clock.settle();
   }
 }
@@ -904,6 +907,108 @@ cases['Знаки кода'] = async () => {
   if (['tv', 'pad', 'farkle', 'ludo', 'tycoon'].some((name) => isCode(readCode(name).code))) fail('адрес экрана похож на код комнаты');
 };
 
+// ---------- Настоящие страницы ----------
+
+/**
+ * Дальше с тем же сервером говорят настоящие room.js и guest.js, только без экранов: телевизор и телефоны, какими их
+ * откроют люди. table — что лежит на столе у телевизора.
+ */
+async function party(names, play) {
+  const clock = createClock(), cloud = createCloud(server, settings, clock), browser = createBrowser(cloud, clock);
+  const { createRoom } = await import('../js/party/room.js'), { createGuest } = await import('../js/party/guest.js');
+  const opened = [];
+  const world = {
+    clock, cloud, browser, pads: [],
+    pass: (ms) => clock.pass(ms),
+    record: () => cloud.stored('Room')[0].data,
+
+    /** Телевизор; saved — что он помнил до перезагрузки. */
+    async screen(saved = null) {
+      const tv = { acts: [], over: '', linked: 0, vote: null, play: null };
+      tv.room = createRoom({
+        saved: JSON.parse(JSON.stringify(saved)),
+        compose: () => ({ stage: 'lobby', play: tv.play }),
+        onAct: ({ id }, { n }) => tv.acts.push([id, n]),
+        onEnd: (why) => (tv.over = why),
+        onLink: (n) => (tv.linked = n),
+        onVote: (vote) => (tv.vote = vote),
+        onPeople() {}, onKeys() {}, onNewer() {}, onDoor() {},
+      });
+      tv.room.seat(true, 8);
+      opened.push(() => tv.room.close(false));
+      world.tv = tv;
+      await clock.settle();
+      return tv;
+    },
+  };
+  try {
+    await world.screen();
+    await play(world, ...world.pads);
+  } finally {
+    opened.forEach((close) => close());
+    browser.close();
+    clock.stop();
+    cloud.close();
+  }
+}
+
+cases['Телевизор: обрыв, перезагрузка, вторая вкладка'] = () => party([], async ({ tv, cloud, pass, screen, record, browser }) => {
+  const { code } = tv.room.door, { pass: own } = tv.room.save().key;
+  if (!isCode(code) || !tv.linked) fail('телевизор не получил код от сервера');
+  cloud.crash();
+  await pass(SECOND);
+  if (!tv.linked || tv.room.door.code !== code || record().room.left) fail('сервер упал, а телевизор сам не вернулся за секунду');
+  await browser.cut(own, true); // связь пропала молча: ни одна сторона не знает
+  await pass(16 * SECOND);
+  if (!tv.linked || !browser.alive(own)) fail('телевизор за пятнадцать секунд не заметил, что связи нет');
+  await browser.cut(own, true);
+  await browser.wake();
+  await pass(3 * SECOND);
+  if (!tv.linked || !browser.alive(own)) fail('сеть вернулась, а телевизор проверил связь не сразу');
+
+  const saved = tv.room.save();
+  tv.room.close(false);
+  const again = await screen(saved);
+  if (again.room.door.code !== code || cloud.stored('Room').length !== 1) fail('после перезагрузки у телевизора другая комната');
+  const second = await screen(saved);
+  if (again.over !== 'taken' || !second.linked) fail('вторая вкладка не забрала комнату, или первая об этом не знает');
+  await pass(MINUTE);
+  if (again.linked || !second.linked) fail('вкладки отнимают комнату друг у друга');
+  again.room.back();
+  await pass(SECOND);
+  if (!again.linked || second.over !== 'taken') fail('вернуть комнату в первую вкладку не вышло');
+});
+
+cases['Телевизор: пустое приглашение почти ничего не стоит'] = () => party([], async ({ tv, cloud, pass }) => {
+  const all = () => cloud.count('Room') + cloud.count('Room', 'rings');
+  await pass(10 * SECOND);
+  const calls = all();
+  await pass(HOUR);
+  if (!tv.linked || all() - calls > 2) fail(`за час пустого приглашения комнату будили ${all() - calls} раз`);
+});
+
+cases['Телевизор: новая комната'] = () => party([], async ({ tv, cloud, pass, screen, browser }) => {
+  const { pass: own } = tv.room.save().key;
+  browser.dark.add(own); // нажали «Новую комнату», а интернета в этот миг нет
+  await browser.cut(own);
+  tv.room.close(true);
+  const next = await screen();
+  if (!next.linked || cloud.stored('Room').length !== 2) fail('новая комната не открылась');
+  browser.dark.clear();
+  await pass(30 * SECOND);
+  if (cloud.stored('Room').length !== 1 || cloud.stored('Door').length !== 1) fail('прежняя комната осталась на сервере, хотя связь вернулась');
+  const saved = next.room.save();
+  next.room.close(false);
+  await pass(4 * HOUR);
+  const late = await screen(saved);
+  if (late.over !== 'gone') fail(`комната закрылась по сроку, а телевизор узнал другое: ${late.over}`);
+  const crowd = [];
+  for (let i = 0; i < 5; i++) crowd.push(await screen()); // больше трёх комнат в минуту одной сети не дают
+  if (crowd.every(({ linked }) => linked)) fail('одна сеть открыла пять комнат за минуту');
+  await pass(2 * MINUTE);
+  if (!crowd.every(({ linked }) => linked)) fail('телевизору отказали из-за частых попыток, и больше он не просился');
+});
+
 // ---------- Случайные вечера ----------
 
 const OFTEN = {
@@ -1117,5 +1222,5 @@ export async function checkRelay(evenings = 150, from = 1 + Math.floor(Math.rand
 
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
   await checkRelay(...process.argv.slice(2).map(Number));
-  if (!process.exitCode) console.log('✓ сервер держит правила');
+  process.exit();
 }

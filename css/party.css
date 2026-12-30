@@ -156,6 +156,17 @@
   fill: #2d2040; /* темнее точек на кубике: так камере проще */
 }
 
+/* Вместо кода — замок или перечёркнутый глаз: видно, что камеру наводить не на что. */
+.qr .door-sign {
+  padding: calc(var(--u) * 5);
+  fill: none;
+  stroke: #2d2040;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.75;
+}
+
 .how {
   top: calc(50% - var(--u) * 37);
   left: calc(50% - var(--u) * 23);
@@ -200,6 +211,23 @@
 
 .tv .digits b:nth-child(3) {
   margin-right: calc(var(--u) * 3.6);
+}
+
+/* Кода ещё нет: на его месте пустые плитки. */
+.tv .digits.empty b {
+  background: rgba(23, 15, 48, 0.1);
+  box-shadow: inset 0 0 0 calc(var(--u) * 0.35) rgba(150, 132, 168, 0.32);
+  color: transparent;
+}
+
+.how .closed,
+.how.shut p,
+.how.shut .digits {
+  display: none;
+}
+
+.how.shut .closed {
+  display: block;
 }
 
 .other {
@@ -295,8 +323,35 @@
   font-weight: 600;
 }
 
-.reminder.away {
+.reminder.away,
+.reminder .away {
   opacity: 0;
+}
+
+/* Приставку открыли в другой вкладке: здесь остаётся только эта надпись. */
+.taken {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}
+
+.taken h1 {
+  margin-bottom: calc(var(--u) * 5);
+  color: var(--flash);
+  font-size: calc(var(--u) * 6);
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.taken .key {
+  min-height: calc(var(--u) * 11);
+  padding: 0 calc(var(--u) * 6);
+}
+
+.taken .key b {
+  font-size: calc(var(--u) * 4);
 }
 
 /* ---------- Телевизор: Фаркл ---------- */

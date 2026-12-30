@@ -1,6 +1,6 @@
 // Телефон в комнате: рассказывает телевизору, кто он и что нажато, и слушает ответ.
 
-import { EDITION, createLink, decent } from './link.js';
+import { EDITION, createLink, decent, strict } from './link.js';
 import { createSeal } from './seal.js';
 import { createWire } from './wire.js';
 import { lang } from '../lang.js';
@@ -8,6 +8,7 @@ import { lang } from '../lang.js';
 const BEAT = 4000; // как часто напоминаем о себе
 const AGAIN = 700; // нажатие повторяем, пока телевизор его не подтвердит
 const QUIET = 9500; // столько телевизор молчит — связи с ним нет
+const BLINK = 2500; // сервер сказал, что телевизора нет: вдруг связь у него только моргнула, столько молчим
 const FEW = 3; // больше реакций без ответа не копим: вернётся связь — и они посыплются разом
 const FAST = 33, SLOW = 140; // мс между записками о пальце: по прямому проводу и почтой…
 const STILL = 450; // …а если палец не двигается, хватит и так
@@ -17,11 +18,20 @@ const PULSE = 1000; // так часто сверяем часы по прово
 const MUTE = [2600, 6500]; // столько мс провод молчит: пока шлём почтой… и — провода больше нет, тянем новый
 
 /**
+ * key — чем войти, см. link.js; name — имя. Его ещё не спросили — проситься уже можно, а за стол сядем, когда узнаем;
  * onState(состояние) — новости от телевизора; onQuiet(да/нет) — он пропал или вернулся;
  * onLink(n) — сколько серверов на связи: 0 — телефон без интернета;
- * onTell(записка) — телевизор шепнул что-то этому телефону.
+ * onTell(записка) — телевизор шепнул что-то этому телефону;
+ * onNews({ banned, back }) — телевизор говорит владельцу, кого он забанил и кто вернулся после исключения;
+ * onRoom, onOwner, onDoor, onVote, onReply, onWait и onEnd — от самой связи, что они значат — в link.js.
  */
-export function createGuest({ code, id, name, onState, onQuiet, onLink, onTell = () => {} }) {
+export function createGuest({ key, name, onState, onQuiet, onLink, onRoom, onOwner, onDoor, onVote, onReply, onWait, onEnd, onNews = () => {}, onTell = () => {} }) {
+  let { id } = key; // наш номер: его выдаёт сервер, а у прежней связи — мы сами
+  let owner = { id: '', wait: 0 }; // кто владелец комнаты и ждём ли его
+  let door = null; // код комнаты, если владелец — мы
+  let linked = 0;
+  let gone = 0; // когда сервер сказал, что телевизора нет; 0 — он на связи
+  let told = 0; // когда пожаловались серверу, что телевизор молчит
   let acts = []; // нажатия, которых телевизор ещё не видел: [номер, что нажато]
   let count = 0;
   let last = 0; // номер последнего состояния…
@@ -78,18 +88,41 @@ export function createGuest({ code, id, name, onState, onQuiet, onLink, onTell =
   }
 
   const link = createLink({
-    code,
+    key,
     side: 'pad',
     onNote: receive,
+    onRoom(next) {
+      ({ id } = next);
+      onRoom(next);
+    },
+    onOwner(next) {
+      owner = next;
+      if (owner.id !== id) door = null; // код владельца прежнему больше знать незачем
+      onOwner(owner);
+    },
+    onDoor(next) {
+      door = next;
+      onDoor(door);
+    },
+    onMain(on) {
+      gone = on ? 0 : gone || Date.now();
+      if (on) heard = Date.now();
+    },
+    onVote,
+    onReply,
+    onWait,
+    onEnd,
     onChange(n) {
+      linked = n;
       onLink(n);
       if (n) send();
     },
   });
 
   async function send() {
+    if (!name) return;
     const seal = await sealing;
-    link.send({ id, name, v: EDITION, lang: lang.id, got: last, acts, c: Date.now(), key: seal ? seal.key : '' });
+    link.send({ name, v: EDITION, lang: lang.id, got: last, acts, c: Date.now(), key: seal ? seal.key : '' });
   }
 
   function act(what) {
@@ -104,22 +137,22 @@ export function createGuest({ code, id, name, onState, onQuiet, onLink, onTell =
   let keys = null; // где сейчас палец; null — игра на ловкость не идёт
   let keyed = 0; // номер последней записки
   let repeats = 0; // сколько раз ещё повторить: записка по проводу может и потеряться
-  let told = 0; // когда её отправили
+  let sent = 0; // когда её отправили
   let pump = 0;
 
   function tellKeys() {
     keyed = Math.max(keyed + 1, Date.now());
-    told = performance.now();
+    sent = performance.now();
     repeats--;
     const note = { k: [keyed, keys] };
     if (swift()) wire.send(note);
-    else link.send(Object.assign({ id }, note));
+    else link.send(note);
   }
 
   function turnKeys() {
     clearTimeout(pump);
     if (keys === null) return;
-    const wait = (repeats > 0 ? (swift() ? FAST : SLOW) : STILL) - (performance.now() - told);
+    const wait = (repeats > 0 ? (swift() ? FAST : SLOW) : STILL) - (performance.now() - sent);
     if (wait <= 0) tellKeys();
     pump = setTimeout(turnKeys, Math.max(wait, FAST / 2));
   }
@@ -132,7 +165,9 @@ export function createGuest({ code, id, name, onState, onQuiet, onLink, onTell =
   }
 
   async function receive(state) {
-    if (!state || !state.s) return;
+    if (!state) return;
+    if (state.banned) onNews(state);
+    if (!state.s) return;
     if (state.tv === tv && state.s <= last) return; // пришло позже, чем более новое
     if (tv && state.tv !== tv) again();
     if (state.tv !== tv) shown = 0;
@@ -171,9 +206,14 @@ export function createGuest({ code, id, name, onState, onQuiet, onLink, onTell =
   const beat = setInterval(send, BEAT);
   const remind = setInterval(() => acts.length && send(), AGAIN);
   const watch = setInterval(() => {
-    const now = Date.now() - heard > QUIET;
-    if (now !== quiet) onQuiet((quiet = now));
-    if (wire.open && Date.now() - spoke > MUTE[1]) again();
+    const now = Date.now(), silent = Boolean(name) && now - heard > QUIET, lost = silent || Boolean(gone && now - gone > BLINK);
+    if (lost !== quiet) onQuiet((quiet = lost));
+    // Соединение у телевизора открыто, а он молчит: о таком сервер узнаёт от нас.
+    if (silent && linked && !gone && now - told > 5000) {
+      told = now;
+      link.quiet();
+    }
+    if (wire.open && now - spoke > MUTE[1]) again();
   }, 500);
 
   // Телефон разблокировали: сразу спрашиваем, что нового, и даем телевизору время ответить.
@@ -183,12 +223,22 @@ export function createGuest({ code, id, name, onState, onQuiet, onLink, onTell =
     setTimeout(send, 60);
   };
   // Страницу закрыли: на телевизоре это видно сразу, а не через десять секунд.
-  const bye = () => link.send({ id, bye: true });
+  const bye = () => link.bye();
   document.addEventListener('visibilitychange', wake);
   window.addEventListener('pagehide', bye);
 
   return {
-    code,
+    get id() {
+      return id;
+    },
+    /** Кто владелец комнаты: { id, wait }. wait — он пропал, и столько секунд мы его ещё ждём. */
+    get owner() {
+      return owner;
+    },
+    /** Код комнаты и что с ним сделано: { code, hidden, shut }. Знает его только владелец. */
+    get door() {
+      return door;
+    },
 
     /** Нажатие уйдёт сейчас и будет повторяться, пока не дойдёт. light — не важное: реакция, салют. */
     act,
@@ -212,9 +262,32 @@ export function createGuest({ code, id, name, onState, onQuiet, onLink, onTell =
       return acts.some(([, what]) => !what.light);
     },
 
+    /** Назваться или сменить имя. С ним садимся за стол. */
     rename(next) {
+      if (!name) heard = Date.now();
       name = next;
       send();
+    },
+
+    /** Команда владельца, см. order() в relay.js. На прежней связи он может только убрать игрока. */
+    order(what, more) {
+      if (strict) link.order(what, more);
+      else if (what === 'kick') act({ do: 'kick', id: more.id });
+    },
+    /** Предложить владельца и проголосовать. */
+    propose: (who) => link.propose(who),
+    ballot: (vote, yes) => link.ballot(vote, yes),
+
+    /** Выйти самому: место свободно. */
+    leave() {
+      if (strict) link.leave();
+      else act({ do: 'leave' });
+    },
+
+    /** «Играть здесь»: место открыли в другой вкладке. */
+    back() {
+      heard = Date.now();
+      link.back();
     },
 
     /** Рассказать о себе ещё раз: например, сменился язык. */
@@ -232,7 +305,7 @@ export function createGuest({ code, id, name, onState, onQuiet, onLink, onTell =
       document.removeEventListener('visibilitychange', wake);
       window.removeEventListener('pagehide', bye);
       bye();
-      setTimeout(() => link.close(), 400);
+      link.close();
     },
   };
 }
