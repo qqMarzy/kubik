@@ -1,0 +1,316 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <title>Кубик: где теряется время</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    body { margin: 0; padding: 4vmin 5vmin; background: #5c4d6d; color: #d9cfe3; font: 16px/1.45 system-ui, sans-serif; font-size: calc(11px + 1.1vmin); }
+    h1 { margin: 0 0 6px; color: #f4f2f6; font-size: 1.4em; }
+    p { margin: 0 0 12px; }
+    pre { margin: 12px 0; padding: 12px 16px; border-radius: 12px; background: rgba(23, 15, 48, 0.18); white-space: pre-wrap; word-break: break-word; font: 0.86em/1.5 monospace; }
+    pre:empty { display: none; }
+    .qr { float: right; width: 30vmin; margin: 0 0 12px 24px; padding: 2vmin; border-radius: 12px; background: #fff; }
+    .qr:empty { display: none; }
+    .qr svg { display: block; width: 100%; height: auto; }
+    button { padding: 12px 20px; border: 0; border-radius: 12px; background: #66781f; color: #fff; font: inherit; touch-action: manipulation; }
+    button.tap { display: block; width: 100%; padding: 60px 20px; font-size: 1.3em; }
+    .hit { background: #b8b42d; }
+  </style>
+</head>
+<body>
+  <!--
+    Где теряется время между пальцем и телевизором. Открой на телевизоре и наведи на QR-код телефон: остальное страница сделает сама
+    и покажет на телефоне отчёт с кнопкой «Скопировать». Игра здесь не идёт, а связь настоящая: своя, прямой провод и прежняя.
+  -->
+  <div class="qr"></div>
+  <h1>Где теряется время</h1>
+  <p></p>
+  <button hidden></button>
+  <pre></pre>
+  <script type="module">
+    import { createRelay } from '../js/party/relay.js';
+    import { createOld } from '../js/party/old.js';
+    import { createSwitchboard, createWire } from '../js/party/wire.js';
+    import { qrPicture } from '../js/party/qr.js';
+    import { roomIn } from '../js/party/link.js';
+
+    const SELF = 12000, PAIR = 20000; // мс: столько меряем каждого по отдельности и обоих вместе
+    const OFTEN = 50, MAIL = 70, SELDOM = 250; // мс между вопросами: серверу и по проводу, телефон телевизору через сервер, прежней связи
+    const DEAF = 110; // ответа нет на столько дольше обычного — связь замерла
+    const TAPS = 8;
+
+    const [say, key, log] = ['p', 'button', 'pre'].map((name) => document.querySelector(name)), qr = document.querySelector('.qr');
+    const server = location.origin, now = () => performance.now(), wait = (ms) => new Promise((done) => setTimeout(done, ms));
+    const place = (list, part) => list.slice().sort((a, b) => a - b)[Math.min(list.length - 1, Math.floor(list.length * part))];
+    const post = async (path, note) => (await fetch(server + path, { method: 'POST', body: JSON.stringify(note) })).json();
+    const lines = [];
+    const add = (...more) => (log.textContent = lines.push(...more) && lines.join('\n'));
+
+    // ---------- Чем меряем ----------
+
+    /** Ответы: { sent, got } в мс. */
+    const three = (list) => (list.length ? [0.5, 0.95, 1].map((part) => Math.round(place(list, part))).join(' / ') : '—');
+
+    /** Когда связь замирала: промежутки, в которые не пришло ни одного ответа. Спрашивали каждые every мс. */
+    function silences(asks, every) {
+      const got = asks.map((one) => one.got).sort((a, b) => a - b), all = [];
+      got.forEach((at, i) => i && at - got[i - 1] > every + DEAF && all.push({ from: got[i - 1], to: at }));
+      if (all.length < 3) return all.length ? `замерла ${all.length} раз, до ${Math.round(Math.max(...all.map(({ from, to }) => to - from)))} мс` : 'не замирает';
+      const long = place(all.map(({ from, to }) => to - from), 0.5), beat = place(all.slice(1).map(({ to }, i) => to - all[i].to), 0.5);
+      return `замерла ${all.length} раз за ${Math.round((got[got.length - 1] - got[0]) / 1000)} с, обычно на ${Math.round(long)} мс, раз в ${(beat / 1000).toFixed(2).replace('.', ',')} с`;
+    }
+
+    /** Ответы по порядку, по клетке на каждые 100 мс: чем выше столбик, тем дольше шёл ответ. Видно, есть ли ритм. */
+    function strip(asks) {
+      const from = Math.min(...asks.map(({ sent }) => sent)), cells = [];
+      asks.forEach(({ sent, got }) => (cells[Math.floor((sent - from) / 100)] = Math.max(cells[Math.floor((sent - from) / 100)] || 0, got - sent)));
+      return Array.from(cells, (ms) => (ms === undefined ? '·' : '▁▂▃▄▅▆▇█'[[30, 60, 100, 150, 250, 350, 500].findIndex((most) => ms <= most)] || '█')).join('');
+    }
+
+    /** Спрашивать каждые every мс, пока не выйдет время. ask(номер) шлёт вопрос, answer(номер) зовут, когда пришёл ответ. */
+    function asking(every, long, ask) {
+      const asks = [];
+      let done;
+      const over = new Promise((end) => (done = end)), start = now();
+      const timer = setInterval(() => {
+        if (now() - start > long) {
+          clearInterval(timer);
+          setTimeout(() => done(asks.filter(({ got }) => got)), 1500); // последние ответы ещё в пути
+          return;
+        }
+        asks.push({ sent: now(), got: 0 });
+        ask(asks.length - 1, asks[asks.length - 1].sent);
+      }, every);
+      return { over, asks, answer: (n, more) => asks[n] && !asks[n].got && Object.assign(asks[n], { got: now() }, more) };
+    }
+
+    /** Одно голое соединение с комнатой. На «ping» отвечает сама Cloudflare, поэтому здесь только дорога: устройство — комната — устройство. */
+    async function askRoom({ room, pass }) {
+      const line = new WebSocket(`${server.replace(/^http/, 'ws')}/v1/room/${room}`);
+      let back = 0;
+      await new Promise((ready, fail) => {
+        line.onopen = () => line.send(JSON.stringify({ t: 'hello', v: 1, pass }));
+        line.onclose = ({ code }) => fail(new Error(`сервер закрыл соединение: ${code}`));
+        line.onmessage = ready;
+      });
+      const test = asking(OFTEN, SELF, () => line.readyState === 1 && line.send('ping'));
+      line.onmessage = ({ data }) => data === 'pong' && test.answer(back++);
+      const asks = await test.over;
+      line.onclose = null;
+      line.close();
+      return asks;
+    }
+
+    /** Провод от страницы к ней самой: записки не выходят в эфир. Замирает и он — дело в самом устройстве, а не в Wi-Fi. */
+    async function askSelf() {
+      const near = new RTCPeerConnection(), far = new RTCPeerConnection(), line = near.createDataChannel('loop', { ordered: false, maxRetransmits: 0 });
+      near.onicecandidate = ({ candidate }) => candidate && far.addIceCandidate(candidate).catch(() => {});
+      far.onicecandidate = ({ candidate }) => candidate && near.addIceCandidate(candidate).catch(() => {});
+      far.ondatachannel = ({ channel }) => (channel.onmessage = ({ data }) => channel.send(data));
+      await near.setLocalDescription(await near.createOffer());
+      await far.setRemoteDescription(near.localDescription);
+      await far.setLocalDescription(await far.createAnswer());
+      await near.setRemoteDescription(far.localDescription);
+      await Promise.race([new Promise((ready) => (line.onopen = ready)), wait(3000).then(() => Promise.reject(new Error('не открылся')))]);
+      const test = asking(OFTEN, SELF - 3000, (n) => line.readyState === 'open' && line.send(String(n)));
+      line.onmessage = ({ data }) => test.answer(Number(data));
+      const asks = await test.over;
+      near.close();
+      far.close();
+      return asks;
+    }
+
+    /** Успевает ли сама страница: кадры, таймеры главного потока и таймеры рабочего, которому страница помешать не может. */
+    async function watchPage() {
+      const frames = [], gaps = { main: 0, worker: 0 };
+      let last = 0, beat = now(), going = true;
+      (function frame(time) {
+        if (last) frames.push(time - last);
+        last = time || 0;
+        if (going) requestAnimationFrame(frame);
+      })();
+      const timer = setInterval(() => ([gaps.main, beat] = [Math.max(gaps.main, now() - beat), now()]), 10);
+      const code = 'let b = performance.now(), m = 0; setInterval(() => { const n = performance.now(); m = Math.max(m, n - b); b = n; }, 10); onmessage = () => postMessage(m);';
+      const worker = new Worker(URL.createObjectURL(new Blob([code], { type: 'text/javascript' })));
+      await wait(SELF);
+      going = false;
+      clearInterval(timer);
+      gaps.worker = await new Promise((done) => {
+        worker.onmessage = ({ data }) => done(data);
+        worker.postMessage(0);
+        setTimeout(done, 1000, NaN);
+      });
+      worker.terminate();
+      return { frames, gaps };
+    }
+
+    /** До ближайшего узла Cloudflare, без комнаты: обычный маленький файл игры. */
+    async function askEdge() {
+      const trips = [];
+      for (let i = 0; i < 6; i++) {
+        const sent = now();
+        await (await fetch(`../js/party/code.js?${i}`, { cache: 'no-store' })).text();
+        trips.push(now() - sent);
+        await wait(130);
+      }
+      return trips.slice(1); // первый ещё и подключается
+    }
+
+    /** Одно устройство само по себе. */
+    async function alone(who, seat) {
+      const [room, self, page] = await Promise.all([askRoom(seat), askSelf().catch((error) => error), watchPage()]);
+      const edge = await askEdge().catch(() => []), trips = room.map(({ sent, got }) => got - sent), { frames, gaps } = page;
+      return [
+        `${who}: ${navigator.userAgent}`,
+        `экран ${innerWidth}×${innerHeight}, точек на точку ${devicePixelRatio}`,
+        `до комнаты и обратно ${three(trips)} мс (обычно / 95 % / худшее)`,
+        `  связь ${silences(room, OFTEN)}`,
+        `  ${strip(room)}`,
+        `до Cloudflare и обратно ${three(edge)} мс`,
+        Array.isArray(self) ? `сам с собой ${three(self.map(({ sent, got }) => got - sent))} мс, ${silences(self, OFTEN)}` : `сам с собой: ${self.message}`,
+        `страница: кадров в секунду ${Math.round(1000 / place(frames, 0.5))}, худший кадр ${Math.round(Math.max(...frames))} мс; заминки до ${Math.round(gaps.main)} мс, у рабочего потока до ${Math.round(gaps.worker)} мс`,
+        '',
+      ];
+    }
+
+    // ---------- Телевизор ----------
+
+    async function tv() {
+      say.textContent = 'Меряю сам телевизор, это 15 секунд. Пульт не трогай.';
+      const seat = await post('/v1/rooms', { v: 1 });
+      if (!seat.pass) throw new Error(`новую комнату не открыть: ${seat.why}`);
+      const mine = await alone('ТЕЛЕВИЗОР', seat);
+      add(...mine);
+      let pad = '', flash = 0;
+      const wires = createSwitchboard({ onNote: (id, note) => note.p && wires.send(id, { p: note.p.concat(now()) }) });
+      const old = createOld({ side: 'tv', key: {}, onRoom: ({ code }) => (old.code = code), onDoor() {}, onOwner() {}, onEnd() {}, onChange() {}, onNote: (note) => note.p && old.send({ s: Date.now(), r: note.p.concat(now()) }) });
+      const link = createRelay({
+        server, key: seat, side: 'tv',
+        onRoom() {},
+        onEnd: (why) => add(`комната закрыта: ${why}`),
+        onChange() {},
+        onDoor({ code, ticket }) {
+          say.textContent = 'Наведи телефон на QR-код и держи его рядом с телевизором.';
+          qr.innerHTML = qrPicture(`${location.origin}${location.pathname}#${code}.${ticket}`);
+        },
+        onPeer(id, on) {
+          if (!on) return;
+          pad = id;
+          qr.textContent = '';
+          say.textContent = 'Телефон здесь. Дальше смотри на него.';
+          link.table({ state: 'open', seats: [id], played: [] });
+        },
+        async onNote(note, from) {
+          const came = now();
+          if (note.p) link.send({ p: note.p.concat(came) }, [from]);
+          else if (note.sdp) link.send({ sdp: await wires.answer(from, note.sdp) }, [from]);
+          else if (note.hello) link.send({ report: mine, old: old.code }, [from]);
+          else if (note.tap) {
+            document.body.classList.toggle('hit');
+            requestAnimationFrame(() => requestAnimationFrame((drawn) => link.send({ tap: note.tap, came, drawn }, [from])));
+            clearTimeout(flash);
+            flash = setTimeout(() => document.body.classList.remove('hit'), 1500);
+          } else if (note.report) {
+            say.textContent = 'Готово. Отчёт — на телефоне, под ним кнопка «Скопировать». Он же здесь:';
+            lines.length = 0;
+            add(...note.report);
+          }
+        },
+      });
+    }
+
+    // ---------- Телефон ----------
+
+    async function phone({ code, ticket }) {
+      say.textContent = 'Меряю сам телефон, это 15 секунд. Не блокируй его.';
+      const seat = await post('/v1/join', { v: 1, as: 'phone', code, ticket, mark: Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('') });
+      if (!seat.pass) throw new Error(`в комнату не войти: ${seat.why}`);
+      const mine = await alone('ТЕЛЕФОН', seat);
+      say.textContent = 'Теперь вместе с телевизором: ещё 20 секунд.';
+
+      const tests = {}, taps = {};
+      let theirs = [], oldCode = '', answered;
+      const wired = new Promise((done) => (answered = done)), wire = createWire({ onNote: ({ p }) => tests.wire && tests.wire.answer(p[0], { there: p[1] }), onChange: (on) => on && answered(true) });
+      const link = await new Promise((ready) => {
+        const next = createRelay({
+          server, key: seat, side: 'pad',
+          onRoom: () => ready(next),
+          onEnd: (why) => add(`комната закрыта: ${why}`),
+          onChange() {},
+          onNote(note) {
+            if (note.p && tests.relay) tests.relay.answer(note.p[0], { there: note.p[1] });
+            else if (note.sdp) wire.accept(note.sdp);
+            else if (note.report) [theirs, oldCode] = [note.report, note.old];
+            else if (note.tap) taps[note.tap[0]](note);
+          },
+        });
+      });
+      for (let i = 0; i < 20 && !theirs.length; i++) {
+        link.send({ hello: 1 });
+        await wait(300);
+      }
+      wire.invite().then((sdp) => sdp && link.send({ sdp }));
+      let oldReady;
+      const older = new Promise((done) => (oldReady = done));
+      const old = createOld({ side: 'pad', key: { code: oldCode, id: 'delay1' }, onRoom() {}, onDoor() {}, onOwner() {}, onEnd() {}, onChange: (n) => n && oldReady(true), onNote: ({ r }) => r && tests.old && tests.old.answer(r[0], { there: r[1] }) });
+      const [byWire, byOld] = await Promise.all([Promise.race([wired, wait(6000)]), Promise.race([older, wait(6000)])]);
+
+      tests.relay = asking(MAIL, PAIR, (n) => link.send({ p: [n] }));
+      if (byWire) tests.wire = asking(OFTEN, PAIR, (n) => wire.send({ p: [n] }));
+      if (byOld) tests.old = asking(SELDOM, PAIR, (n) => old.send({ p: [n] }));
+      const [relay, direct, former] = await Promise.all(['relay', 'wire', 'old'].map((name) => (tests[name] ? tests[name].over : [])));
+
+      // Часы у каждого свои. Насколько они расходятся, видно по самой быстрой записке: она шла поровну в обе стороны.
+      const best = direct.concat(relay).sort((a, b) => a.got - a.sent - (b.got - b.sent))[0], ahead = best ? best.there - (best.sent + best.got) / 2 : 0;
+      const pair = (name, asks, every) => (!asks.length ? [`${name}: не открылась`] : [
+        `${name}: туда и обратно ${three(asks.map(({ sent, got }) => got - sent))} мс`,
+        `  к телевизору ${three(asks.map(({ sent, there }) => there - sent - ahead))} мс, обратно ${three(asks.map(({ there, got }) => got - there + ahead))} мс; ${silences(asks, every)}`,
+        `  ${strip(asks)}`,
+      ]);
+
+      say.textContent = `Нажми на кнопку ${TAPS} раз, не торопясь. Телевизор будет мигать.`;
+      key.className = 'tap';
+      key.hidden = false;
+      const pressed = [];
+      let down = 0;
+      key.addEventListener('pointerdown', ({ timeStamp }) => (down = timeStamp));
+      for (let i = 0; i < TAPS; i++) {
+        key.textContent = `Нажми: ещё ${TAPS - i}`;
+        const up = await new Promise((done) => key.addEventListener('click', () => done(now()), { once: true }));
+        const answer = await Promise.race([new Promise((done) => {
+          taps[i] = done;
+          link.send({ tap: [i] });
+        }), wait(3000)]);
+        if (answer) pressed.push({ finger: up - down, road: answer.came - up - ahead, draw: answer.drawn - answer.came, back: now() - answer.drawn + ahead });
+      }
+      key.hidden = true;
+
+      lines.length = 0;
+      const report = [
+        `Кубик, где теряется время. ${new Date().toLocaleString('ru-RU')}`, '',
+        ...theirs, ...mine, 'ВМЕСТЕ (обычно / 95 % / худшее)',
+        ...pair('новая связь', relay, MAIL), ...pair('прямой провод', direct, OFTEN), ...pair('прежняя связь', former, SELDOM),
+        `нажатие: палец на кнопке ${three(pressed.map(({ finger }) => finger))} мс, дорога до телевизора ${three(pressed.map(({ road }) => road))} мс, до кадра на нём ${three(pressed.map(({ draw }) => draw))} мс`,
+      ];
+      link.send({ report });
+      add(...report);
+      say.textContent = 'Готово. Скопируй отчёт и пришли его.';
+      key.className = '';
+      key.textContent = 'Скопировать';
+      key.hidden = false;
+      key.onclick = async () => {
+        try {
+          await navigator.clipboard.writeText(report.join('\n'));
+          key.textContent = 'Скопировано';
+        } catch (e) {
+          getSelection().selectAllChildren(log); // память закрыта: пусть скопируют сами
+        }
+      };
+    }
+
+    const seat = roomIn(location.hash);
+    (seat ? phone(seat) : tv()).catch((error) => (say.textContent = `Не вышло: ${error.message}. Обнови страницу.`));
+  </script>
+</body>
+</html>
