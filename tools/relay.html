@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <title>Кубик: жив ли сервер</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    body { margin: 0; padding: 5vmin; background: #5c4d6d; color: #d9cfe3; font: 16px/1.5 system-ui, sans-serif; font-size: calc(11px + 1.2vmin); }
+    h1 { margin: 0 0 8px; color: #f4f2f6; font-size: 1.5em; }
+    p { margin: 0 0 14px; }
+    div { margin: 12px 0; padding: 12px 16px; border-radius: 12px; background: rgba(23, 15, 48, 0.18); }
+    b { color: #f4f2f6; }
+    small { display: block; white-space: pre-wrap; word-break: break-word; font: 0.85em/1.45 monospace; opacity: 0.85; }
+    button { padding: 10px 18px; border: 0; border-radius: 12px; background: #66781f; color: #fff; font: inherit; }
+    button:disabled { opacity: 0.5; }
+    .ok { box-shadow: inset 5px 0 0 #b8b42d; }
+  </style>
+</head>
+<body>
+  <!-- Открой на том устройстве, которое проверяешь, и пришли снимок экрана. -->
+  <h1>Жив ли сервер</h1>
+  <p>Эта страница десять раз спрашивает сервер «Кубика» и считает, сколько ответ идёт сюда.</p>
+  <div><b></b> <span></span><small></small></div>
+  <button>Ещё раз</button>
+  <script type="module">
+    const TIMES = 10; // и хватит: у сервера бесплатных ответов сто тысяч в день на всех
+    const box = document.querySelector('div'), [name, state, log] = box.children, key = document.querySelector('button');
+    name.textContent = location.host;
+
+    /** Один вопрос: что ответил сервер и сколько это заняло, мс. */
+    async function ask() {
+      const sent = performance.now();
+      const response = await fetch('../health', { headers: { Accept: 'application/json' }, cache: 'no-store' });
+      const answer = await response.json().catch(() => null), trip = performance.now() - sent;
+      if (!answer || !('ok' in answer)) throw new Error(`здесь нет сервера: ответ ${response.status}`);
+      return Object.assign(answer, { trip });
+    }
+
+    async function check() {
+      key.disabled = true;
+      box.className = '';
+      state.textContent = '— спрашиваю';
+      log.textContent = '';
+      const trips = [];
+      try {
+        while (trips.length < TIMES) {
+          const { ok, trip, n, ms, why, place, born } = await ask();
+          trips.push(Math.round(trip));
+          const [middle] = trips.slice().sort((a, b) => a - b).slice(trips.length >> 1);
+          box.className = ok ? 'ok' : '';
+          state.textContent = ok ? `— работает: туда и обратно ${middle} мс` : '— отвечает, но память не работает';
+          log.textContent = [
+            `ответы: ${trips.join(', ')} мс`,
+            ok ? `память: запись № ${n} за ${ms} мс` : `причина: ${why}`,
+            `центр данных: ${place}`,
+            `код от ${new Date(born).toLocaleString('ru-RU')}`,
+            navigator.userAgent,
+          ].join('\n');
+          await new Promise((done) => setTimeout(done, 300));
+        }
+      } catch (error) {
+        box.className = '';
+        state.textContent = `— не отвечает${trips.length ? `, а ответов было ${trips.length}` : ''}`;
+        log.textContent = [error.message, navigator.userAgent].join('\n');
+      }
+      key.disabled = false;
+    }
+
+    key.addEventListener('click', check);
+    check();
+  </script>
+</body>
+</html>

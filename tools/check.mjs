@@ -22,6 +22,8 @@
 //     сюрприза есть название и картинка. Должник сдаётся в свой ход и в чужой, и игра идёт дальше.
 // 16. Сохранения: любое положение настоящей партии открывается снова, а запись другой версии или
 //     испорченная — нет; если проверка её всё же пропустила, партию можно доиграть.
+// 17. Сервер: /health говорит правду и когда память работает, и когда ломается или молчит. Настройки Cloudflare
+//     не отстали от кода, а скрытые файлы на пробный сайт не попадут.
 
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
@@ -1078,6 +1080,43 @@ console.log(`Таблица: ${THROWS.length} бросков, отпечаток
     }
   }
   console.log(`Сохранения: испорчено ${spoiled}, из них не помешали игре ${passed}, остальные игра не открыла`);
+}
+
+// ---------- 17 ----------
+{
+  const read = (name) => readFileSync(new URL(`../${name}`, import.meta.url), 'utf8');
+  let copies = 0;
+  /** Спросить сервер, у которого память — storage. Копия каждый раз новая: прошлую проверку сервер помнит десять секунд. */
+  const ask = async (storage, { path = '/health', method = 'GET', accept = '*/*' } = {}) => {
+    const { Pulse, default: server } = await import(`../relay/worker.js?${copies++}`);
+    const PULSE = { idFromName: (name) => name, get: () => new Pulse({ storage }) };
+    const answer = await server.fetch(new Request(`https://kubik-test${path}`, { method, headers: { Accept: accept } }), { PULSE });
+    return { status: answer.status, headers: answer.headers, text: await answer.text() };
+  };
+  const memory = (own) => {
+    const data = {};
+    return Object.assign({ get: async (key) => data[key], put: async (key, value) => (data[key] = value) }, own);
+  };
+  const good = memory(), html = { accept: 'text/html,*/*' };
+  const [first, second] = [await ask(good), await ask(good)].map(({ status, text }) => Object.assign(JSON.parse(text), { status }));
+  if (first.status !== 200 || !first.ok || first.n !== 1 || second.n !== 2) fail('сервер: /health не видит, что память работает');
+
+  const [broken, silent] = await Promise.all([ask(memory({ put: () => Promise.reject(new Error('<b>места нет</b>')) }), html), ask(memory({ get: () => new Promise(() => {}) }))]);
+  if (broken.status !== 503 || silent.status !== 503 || JSON.parse(silent.text).ok) fail('сервер: память не работает, а /health говорит, что всё хорошо');
+  if (broken.text.includes('<b>') || !broken.text.includes('места нет')) fail('сервер: причину поломки на странице не показать или она попала туда разметкой');
+
+  const page = await ask(good, html);
+  if (!page.text.includes('Сервер работает') || /<script|\bgap:|\binset:|:has\(|\b(min|max|clamp)\(/.test(page.text)) fail('сервер: страницу /health не покажут старые телевизоры');
+  for (const { headers } of [page, broken, silent]) if (headers.get('Cache-Control') !== 'no-store' || headers.get('Vary') !== '*') fail('сервер: ответ /health останется в запасе sw.js, и мёртвый сервер покажется живым');
+  if ((await ask(good, { path: '/' })).status !== 404 || (await ask(good, { method: 'POST' })).status !== 405) fail('сервер: отвечает на то, чего не умеет');
+
+  const settings = JSON.parse(read('relay/wrangler.jsonc').replace(/(^|\s)\/\/.*$/gm, '')), code = await import(`../relay/${settings.main}`);
+  const classes = Object.keys(code).filter((name) => name !== 'default').sort().join(), known = Object.keys(settings.exports);
+  if (known.slice().sort().join() !== classes || settings.durable_objects.bindings.map((one) => one.class_name).sort().join() !== classes) fail(`relay/wrangler.jsonc: объекты в настройках и в коде разные, в коде ${classes}`);
+  if (known.some((name) => settings.exports[name].storage !== 'sqlite')) fail('relay/wrangler.jsonc: на бесплатном тарифе объекты бывают только на SQLite');
+  const hidden = read('.assetsignore').split('\n');
+  if (!hidden.includes('.*') || !hidden.includes('relay')) fail('.assetsignore: на пробный сайт попадёт скрытое вроде .git или папка сервера');
+  console.log(`Сервер ${settings.name}: /health правдив, объектов в настройках ${known.length}`);
 }
 
 if (!process.exitCode) console.log('✓ всё сходится');
