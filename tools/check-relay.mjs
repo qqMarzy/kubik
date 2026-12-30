@@ -943,7 +943,7 @@ async function party(names, play) {
 
     /** Телефон. Без key навёл камеру на экран, а с ним — вернулся на своё место. */
     async phone(name, key) {
-      const { code, ticket } = world.tv.room.door || {}, pad = { key: null, state: null, waits: [], over: '', quiet: false, linked: 0, vote: null, replies: [], owner: '' };
+      const { code, ticket } = world.tv.room.door || {}, pad = { key: null, state: null, waits: [], over: '', quiet: false, linked: 0, vote: null, replies: [], owner: '', news: [] };
       pad.guest = createGuest({
         key: key || { code, ticket, mark: mark() },
         name,
@@ -956,6 +956,7 @@ async function party(names, play) {
         onEnd: (why) => (pad.over = why),
         onVote: (vote) => (pad.vote = vote),
         onReply: ({ t }, why) => pad.replies.push(`${t} ${why}`.trim()),
+        onNews: (news) => pad.news.push(news),
         onDoor() {},
       });
       opened.push(() => pad.guest.close());
@@ -1121,6 +1122,65 @@ cases['Телефон: обрывы'] = () => party(['Аня', 'Боря'], asyn
   browser.dark.add(big);
   await pass(17 * SECOND);
   if (!anya.quiet || !cloud.stored('Room')[0].data.main.left) fail('телевизор пропал молча, а сервер от телефонов об этом не узнал');
+});
+
+cases['Владелец: телефоны и телевизор вместе'] = () => party(['Аня', 'Боря', 'Вика'], async ({ tv, cloud, pass, phone, screen, record }, anya, borya, vika) => {
+  const seats = () => world.room.people.map(({ name, on }) => `${name}${on ? '' : '*'}`).join(), last = (pad) => pad.news[pad.news.length - 1] || {};
+  const order = async (pad, what, more) => {
+    pad.replies.length = 0;
+    pad.guest.order(what, more);
+    await pass(200);
+    return pad.replies.join();
+  };
+  let world = tv;
+  const { door } = tv.room, enter = (name, own) => phone(name, { code: world.room.door.code, ticket: '', mark: own }); // по коду, без билета
+  if ([anya, borya, vika].some(({ owner }) => owner !== anya.key.id) || !anya.guest.door || borya.guest.door) fail('владелец не тот, кто сел первым, или код знает не только он');
+
+  // Исключить: место свободно, код прежний, а вернётся он новым игроком, и владелец узнает, кто это был.
+  const own = mark(), gena = await enter('Гена', own);
+  if (await order(anya, 'kick', { id: gena.key.id }) !== 'kick' || gena.over !== 'kick' || seats() !== 'Аня,Боря,Вика' || world.room.door.code !== door.code) fail('исключить не вышло, или код сменился сам');
+  const again = await enter('Геннадий', own);
+  if (again.key.id === gena.key.id || last(anya).back.name !== 'Гена' || last(anya).back.id !== again.key.id || borya.news.length) fail('исключённый вернулся, а владелец этого не узнал или узнал кто-то ещё');
+
+  // Забанить: имя помнит телевизор, даже если его перезагрузили, а видит только владелец.
+  if (await order(anya, 'ban', { id: again.key.id }) !== 'ban' || again.over !== 'ban' || (await enter('Гена', own)).over !== 'ban') fail('забанили, а он всё равно вошёл');
+  if (last(anya).banned.map(({ name }) => name).join() !== 'Геннадий' || borya.news.length) fail('список забаненных не тот, или его видят все');
+  const saved = world.room.save();
+  world.room.close(false);
+  world = await screen(saved);
+  await pass(5 * SECOND);
+  if (seats() !== 'Аня,Боря,Вика' || last(anya).banned.map(({ name }) => name).join() !== 'Геннадий') fail('после перезагрузки телевизора список забаненных пропал');
+
+  // Передать права: у нового владельца и код, и список, у прежнего — ничего.
+  if (await order(borya, 'kick', { id: vika.key.id }) !== 'kick owner' || seats() !== 'Аня,Боря,Вика') fail('участник исключил другого');
+  if (await order(anya, 'give', { id: borya.key.id }) !== 'give' || [anya, borya, vika].some(({ owner }) => owner !== borya.key.id)) fail('права передали, а знают об этом не все');
+  if (anya.guest.door || !borya.guest.door || last(borya).banned.length !== 1 || last(borya).back) fail('у нового владельца нет кода или списка забаненных, либо код остался у прежнего');
+  if (await order(borya, 'unban', { id: again.key.id }) !== 'unban' || last(borya).banned.length || (await enter('Гена', own)).over) fail('бан сняли, а войти нельзя');
+
+  // Посреди партии: исключили, отложили, продолжили — его больше не ждём.
+  const table = world.room.save().people;
+  world.room.seat(false, 8);
+  await pass(200);
+  if (await order(borya, 'kick', { id: vika.key.id }) !== 'kick' || vika.over !== 'kick') fail('посреди партии исключить не вышло');
+  if ((await enter('Вика', mark())).waits.join() !== 'busy') fail('посреди партии впустили нового');
+  world.room.seat(true, 8);
+  world.room.gather(table);
+  if (seats() !== 'Аня,Боря,Гена') fail(`продолжили партию и ждём того, кого исключили: ${seats()}`);
+
+  // Код и вход: порознь и вместе, и никого не отключают.
+  await order(borya, 'hide', { on: true });
+  if (anya.state.code || borya.guest.door.code !== world.room.door.code) fail('код скрыли, а участник его видит или владелец — нет');
+  await order(borya, 'shut', { on: true });
+  await order(borya, 'code');
+  if (world.room.door.code === door.code || !world.room.door.hidden || !world.room.door.shut || seats() !== 'Аня,Боря,Гена') fail('код сменили, а вход открылся, код показался или кого-то отключило');
+  if ((await phone('Даша')).waits.join() !== 'closed') fail('вход закрыт, а нового впустили');
+  if (Object.keys(record().phones).some((id) => record().phones[id].out === 'ban') || !cloud.stored('Door').length) fail('в записях сервера не то');
+});
+
+cases['Телефон без имени не получает ни одной записки'] = () => party(['Аня', 'Боря'], async ({ tv, pass, phone, record }) => {
+  const mute = await phone('');
+  await pass(MINUTE);
+  if (!mute.linked || mute.state || mute.news.length || tv.room.people.length !== 2 || record().room.seats.length !== 2) fail('телефон не назвался, а телевизор ему что-то рассказал');
 });
 
 // ---------- Случайные вечера ----------

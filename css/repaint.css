@@ -239,12 +239,16 @@
   pointer-events: none;
 }
 
-.repaint .alarm {
+.repaint .alarm,
+.repaint .notice {
+  position: relative;
   isolation: isolate;
   background: none;
+  box-shadow: none;
 }
 
-.repaint .alarm::before {
+.repaint .alarm::before,
+.repaint .notice::before {
   content: '';
   position: absolute;
   z-index: -1;
@@ -255,6 +259,16 @@
   border-radius: inherit;
   background: var(--alarm);
   filter: url(#paint-alarm);
+}
+
+.repaint .notice::before {
+  background: var(--die);
+  filter: url(#paint-die);
+}
+
+.repaint .notice > h2,
+.repaint .notice > p {
+  filter: url(#paint-pip);
 }
 
 /* ---------- Лист правил и настроек ---------- */

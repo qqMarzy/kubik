@@ -105,6 +105,7 @@ export function createOld({ side, key: { code = newCode(), id }, onRoom, onDoor,
         post(Object.assign({ id }, note));
         return;
       }
+      if (!note.s) return; // не состояние, а что-то для одного: шепнуть здесь нельзя, услышат все
       const all = Object.assign({ host, out: {}, wires: {} }, note);
       Object.keys(extras).forEach((one) => {
         const { out, wires, play } = extras[one];

@@ -2,6 +2,7 @@
 // той игрой, которая идёт на телевизоре (его рисует сама игра).
 
 import { createGuest } from './guest.js';
+import { createOwner } from './owner.js';
 import { isId } from './room.js';
 import { createCheerKeys, smear } from './cheers.js';
 import { createHandful } from '../dice/handful.js';
@@ -53,9 +54,9 @@ export function createPad({ view, calm }) {
       </button>
     </header>
     <div class="body"></div>
-    <p class="alarm" role="status" hidden></p>`;
+    <div class="notes"><p class="alarm" role="status" hidden></p></div>`;
   translate(root);
-  const [bar, body, alarm] = root.children;
+  const [bar, body, notes] = root.children, [alarm] = notes.children;
   const headline = bar.children[1], help = bar.children[3];
   const sheet = document.getElementById('rules');
   const one = createHandful(view, 1, { calm }); // большой кубик улетает с главного экрана и возвращается
@@ -79,6 +80,14 @@ export function createPad({ view, calm }) {
   let quiet = false;
   let linked = 0;
   let hits = -1; // какой помидор на телевизоре был последним; −1 — ещё не знаем
+
+  const owner = createOwner({
+    notes,
+    ask,
+    close: () => sheet.close(),
+    room: () => (guest ? { guest, me, state } : null),
+    redraw: () => settings.refresh(),
+  });
 
   /** Быстрая связь с телевизором для игр на ловкость, см. guest.js. */
   const wire = {
@@ -224,10 +233,17 @@ export function createPad({ view, calm }) {
         history.replaceState(null, '', `#${code}`); // билет в адресе больше не нужен: пусть не уйдёт никому вместе со ссылкой
         render();
       },
-      onOwner: render,
-      onDoor: render,
+      onOwner(next) {
+        owner.onOwner(next);
+        render();
+      },
+      onDoor() {
+        settings.refresh();
+        render();
+      },
       onVote() {},
-      onReply() {},
+      onReply: owner.onReply,
+      onNews: owner.onNews,
       onWait(why) {
         waiting = why;
         render();
@@ -286,6 +302,7 @@ export function createPad({ view, calm }) {
     linked = 0;
     hits = -1;
     alarm.hidden = true;
+    owner.clear();
   }
 
   // ---------- Что показать ----------
@@ -405,8 +422,11 @@ export function createPad({ view, calm }) {
         guest.act(id ? { do: 'game', id } : { do: 'set', key, value: Number(value) });
       });
       body.querySelector('.crew').addEventListener('click', (event) => {
-        const button = event.target.closest('[data-kick]');
-        if (button) guest.order('kick', { id: button.dataset.kick });
+        const button = event.target.closest('[data-person]');
+        if (!button) return;
+        const { person: id } = button.dataset;
+        if (strict) owner.openPlayer(id);
+        else guest.order('kick', { id });
       });
     }
 
@@ -419,11 +439,11 @@ export function createPad({ view, calm }) {
       others.forEach((person) => {
         const li = document.createElement('li');
         li.className = `seat tile${person.on ? '' : ' lost'}`;
-        li.innerHTML = `<b class="name"></b>${host ? '<button><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg></button>' : ''}`;
+        li.innerHTML = `<b class="name"></b>${host ? `<button><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${strict ? 'M5.5 12h.01M12 12h.01M18.5 12h.01' : 'M7 7l10 10M17 7 7 17'}"/></svg></button>` : ''}`;
         li.children[0].textContent = person.name;
         if (host) {
-          li.children[1].dataset.kick = person.id;
-          li.children[1].setAttribute('aria-label', t('Убрать: {name}', { name: person.name }));
+          li.children[1].dataset.person = person.id;
+          li.children[1].setAttribute('aria-label', strict ? person.name : t('Убрать: {name}', { name: person.name }));
         }
         crew.append(li);
       });
@@ -456,7 +476,7 @@ export function createPad({ view, calm }) {
     body.querySelector('.message').textContent = !enough
       ? t('Ждём ещё хотя бы один телефон')
       : many ? t('{game}: не больше {n} игроков', { game: game.title(), n: game.max })
-        : host || !leader ? '' : t('Начинает {name}. Смотри на телевизор', { name: leader.name });
+        : host || !leader ? '' : guest.owner.wait ? t('Ждём владельца: {name}', { name: leader.name }) : t('Начинает {name}. Смотри на телевизор', { name: leader.name });
     const start = body.querySelector('.start');
     start.hidden = !host;
     start.disabled = !enough || many;
@@ -486,7 +506,7 @@ export function createPad({ view, calm }) {
     if (!pads[game.id]) {
       const place = document.createElement('section');
       place.className = `play ${game.id}-pad`;
-      root.insertBefore(place, alarm);
+      root.insertBefore(place, notes);
       const act = (what) => guest && guest.act(what);
       try {
         pads[game.id] = Object.assign(game.createPad({ view, calm, root: place, act, wire, cheers, headline: title }), { place });
@@ -534,7 +554,7 @@ export function createPad({ view, calm }) {
 
   // ---------- Верхние кнопки ----------
 
-  /** Лист снизу: html и кнопки { надпись: что сделать }. */
+  /** Лист снизу: html и кнопки [надпись, что сделать, белая ли]. */
   function ask(html, buttons) {
     sheet.innerHTML = `${html}<div class="actions"></div>`;
     const actions = sheet.lastElementChild;
@@ -550,6 +570,7 @@ export function createPad({ view, calm }) {
     sheet.onclick = (event) => event.target === sheet && sheet.close();
     sheet.showModal();
     sheet.scrollTop = 0;
+    return sheet;
   }
 
   /** Ведущий отсюда же настраивает звук и язык телевизора. */
@@ -564,7 +585,7 @@ export function createPad({ view, calm }) {
       state.lang = id;
       guest.act({ do: 'lang', id });
     };
-    settings.open({ pad: true, tv: leads ? () => Object.assign({ turn: turnSound, speak, lang: state.lang }, state.sound) : null });
+    settings.open({ pad: true, room: owner.items, tv: leads ? () => Object.assign({ turn: turnSound, speak, lang: state.lang }, state.sound) : null });
   }
 
   function goHome() {

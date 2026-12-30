@@ -13,8 +13,9 @@ export const EDITION = 8;
 // У проверок на своём компьютере он там же, где сама игра. Новый адрес вписать и в CSP, в начало index.html.
 export const SERVERS = { 'kubik-test.qqmarzy.workers.dev': 'https://kubik-test.qqmarzy.workers.dev', localhost: location.origin };
 
-// Какой связью пользоваться там, где есть обе: ?relay=new или ?relay=old в адресе, а без этого — USUAL.
-const USUAL = 'old';
+// Какой связью пользоваться там, где есть обе: ?relay=new или ?relay=old в адресе, а без этого — USUAL. На сайте для всех
+// своего сервера ещё нет, поэтому там всегда прежняя.
+const USUAL = 'new';
 const [, wish = USUAL] = location.search.match(/[?&]relay=(old|new)\b/) || [];
 const server = wish === 'new' ? SERVERS[location.hostname] || '' : '';
 

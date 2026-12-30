@@ -1028,11 +1028,95 @@
   margin-top: 14px;
 }
 
-.alarm {
+/* Полоски и карточки поверх экрана: связь пропала, сменился владелец, кого-то исключили. */
+.notes {
   position: absolute;
+  z-index: 2;
   top: calc(env(safe-area-inset-top) + 48px);
   left: 14px;
   right: 14px;
+  pointer-events: none;
+}
+
+.notice {
+  margin-bottom: 8px;
+  padding: 14px 16px 18px;
+  border-radius: 16px;
+  background: var(--die);
+  color: var(--pip);
+  box-shadow: 0 8px 22px rgba(23, 15, 48, 0.42);
+  text-align: center;
+  pointer-events: auto;
+}
+
+.notice h2 {
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.notice p {
+  margin-top: 4px;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+.notice div {
+  display: flex;
+  justify-content: center;
+  margin: 12px -5px 0;
+}
+
+.notice .key {
+  flex: 0 1 170px;
+  min-width: 0;
+  min-height: 52px;
+  margin: 0 5px;
+  padding: 0 8px;
+}
+
+.notice .key b {
+  font-size: 16px;
+}
+
+/* Лист со списком людей. */
+.roster {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  margin: 10px -5px 4px;
+}
+
+.roster .key {
+  flex: 0 0 calc(50% - 10px);
+  min-width: 0;
+  margin: 0 5px 14px;
+  padding: 0 8px;
+}
+
+.roster.wide .key {
+  flex-basis: calc(100% - 10px);
+}
+
+.roster .key b {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sheet .choice.pairs {
+  flex-wrap: wrap;
+  gap: 13px 10px;
+}
+
+.sheet .choice.pairs .key {
+  flex: 0 0 calc(50% - 5px);
+  max-width: none;
+}
+
+.alarm {
+  margin-bottom: 8px;
   padding: 11px 14px;
   border-radius: 13px;
   background: var(--alarm);

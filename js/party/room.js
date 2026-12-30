@@ -49,6 +49,7 @@ export function createRoom({ saved, compose, onPeople, onAct, onKeys, onNewer, o
   let door = null; // { code, ticket, hidden, shut }; null — сервер ещё не ответил
   let owner = { id: '', wait: 0 }; // кто владелец и ждём ли мы его
   let back = null; // { id, name }: вернулся тот, кого исключали; имя — прежнее
+  let said = ''; // что об этом знает владелец
   let people = [];
   let refused = {}; // кого не посадили и почему
   let open = true; // во время игры новых не сажаем…
@@ -59,7 +60,8 @@ export function createRoom({ saved, compose, onPeople, onAct, onKeys, onNewer, o
   let due = 0;
   let linked = 0;
   let answers = {}; // ответы на приглашения к прямому проводу, см. wire.js
-  const names = {}; // как звали тех, кого исключили
+  const names = {}; // как звали тех, кого владелец убрал…
+  const outs = new Set(); // …и их номера
   const comers = {}; // номер телефона → под каким номером его исключали
   const sealing = createSeal(); // чем запечатываем личное
 
@@ -88,6 +90,7 @@ export function createRoom({ saved, compose, onPeople, onAct, onKeys, onNewer, o
     onPeer,
     onOwner(next) {
       const lost = owner.id && next.id !== owner.id && find(owner.id);
+      if (next.id !== owner.id) back = null; // эта новость была для прежнего
       owner = next;
       if (lost && !lost.on) lost.seen = Date.now() - FORGET; // место бывшего владельца больше не держим
       onPeople();
@@ -166,9 +169,15 @@ export function createRoom({ saved, compose, onPeople, onAct, onKeys, onNewer, o
     link.table({ state: !open ? 'busy' : people.length >= limit ? 'full' : 'open', seats: ids(people), here: ids(people.filter(({ on }) => on)), played: Array.from(played) });
   }
 
-  /** Владельцу — имена тех, кого он забанил и кто вернулся после исключения. Остальным это знать незачем. */
-  function tellOwner() {
-    if (banned.length || back) link.send(Object.assign({ banned }, back && { back }), [owner.id]);
+  /**
+   * Владельцу — имена тех, кого он забанил и кто вернулся после исключения. Остальным это знать незачем. Одно и то же не
+   * повторяем, разве что телефон владельца только что подключился: fresh.
+   */
+  function tellOwner(fresh = false) {
+    const news = Object.assign({ banned }, back && { back }), text = JSON.stringify([owner.id, news]);
+    if (!owner.id || (text === said && !fresh)) return;
+    said = text;
+    link.send(news, [owner.id]);
   }
 
   /** stayed — страница у него так и была открыта: он не вошёл, а вернулся; key — открытый ключ, '' — у телефона его нет. */
@@ -212,11 +221,14 @@ export function createRoom({ saved, compose, onPeople, onAct, onKeys, onNewer, o
     if (one) one.lost = on ? 0 : one.lost || Date.now();
     if (was) comers[id] = was;
     if (!out) return;
-    if (one && out !== 'left') names[id] = one.name;
+    if (out !== 'left') {
+      outs.add(id);
+      if (one) names[id] = one.name;
+    }
     const had = banned.some((other) => other.id === id);
     if (out === 'ban' && !had) banned = banned.concat({ id, name: names[id] || '' });
     if (out !== 'ban' && had) banned = banned.filter((other) => other.id !== id);
-    if ((out === 'ban') !== had) tellOwner();
+    tellOwner();
     if (one) dismiss(id);
   }
 
@@ -299,7 +311,7 @@ export function createRoom({ saved, compose, onPeople, onAct, onKeys, onNewer, o
     if (news) {
       tellTable();
       onPeople();
-      if (id === owner.id || back) tellOwner();
+      tellOwner(id === owner.id);
     }
     const theirs = isKey(card.key) ? card.key : '', rekeyed = theirs !== one.key;
     one.key = theirs;
@@ -368,19 +380,20 @@ export function createRoom({ saved, compose, onPeople, onAct, onKeys, onNewer, o
       tellTable();
     },
 
-    /** За столом будут ровно эти люди { id, name }: кого сейчас нет, тех ждём, а остальным места нет. */
+    /** За столом будут ровно эти люди { id, name }: кого сейчас нет, тех ждём, а остальным места нет. Кого владелец убрал, не ждём. */
     gather(list) {
-      people = list.map(({ id, name }) => find(id) || newcomer(id, name));
+      people = list.filter(({ id }) => !outs.has(id)).map(({ id, name }) => find(id) || newcomer(id, name));
       crew = list.map(({ id }) => id);
       tellTable();
     },
 
-    /** Партию доиграли до итога: теперь все, кто за столом, могут голосовать за владельца. */
+    /** Партию доиграли до итога: теперь все, кто за столом, могут голосовать за владельца. Вернёт, есть ли среди них новые. */
     finish() {
       const fresh = people.filter(({ id }) => !played.has(id));
-      if (!fresh.length) return;
+      if (!fresh.length) return false;
       fresh.forEach(({ id }) => played.add(id));
       tellTable();
+      return true;
     },
 
     /** Человек ушёл сам. removes — его убрал ведущий: на прежней связи обратно с этим кодом нельзя. */

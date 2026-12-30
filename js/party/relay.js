@@ -188,21 +188,22 @@ export function createRelay({ server, side, key, onRoom, onNote, onEnd, onChange
     msg: ({ d, from }) => onNote(d, from),
     vote: onVote,
     re({ n: number, of, why = '', wait = 0 }) {
-      const order = orders.find((one) => one.n === number);
-      if (order) orders = orders.filter((one) => one !== order);
-      onReply(of ? { t: of } : order || {}, why, wait);
+      const order = of ? { t: of } : orders.find((one) => one.n === number);
+      if (!order) return; // о ней всё уже известно, см. own()
+      orders = orders.filter((one) => one !== order);
+      onReply(order, why, wait);
     },
     bye: ({ code }) => lose(code),
   };
 
-  /** Сменился владелец — команды прежнего уже ни к чему, а у нового счёт свой. */
+  /** Сменился владелец — команды прежнего уже ни к чему, а у нового счёт свой. Если права он передал сам, это и есть ответ. */
   function own({ owner, term: next, why = '', wait = 0 }) {
     if (next !== term) {
       const stale = orders;
       orders = [];
       n = 0;
       term = next;
-      stale.forEach((order) => onReply(order, 'owner', 0));
+      stale.forEach((order) => onReply(order, order.t === 'give' && order.id === owner ? '' : 'owner', 0));
     }
     onOwner({ id: owner, term, why, wait });
   }

@@ -204,12 +204,13 @@ export function createTv({ view, calm }) {
   /** Что на столе — для телефонов. Стол не отвечает — повторяем прошлое: замолчим, и они решат, что телевизор пропал. */
   function news() {
     safely(() => (told = table().state()));
-    if (told && told.phase === 'over') room.finish(); // так о конце партии сообщают столы всех игр; «Закончить» — не конец
+    // Так о конце партии сообщают столы всех игр; «Закончить» — не конец.
+    if (told && told.phase === 'over' && room.finish()) remember();
     return told;
   }
 
-  function changed() {
-    if (!room) return;
+  /** Записать комнату и партию: страницу могут закрыть в любую секунду. */
+  function remember() {
     safely(() => memory.write('party', stamp({
       time: Date.now(),
       room: room.save(),
@@ -220,6 +221,11 @@ export function createTv({ view, calm }) {
       play: stage === 'game' ? record() : null,
       paused,
     }, SAVE)));
+  }
+
+  function changed() {
+    if (!room) return;
+    remember();
     room.send();
   }
 

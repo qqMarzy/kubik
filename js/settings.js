@@ -12,7 +12,8 @@ const SWITCHES = [
 const SHAKE = [{ key: 'shake', name: () => t('Встряхнуть телефон'), state: (on) => (on ? t('включено') : t('выключено')) }];
 
 const sheet = document.getElementById('settings');
-let remote = null; // управление телевизором с телефона ведущего: () => ({ on, locked, turn(что, да или нет), lang, speak(язык) })
+let remote = null; // управление телевизором с телефона владельца: () => ({ on, locked, turn(что, да или нет), lang, speak(язык) })
+let room = () => []; // раздел «Комната»: [{ key, name, state, on, off, run(), leaves }]; off — нажать нельзя, leaves — откроется другой лист
 let mute = false; // на джойстике музыки нет, она играет на телевизоре
 let drawn = ''; // что известно о телевизоре на нарисованном листе
 let refused = false; // телефон не дал следить за движением
@@ -32,11 +33,22 @@ const voices = (where, chosen, label) => `
     ${LANGS.map(({ id, name }) => `<button class="key" lang="${id}" data-voice="${where}" aria-pressed="${id === chosen}"><b>${name}</b></button>`).join('')}
   </div>`}`;
 
+/** Что известно о телевизоре и комнате: поменялось — лист пора нарисовать заново. */
+const known = () => JSON.stringify([remote && remote(), room()]);
+
+/** Кнопки комнаты по две в ряд. Что включено, то ярче, а остальные просто кнопки. */
+const rooms = (items) => (!items.length ? '' : `
+  <h3>${t('Комната')}</h3>
+  <div class="choice wide pairs" role="group" aria-label="${t('Комната')}">
+    ${items.map(({ key, name, state, on, off }) => `<button class="key" data-room="${key}"${on === undefined ? '' : ` aria-pressed="${on}"`}${off ? ' disabled' : ''}><b>${name}</b><span>${state}</span></button>`).join('')}
+  </div>`);
+
 function draw() {
   const tv = remote && remote();
-  drawn = JSON.stringify(tv);
+  drawn = known();
   sheet.innerHTML = `
     <h2>${t('Настройки')}</h2>
+    ${rooms(room())}
     ${voices('here', lang.id, t('Язык'))}
     ${tv && tv.lang ? voices('tv', tv.lang, t('Язык телевизора')) : ''}
     ${mute && shake.able ? `<h3>${t('Бросок')}</h3>${switches({ shake: shake.on }, 'here', SHAKE)}` : ''}
@@ -64,6 +76,10 @@ sheet.addEventListener('click', async (event) => {
     else lang.choose(button.lang);
     draw();
     sheet.querySelector(`[data-list="${voice}"]`).focus({ preventScroll: true });
+  } else if (button.dataset.room) {
+    const item = room().find(({ key }) => key === button.dataset.room);
+    if (item && item.leaves) sheet.close();
+    if (item) item.run();
   }
   if (!button.dataset.switch) return;
   const key = button.dataset.switch, value = button.getAttribute('aria-pressed') !== 'true';
@@ -76,10 +92,11 @@ sheet.addEventListener('click', async (event) => {
 });
 
 export const settings = {
-  /** pad — это джойстик; tv — см. remote наверху, только для ведущего. */
-  open({ pad = false, tv = null } = {}) {
+  /** pad — это джойстик; tv и room — см. наверху, только для владельца комнаты. */
+  open({ pad = false, tv = null, room: items = () => [] } = {}) {
     mute = pad;
     remote = tv;
+    room = items;
     refused = false;
     list = '';
     draw();
@@ -91,9 +108,9 @@ export const settings = {
     if (sheet.open) sheet.close();
   },
 
-  /** Телевизор прислал новое: обновить открытый лист. Зря не трогаем: вдруг как раз нажимают кнопку. */
+  /** Телевизор или сервер прислал новое: обновить открытый лист. Зря не трогаем: вдруг как раз нажимают кнопку. */
   refresh() {
-    if (sheet.open && remote && JSON.stringify(remote()) !== drawn) draw();
+    if (sheet.open && known() !== drawn) draw();
   },
 };
 
