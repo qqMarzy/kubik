@@ -86,7 +86,7 @@ export function createTycoonTv({ view, calm, root, changed }) {
     /** Телефон что-то нажал. leads — это ведущий. */
     act({ id }, what, leads) {
       const { game, locked } = table, i = ids.indexOf(id);
-      if (!game || i < 0) return;
+      if (!game || i < 0 || !table.seat(i)) return; // партию продолжают, а стол ещё не накрыт
       // Стройка, обмены и торги идут сами по себе, хоть кубики ещё летят.
       if (what.do === 'bid') table.bid(i, what.sum);
       else if (['build', 'raze', 'pawn', 'redeem'].includes(what.do)) table.manage(i, what.do, what.cell);

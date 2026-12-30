@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <title>Кубик: семь экранов в одном окне</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    body { margin: 0; padding: 6px; background: #170f30; color: #d9cfe3; font: 14px/1.3 system-ui, sans-serif; }
+    form, main { display: flex; flex-wrap: wrap; align-items: center; }
+    form > * { margin: 4px; }
+    input, button { padding: 6px 12px; border: 0; border-radius: 8px; background: #6b7a1f; color: #fff; font: inherit; font-weight: 600; }
+    input { width: 9em; background: #fff; color: #170f30; text-transform: uppercase; }
+    figure { margin: 4px; }
+    div { overflow: hidden; border-radius: 8px; background: #2c2247; }
+    iframe { display: block; border: 0; transform-origin: 0 0; }
+    figcaption { display: flex; align-items: center; height: 26px; }
+    figcaption span { flex: 1; padding: 0 6px; overflow: hidden; white-space: nowrap; }
+    figcaption button { padding: 2px 8px; }
+    .bad { color: #ffb0a0; }
+  </style>
+</head>
+<body>
+  <!--
+    Ещё семь телевизоров в одном окне: набрать код с основного, и все они подключатся к его комнате, каждый сам и через сервер.
+    Основной при этом где угодно, хоть в другом городе. Сколько их — в адресе: wall.html?screens=3. Под каждым экраном — что он
+    показывает и то же ли самое, что первый; кнопкой его можно выключить, как из розетки, и включить снова.
+  -->
+  <form>
+    <input name="code" placeholder="Код комнаты" autocomplete="off" spellcheck="false" maxlength="7" aria-label="Код комнаты">
+    <button>Подключить</button>
+    <button type="button" data-do="cut">Выключить три</button>
+    <button type="button" data-do="light">Включить все</button>
+    <button type="button" data-do="leave">Отключить от комнаты</button>
+    <span role="status"></span>
+  </form>
+  <main></main>
+  <script type="module">
+    import { createLink, spell } from '../js/party/link.js';
+    import { memory, stamp } from '../js/memory.js';
+    import { compare } from './compare.js';
+
+    const TV = [1280, 720], WHY = { none: 'Комнаты с таким кодом нет', closed: 'Вход закрыт', full: 'Все места заняты', slow: 'Слишком часто, попробую через минуту', ban: 'Этому браузеру вход закрыт' };
+    const count = Math.min(Math.max(Number(new URLSearchParams(location.search).get('screens')) || 7, 1), 7);
+    const place = document.querySelector('main'), note = document.querySelector('[role="status"]');
+
+    // У каждого экрана своя память, см. ?as= в js/party/tv.js: с ключом из неё он вернётся сам, даже если это окно закрыть.
+    const walls = Array.from({ length: count }, (_, i) => {
+      const as = 11 + i, figure = document.createElement('figure');
+      figure.innerHTML = `<div><iframe width="${TV[0]}" height="${TV[1]}"></iframe></div><figcaption><span></span><button type="button"></button></figcaption>`;
+      place.append(figure);
+      const wall = { as, box: figure.children[0], frame: figure.querySelector('iframe'), text: figure.querySelector('span'), button: figure.querySelector('button'), on: false, link: null, later: 0, wrong: '' };
+      wall.button.addEventListener('click', () => turn(wall, !wall.on));
+      return wall;
+    });
+    const extra = ({ as }) => Boolean((memory.read(`screen${as}`) || {}).key); // повторяет другой телевизор
+    const has = (wall) => extra(wall) || Boolean(memory.read(`party${wall.as}`)); // …или сам ведёт комнату: владелец назначил его основным
+
+    /** Включить экран или выключить его, как из розетки: сказать об этом он не успеет. */
+    function turn(wall, on) {
+      wall.on = on && has(wall);
+      wall.frame.src = wall.on ? `../?as=${wall.as}#tv` : 'about:blank';
+    }
+
+    /** Войти по коду вместо самого экрана: иначе он сначала открыл бы свою комнату, а семь новых комнат сразу сервер не даст. */
+    function enter(wall, code) {
+      const mark = Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join('');
+      wall.link = createLink({
+        side: 'screen',
+        key: { code, mark },
+        onRoom(key) {
+          memory.write(`screen${wall.as}`, stamp({ time: Date.now(), key }, { version: 1 }));
+          wall.link.close();
+          note.textContent = '';
+          turn(wall, true);
+        },
+        onWait: (why) => (note.textContent = WHY[why] || why),
+        onEnd: (why) => (note.textContent = WHY[why] || why),
+        onChange() {}, onNote() {}, onOwner() {},
+      });
+    }
+
+    /** Уйти из комнаты насовсем: место в ней свободно. */
+    function leave(wall) {
+      const { key } = memory.read(`screen${wall.as}`) || {};
+      turn(wall, false);
+      ['screen', 'party'].forEach((name) => memory.write(name + wall.as, null));
+      if (!key) return;
+      const link = createLink({ side: 'screen', key, onChange: (n) => n && (link.leave(), setTimeout(link.close, 500)), onRoom() {}, onWait() {}, onEnd() {}, onNote() {}, onOwner() {} });
+    }
+
+    document.querySelector('form').addEventListener('submit', (event) => {
+      event.preventDefault();
+      const { code } = spell(event.target.elements.code.value);
+      note.textContent = '';
+      walls.forEach((wall, i) => {
+        clearTimeout(wall.later); // прежний код ещё проверяют, а набрали уже другой
+        if (wall.link) wall.link.close();
+        if (extra(wall)) return wall.on || turn(wall, true);
+        if (wall.on && ownCode(wall) === code) return; // он и есть основной
+        turn(wall, false);
+        memory.write(`party${wall.as}`, null);
+        wall.later = setTimeout(enter, i * 200, wall, code);
+      });
+    });
+    document.querySelector('form').addEventListener('click', ({ target: { dataset: { do: what } } }) => {
+      if (what === 'cut') walls.filter(({ on }) => on).slice(-3).forEach((wall) => turn(wall, false));
+      if (what === 'light') walls.forEach((wall) => turn(wall, true));
+      if (what === 'leave') walls.forEach(leave);
+    });
+
+    const picture = ({ frame }) => {
+      const mirror = frame.contentDocument && frame.contentDocument.querySelector('.mirror'), page = mirror && mirror.contentDocument;
+      return page && page.querySelector('#tv') ? page : null;
+    };
+    const ownCode = ({ frame }) => Array.from(frame.contentDocument.querySelectorAll('#tv .digits b'), (cell) => cell.textContent.trim()).join('');
+    const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+
+    /** Сверяем по одному. Куски доходят до экранов не в один миг, поэтому разница — это когда она не проходит секунду. */
+    async function check() {
+      for (const wall of walls) {
+        const [first] = walls.filter(picture);
+        for (let i = 0; i < 6; i++) {
+          const [one, two] = [first, wall].map((it) => it && picture(it));
+          [wall.wrong] = one && two && one !== two ? compare(one, two, false) : [''];
+          if (!wall.wrong) break;
+          await wait(170);
+        }
+        await wait(120);
+      }
+      setTimeout(check);
+    }
+
+    setInterval(() => walls.forEach((wall) => {
+      const { contentDocument: page } = wall.frame, line = page && page.querySelector('.second .ballot'), says = line && !line.hidden ? line.textContent : '';
+      const own = page && !page.querySelector('.mirror') && page.querySelector('#tv .digits.empty') === null && page.querySelector('#tv .digits');
+      wall.text.textContent = !wall.on ? (has(wall) ? 'выключен' : 'не подключён') : says || (own ? 'сам ведёт комнату' : !picture(wall) ? 'ждёт картинку' : wall.wrong ? `отличается: ${wall.wrong}` : 'показывает');
+      wall.text.className = wall.wrong && wall.on ? 'bad' : '';
+      wall.button.textContent = wall.on ? 'Выключить' : 'Включить';
+      wall.button.disabled = !wall.on && !has(wall);
+    }), 500);
+
+    /** Столько в ряд, чтобы экраны были покрупнее и всё поместилось. */
+    function layout() {
+      const fits = (row) => Math.min((innerWidth - 12 - 8 * row) / (row * TV[0]), (innerHeight - 60 - 34 * Math.ceil(count / row)) / (Math.ceil(count / row) * TV[1]), 1);
+      const k = Math.max(...Array.from({ length: count }, (_, i) => fits(i + 1)), 0.05);
+      walls.forEach(({ box, frame }) => {
+        frame.style.transform = `scale(${k})`;
+        Object.assign(box.style, { width: `${TV[0] * k}px`, height: `${TV[1] * k}px` });
+      });
+    }
+    addEventListener('resize', layout);
+    layout();
+    walls.forEach((wall) => turn(wall, true));
+    check();
+  </script>
+</body>
+</html>

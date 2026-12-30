@@ -342,6 +342,7 @@ export function createScreen({ place, tv = false, calm = false, onLost, onTell =
 
   /** Картинка целиком: собираем страницу заново. */
   function whole({ w, h, lang, html, css, body, i, c, view: now, runs: going, tell }) {
+    if (tell) safely(() => onTell(tell)); // сначала это: вдруг картинка от новой версии игры, и страницу пора обновить
     nodes.clear();
     runs.clear();
     waiting.clear();
@@ -357,7 +358,6 @@ export function createScreen({ place, tv = false, calm = false, onLost, onTell =
     DO.draw(now.draw || {});
     if (now.aim) DO.aim(now.aim);
     going.forEach((one) => move(...one));
-    if (tell) safely(() => onTell(tell));
   }
 
   /** Записка собрана целиком. */

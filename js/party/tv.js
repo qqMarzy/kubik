@@ -12,7 +12,7 @@ import { listOf, memory, number, restore, stamp, text } from '../memory.js';
 import { picky, stayAwake } from '../awake.js';
 import { sound } from '../sound/sound.js';
 import { safely, sweep, within } from '../safe.js';
-import { catchUp, detour, fitsKey, strict } from './link.js';
+import { EDITION, catchUp, detour, fitsKey, strict } from './link.js';
 import { spaced } from './code.js';
 import { lang, t, translate } from '../lang.js';
 
@@ -325,6 +325,7 @@ export function createTv({ view, calm }) {
 
   /** Что рассказал основной телевизор кроме картинки. */
   function hear(news) {
+    catchUp(news.v); // страница здесь старая: новую картинку она может и не понять
     if (news.lang && !lang.chosen) lang.use(news.lang);
     const copy = memory.read(SCREEN);
     if (copy && (news.save || Date.now() - copy.time > FRESH)) memory.write(SCREEN, Object.assign(copy, { time: Date.now(), save: news.save || copy.save }));
@@ -389,10 +390,10 @@ export function createTv({ view, calm }) {
   }
 
   /**
-   * Другим телевизорам, кроме картинки: на каком языке говорить, не пора ли гаснуть и запись о партии — с неё любой из них
-   * продолжит, если мы пропадём. Ключа от комнаты в ней нет: у каждого он свой.
+   * Другим телевизорам, кроме картинки: наша версия, на каком языке говорить, не пора ли гаснуть и запись о партии — с неё любой
+   * из них продолжит, если мы пропадём. Ключа от комнаты в ней нет: у каждого он свой.
    */
-  const tellScreens = () => screens.tell({ lang: lang.id, awake, save: kept && Object.assign({}, kept, { time: 0, room: Object.assign({}, kept.room, { key: null }) }) });
+  const tellScreens = () => screens.tell({ v: EDITION, lang: lang.id, awake, save: kept && Object.assign({}, kept, { time: 0, room: Object.assign({}, kept.room, { key: null }) }) });
 
   function changed() {
     if (!room) return;

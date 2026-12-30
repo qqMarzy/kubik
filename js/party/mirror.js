@@ -74,6 +74,7 @@ export function createMirror({ send }) {
   let timer = 0;
   let pumping = 0;
   let undo = null; // как вернуть обычные функции; null — запись не идёт
+  let dice = null; // холст с кубиками
   let extra = null; // что ещё рассказать экранам, см. tell()
 
   // Что изменилось с прошлого куска.
@@ -142,10 +143,15 @@ export function createMirror({ send }) {
     return [[a, b, c, d, e, f], PEN.state.map((name) => (typeof pen[name] === 'object' ? null : pen[name]))];
   }
 
+  /** Следим ли за пером этого холста. Спрашивают об этом тысячи раз в секунду: без видеокарты и кубики рисует перо. */
+  function heeds(canvas) {
+    if (canvas === dice) return false; // что на нём, рассказывает view
+    if (art.has(canvas)) art.get(canvas).clean = false; // и на холсте, которого сейчас нет на странице, тоже
+    return known.has(canvas) && !blank.has(canvas);
+  }
+
   /** Перо двинулось. move — что оно сделало; null — этого не описать. */
   function draw(canvas, move) {
-    if (art.has(canvas)) art.get(canvas).clean = false; // и на холсте, которого сейчас нет на странице, тоже
-    if (!known.has(canvas) || canvas.id === 'dice' || blank.has(canvas)) return; // кубики слышно и так: что на них, рассказывает view
     const list = pens.get(canvas) || [];
     if (!list.length) pens.set(canvas, list);
     if (move && list.length < MANY) list.push(move);
@@ -325,6 +331,7 @@ export function createMirror({ send }) {
 
   function start() {
     clean();
+    dice = document.getElementById('dice');
     eye.observe(document.body, { childList: true, attributes: true, characterData: true, subtree: true });
     eye.observe(document.documentElement, { attributes: true });
     const back = [];
@@ -347,7 +354,7 @@ export function createMirror({ send }) {
       if (!real) return;
       const plain = PEN.moves.includes(name);
       pen[name] = function (...args) {
-        draw(this.canvas, plain && args.every((one) => typeof one !== 'object' || Array.isArray(one)) ? [name].concat(args.map(short)) : null);
+        if (heeds(this.canvas)) draw(this.canvas, plain && args.every((one) => typeof one !== 'object' || Array.isArray(one)) ? [name].concat(args.map(short)) : null);
         return real.apply(this, args);
       };
       back.push(() => (pen[name] = real));
@@ -356,7 +363,7 @@ export function createMirror({ send }) {
       const real = Object.getOwnPropertyDescriptor(pen, name);
       Object.defineProperty(pen, name, Object.assign({}, real, {
         set(value) {
-          draw(this.canvas, typeof value === 'object' ? null : ['=', name, short(value)]);
+          if (heeds(this.canvas)) draw(this.canvas, typeof value === 'object' ? null : ['=', name, short(value)]);
           real.set.call(this, value);
         },
       }));
