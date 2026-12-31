@@ -35,11 +35,13 @@ export const auction = {
     let lot = 0;
     let stage = 'wait';
     let offers = [];
+    let drafts = []; // набрали на колесе, а «Поставить» не нажали: выйдет время — поставим за них
 
     function ask() {
       lot++;
       stage = 'bid';
       offers = players.map(() => null);
+      drafts = players.map(() => null);
       box.className = 'lot';
       found.textContent = '';
       note.textContent = t('Коробка {n} из {all}', { n: lot, all: LOTS });
@@ -60,6 +62,7 @@ export const auction = {
     async function open() {
       if (stage !== 'bid') return;
       stage = 'open';
+      offers = offers.map((offer, i) => offer || drafts[i]);
       scene.calmFuse();
       scene.changed();
       players.forEach(({ i }) => scene.seat(i, format(score[i]), ''));
@@ -105,14 +108,22 @@ export const auction = {
 
     function after() {
       if (lot < LOTS && purse.some((left) => left >= STEP)) ask();
-      else scene.after(400, () => scene.finish(ranking(score)));
+      else scene.after(400, () => scene.finish(ranking(score, score.some(Boolean))));
     }
+
+    const fits = (i, sum) => stage === 'bid' && sum >= 0 && sum <= purse[i];
+    const round = (sum) => Math.round(sum / STEP) * STEP;
 
     return {
       start: ask,
+      /** Что сейчас на колесе: [какая коробка, сколько монет]. */
+      keys(i, [when, sum]) {
+        if (when !== lot || !fits(i, sum) || (drafts[i] && drafts[i].sum === round(sum))) return;
+        drafts[i] = { sum: round(sum), time: Date.now() };
+      },
       act(i, { do: what, sum, time }) {
-        if (what !== 'bid' || stage !== 'bid' || !(sum >= 0 && sum <= purse[i])) return;
-        offers[i] = { sum: Math.round(sum / STEP) * STEP, time: Number(time) || 0 };
+        if (what !== 'bid' || !fits(i, sum)) return;
+        offers[i] = { sum: round(sum), time: Number(time) || 0 };
         scene.seat(i, '✓', 'done');
         scene.sound.mark(true, 1);
         scene.changed();
@@ -131,7 +142,13 @@ export const auction = {
 
     function build(purse) {
       key.root.innerHTML = `<div class="purse"><i>${COIN}</i><b></b></div>`;
-      wheel = createWheel(key.root, { from: 0, to: purse / STEP, value: 0, show: (v) => format(v * STEP), on: label });
+      wheel = createWheel(key.root, {
+        from: 0, to: purse / STEP, value: 0, show: (v) => format(v * STEP),
+        on(v) {
+          key.keys([lot, v * STEP]);
+          label();
+        },
+      });
       const row = document.createElement('div');
       row.innerHTML = '<button class="key white bidkey"><b></b></button>';
       [bid] = row.children;
