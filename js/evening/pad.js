@@ -27,6 +27,8 @@ const WAYS = ['snow', 'yellow', 'pink']; // цвета дорог на разв�
 const EDGE = 1.5; // поля маленькой карты в шагах
 
 const random = (a, b) => a + Math.random() * (b - a);
+/** Число не отрывается от своих слов, когда строка переносится. */
+const whole = (text) => text.replace(/ (?=\d)/g, '\u00a0').replace(/(\d) /g, '$1\u00a0');
 
 /** Всё как у других джойстиков, см. README. */
 export function createEveningPad(kit) {
@@ -299,7 +301,7 @@ export function createEveningPad(kit) {
     choose(ways.map(([cell, lane], k) => {
       const road = map.lanes[lane], entry = lane >= 0 && road.from === at, toll = entry ? road.toll : 0;
       const price = toll && (coins < toll ? t('Нужно {n} монеты', { n: toll }) : t('Вход: {n} монеты', { n: toll }));
-      const hint = !entry ? t('До финиша: {n}', { n: left(map, cell) + 1 }) : [price || THEME_HINTS[road.theme](), road.more < 0 ? t('короче на {n}', { n: -road.more }) : road.more > 0 ? t('длиннее на {n}', { n: road.more }) : ''].filter(Boolean).join(' · ');
+      const hint = !entry ? t('До финиша: {n}', { n: left(map, cell) + 1 }) : [price || THEME_HINTS[road.theme](), road.more < 0 ? t('короче на {n}', { n: -road.more }) : road.more > 0 ? t('длиннее на {n}', { n: road.more }) : ''].filter(Boolean).map(whole).join(' · ');
       return { off: coins < toll, html: `<i class="turnoff ${WAYS[k]}"></i><b>${lane >= 0 ? THEME_NAMES[road.theme]() : t('Главная дорога')}</b><span>${hint}</span><em></em>` };
     }), 'roads');
     const here = map.spots[at];

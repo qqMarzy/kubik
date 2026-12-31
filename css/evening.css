@@ -208,6 +208,20 @@
   display: none;
 }
 
+/* Дорога уходит под самый край экрана, и без подложки код комнаты терялся бы на её клетках. */
+.evening-tv[data-stage='road'] ~ .reminder {
+  top: calc(var(--u) * 1.8);
+  right: calc(var(--u) * 1.6);
+}
+
+.evening-tv[data-stage='road'] ~ .reminder > span {
+  display: inline-block;
+  padding: calc(var(--u) * 0.5) calc(var(--u) * 1.4);
+  border-radius: calc(var(--u) * 2);
+  background: rgba(23, 15, 48, 0.5);
+  color: var(--flash);
+}
+
 /* Полоска времени не должна закрывать надпись. */
 .evening-tv[data-stage='road'] .fuse,
 .evening-tv[data-stage='cast'] .fuse {

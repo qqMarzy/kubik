@@ -58,6 +58,7 @@ export function createEveningTv({ view, calm, root, changed, tell }) {
   let shaking = null; // кубик трясут в телефоне: как это прекратить
   let peeking = null; // показываем всю карту по просьбе: куда вернуться
   let counted = 0; // сколько шагов осталось
+  let cover = { half: 0, low: 0 }; // надпись наверху: половина её ширины и где она кончается
   let note = { n: 0, sums: [], why: '' }; // последняя раздача монет: её покажут и телефоны
   let result = { places: [], gains: [] };
   let idols = []; // картинки фигурок
@@ -116,13 +117,17 @@ export function createEveningTv({ view, calm, root, changed, tell }) {
 
   /** Строка наверху: кто ходит и что делает. */
   function say(big, small = '', hue = '') {
+    const [name, line] = status.children;
     status.className = `status${big ? '' : ' away'}${hue ? ` hue-${hue}` : ''}`;
+    cover.low = 0;
     if (!big) return;
-    if (status.children[0].textContent !== big) {
-      status.children[0].textContent = big;
+    if (name.textContent !== big) {
+      name.textContent = big;
       pop(status, 260);
     }
-    status.children[1].textContent = small;
+    line.textContent = small;
+    cover = { half: Math.max(name.offsetWidth, line.offsetWidth) / 2, low: status.offsetTop + status.offsetHeight };
+    road.onLook();
   }
 
   /** Что происходит у того, чей ход. */
@@ -159,11 +164,16 @@ export function createEveningTv({ view, calm, root, changed, tell }) {
     timers.push(setTimeout(() => el.remove(), 1300));
   }
 
-  /** Счётчик шагов держится над фишкой. */
+  /**
+   * Счётчик шагов держится над фишкой. Когда видна вся карта, фишка бывает у самого верха, и он ушёл бы за надпись:
+   * чем глубже он под ней, тем дальше отъезжает вбок, пока не выйдет из-под неё совсем.
+   */
   road.onLook = () => {
     if (!counted || turn < 0 || !road.men()[turn]) return;
-    const { x, y, up } = road.men()[turn], spot = road.spot(x, y, up + 1.45);
-    steps.style.transform = `translate(${spot.x.toFixed(1)}px,${spot.y.toFixed(1)}px)`;
+    const { x, y, up } = road.men()[turn], spot = road.spot(x, y, up + 1.45), k = u(), mid = innerWidth / 2;
+    const off = Math.abs(spot.x - mid), deep = Math.max(0, cover.low - (spot.y - 9 * k)); // 9 — ширина счётчика
+    const far = Math.max(off, Math.min(off + deep * 6, cover.half + 6 * k)), left = mid + (spot.x < mid ? -far : far);
+    steps.style.transform = `translate(${left.toFixed(1)}px,${Math.max(spot.y, 10.5 * k).toFixed(1)}px)`;
   };
 
   function countDown(n) {
