@@ -207,7 +207,7 @@ export function createTycoonPad({ view, calm, root, act, cheers, headline }) {
     if (scene === 'hand') document.body.classList.toggle('covered', town);
     else document.body.classList.remove('covered');
     const chat = scene === 'wait' || (scene === 'over' && !root.classList.contains('won'));
-    if (chat && cheers.parentNode !== panel) panel.append(cheers);
+    if (chat && cheers.parentNode !== panel) panel.insertBefore(cheers, actions);
     cheers.hidden = !chat;
 
     if (scene === 'hand') {

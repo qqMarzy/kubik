@@ -580,6 +580,10 @@
   display: none;
 }
 
+.marathon-pad[data-stage='over'] .actions {
+  min-height: 0;
+}
+
 .marathon-pad.won .words h2 {
   color: var(--one);
 }

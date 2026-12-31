@@ -1452,14 +1452,15 @@
 }
 
 .tycoon-pad[data-scene='wait'] .actions,
-.tycoon-pad[data-scene='air'] .actions {
+.tycoon-pad[data-scene='air'] .actions,
+.tycoon-pad[data-scene='over'] .actions {
   min-height: 0;
 }
 
-/* Под кнопками ещё и ряд реакций. */
+/* Над кнопками ещё и ряд реакций. */
 .tycoon-pad[data-scene='wait'] .actions .key,
 .tycoon-pad[data-scene='over'] .actions .key {
-  margin-bottom: 13px;
+  margin-top: 13px;
 }
 
 .tycoon-pad .actions .key b {
