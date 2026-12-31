@@ -816,11 +816,16 @@ console.log(`Таблица: ${THROWS.length} бросков, отпечаток
 
 // ---------- 14 ----------
 {
-  // Все css загружены сразу, поэтому правило просто про «.won» из одной игры испортит экран другой.
+  // Все css загружены сразу, поэтому правило просто про «.won» из одной игры испортит экран другой. Мини-игры живут в одном
+  // файле, но и там у каждой свой раздел: общее имя у двух игр однажды закрыло кнопки «Блефа».
   const folder = new URL('../css/', import.meta.url), names = {}, bare = {};
-  const SHARED = ['value', 'first', 'key', 'tile', 'seat', 'seats', 'name', 'cheers', 'cheer', 'words', 'panel', 'tally', 'actions', 'call', 'choice', 'crown', 'icon', 'bar', 'info', 'gain', 'stamp', 'sheet', 'middle', 'kept', 'ring', 'spark', 'setup', 'track', 'deeds', 'lit', 'tv', 'reminder', 'card', 'folk', 'fuse', 'aloft', 'badge', 'picks', 'plane', 'podium', 'tag', 'touch', 'marathon-pad', 'float', 'of-7', 'of-8'];
-  readdirSync(folder).filter((file) => file.endsWith('.css') && file !== 'repaint.css').forEach((file) => {
-    const text = readFileSync(new URL(file, folder), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const SHARED = ['value', 'first', 'key', 'tile', 'seat', 'seats', 'name', 'cheers', 'cheer', 'words', 'panel', 'tally', 'actions', 'call', 'choice', 'crown', 'icon', 'bar', 'info', 'gain', 'stamp', 'sheet', 'middle', 'kept', 'ring', 'spark', 'setup', 'track', 'deeds', 'lit', 'tv', 'reminder', 'card', 'folk', 'fuse', 'aloft', 'badge', 'picks', 'plane', 'podium', 'tag', 'touch', 'marathon-pad', 'light-pad', 'float', 'of-7', 'of-8', 'wheel', 'laid', 'grid', 'answers'];
+  const read = (file) => readFileSync(new URL(file, folder), 'utf8');
+  const [, ...games] = read('marathon-games.css').split(/\/\* -{10} (.+?) -{10} \*\//), sections = [];
+  for (let i = 0; i < games.length; i += 2) if (!games[i].startsWith('Телефон')) sections.push([`marathon-games.css, «${games[i]}»`, games[i + 1]]);
+  if (sections.length < 25) fail(`css: разделов мини-игр только ${sections.length}`);
+  readdirSync(folder).filter((file) => file.endsWith('.css') && !['repaint.css', 'marathon-games.css'].includes(file)).map((file) => [file, read(file)]).concat(sections).forEach(([file, css]) => {
+    const text = css.replace(/\/\*[\s\S]*?\*\//g, '');
     (text.match(/[^{}]+(?=\{)/g) || []).forEach((group) => group.split(',').map((one) => one.trim()).forEach((selector) => {
       (selector.match(/\.[a-z][\w-]*/gi) || []).forEach((name) => ((names[name.slice(1)] = names[name.slice(1)] || new Set()).add(file)));
       const first = selector.match(/^\.([a-z][\w-]*)(?:[:\s>].*)?$/i);

@@ -36,7 +36,7 @@ export const tower = {
     const size = Math.min(1.25, wide / 27); // на тесных участках всё мельче
     const site = scene.add('<div class="site"></div>');
     const plots = players.map((one) => {
-      const el = scene.add(`<div class="plot hue-${one.hue}"><div class="pile"><i class="base"></i></div><div class="crane"><i></i></div><b></b></div>`, site);
+      const el = scene.add(`<div class="parcel hue-${one.hue}"><div class="pile"><i class="base"></i></div><div class="crane"><i></i></div><b></b></div>`, site);
       el.style.width = `calc(var(--u) * ${wide})`;
       const [pile, crane, label] = el.children;
       return { el, pile, crane, label, stack: [], load: null, phase: scene.random(0, 6), speed: scene.random(1.7, 1.95), view: 0, shown: 0, falling: [] };

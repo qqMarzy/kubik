@@ -430,13 +430,13 @@
   justify-content: center;
 }
 
-.plot {
+.parcel {
   position: relative;
   height: 100%;
   overflow: hidden;
 }
 
-.plot::before {
+.parcel::before {
   content: '';
   position: absolute;
   top: 0;
@@ -1802,8 +1802,6 @@
   min-height: 90px;
 }
 
-/* ---------- Телефон положили набок ---------- */
-
 /* ---------- Сброс ---------- */
 
 .dump-tv .place,
@@ -2199,6 +2197,8 @@
   text-align: center;
   white-space: normal;
 }
+
+/* ---------- Телефон положили набок ---------- */
 
 @media (max-height: 540px) and (min-aspect-ratio: 1/1) {
   .marathon-pad .bluff-pad {
