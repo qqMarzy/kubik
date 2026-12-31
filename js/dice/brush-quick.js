@@ -182,7 +182,7 @@ export function createQuickBrush(canvas, camera, colors, events) {
       gl.viewport(0, 0, camera.width, camera.height);
       gl.clear(gl.COLOR_BUFFER_BIT);
       stage.glows(waves);
-      spread(dice.map(stage.shadeOf).concat(pawns.map((pawn) => crew.shadeOf(pawn))));
+      stage.onTable(() => spread(dice.map(stage.shadeOf).concat(pawns.map((pawn) => crew.shadeOf(pawn)))));
       stage.glows(marks);
       sheet.stamp(list);
       return more;

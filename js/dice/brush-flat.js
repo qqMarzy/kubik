@@ -279,8 +279,14 @@ export function createFlatBrush(canvas, camera, colors) {
       pen.clearRect(0, 0, camera.width, camera.height);
       waves.forEach(drawLine);
       if (part !== 'body') {
+        pen.save();
+        pen.beginPath();
+        pen.rect(0, 0, camera.width, camera.height - camera.floor); // на кнопки тени не заходят, см. stage.js
+        pen.rect(0, camera.height - camera.floor, camera.wall, camera.floor);
+        pen.clip();
         dice.forEach((die) => drawShadow(CORNERS.map((c) => world(die, c)), die.size, raised(die.y - HALF * die.size)));
         pawns.forEach((pawn) => drawShadow([].concat(...shapeOf(pawn).balls.map(([y, r]) => ring(r * 0.8, y).map((p) => world(pawn, p)))), pawn.size, raised(pawn.y), 0.036));
+        pen.restore();
       }
       marks.forEach(drawLine);
       if (part === 'shade') return;

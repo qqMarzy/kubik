@@ -33,7 +33,7 @@ export function createLudo({ view, calm }) {
     <div class="duo"></div>
     <div class="ground"><button class="call" aria-hidden="true" tabindex="-1"></button></div>
     <div class="duo"></div>
-    <div class="tray"><button class="call" data-t-label aria-label="Бросить кубик"></button></div>
+    <div class="tray"><p class="tally"></p><button class="call" data-t-label aria-label="Бросить кубик"></button></div>
     <div class="ask"></div>
     <footer class="panel">
       <p class="tally"></p>
@@ -45,6 +45,7 @@ export function createLudo({ view, calm }) {
   translate(root);
   const [bar, above, field, below, tray, ask, panel] = root.children;
   const headline = bar.children[1], tally = panel.children[0];
+  const [hint, call] = tray.children; // подсказка — над кубиком: под ним он бы её закрыл
   const [rollKey, extraKey] = panel.querySelectorAll('.key');
   const sheet = document.getElementById('rules');
 
@@ -58,12 +59,18 @@ export function createLudo({ view, calm }) {
   let shown = ''; // чьи плитки на экране
 
   const seats = [];
-  const table = createTable({ view, calm, root, places, tray: () => tray.getBoundingClientRect(), seat: (i) => seats[i], onChange: render });
+  const table = createTable({ view, calm, root, places, tray: rink, seat: (i) => seats[i], onChange: render });
+
+  /** Где катится кубик: между подсказкой и кнопкой, и ни на ту, ни на другую он заехать не должен. */
+  function rink() {
+    const { left, width, height } = tray.getBoundingClientRect(), { bottom: top } = hint.getBoundingClientRect();
+    return { left, top, width, height: height && rollKey.getBoundingClientRect().top - 4 - top };
+  }
 
   function places() {
     // Пока партии нет, места для броска на экране тоже нет.
-    const { height: under } = tray.getBoundingClientRect(), { left, top, width, height } = field.getBoundingClientRect();
-    return { field: { left, top, width, height }, unit: Math.min(under ? under / 1.9 : 60, width / 6.4, 66), tilt: 64, far: 30 };
+    const { height: under } = rink(), { left, top, width, height } = field.getBoundingClientRect();
+    return { field: { left, top, width, height }, unit: Math.min(under ? under / 2.5 : 60, width / 6.4, 66), tilt: 64, far: 30, keys: under ? rollKey.getBoundingClientRect() : null };
   }
 
   const playerName = (i) => t('Игрок {n}', { n: i + 1 });
@@ -134,11 +141,11 @@ export function createLudo({ view, calm }) {
 
     fillKey(extraKey, over ? t('Сменить игроков') : '', '', !locked);
     if (over) {
-      tally.textContent = `${t('Победа!')} ${players[best].name}`;
+      hint.textContent = `${t('Победа!')} ${players[best].name}`;
       fillKey(rollKey, t('Ещё раз'), '', !locked);
       return;
     }
-    tally.textContent = {
+    hint.textContent = {
       ready: chancePhrase(game) || t('Нажми, чтобы бросить'),
       choose: locked ? '' : t('Выбери фишку'),
       stuck: t('Ходить нечем'),
@@ -196,8 +203,8 @@ export function createLudo({ view, calm }) {
   extraKey.addEventListener('click', () => table.game && table.game.phase === 'over' && !table.locked && table.reset(preview().players));
 
   // Бросить можно касанием кубика и места вокруг него, а выбрать фишку — касанием её самой.
-  tray.children[0].addEventListener('pointerdown', (event) => event.isPrimary && !event.button && rollDie({ x: event.clientX, y: event.clientY }));
-  tray.children[0].addEventListener('click', (event) => event.detail === 0 && table.roll());
+  call.addEventListener('pointerdown', (event) => event.isPrimary && !event.button && rollDie({ x: event.clientX, y: event.clientY }));
+  call.addEventListener('click', (event) => event.detail === 0 && table.roll());
   field.children[0].addEventListener('pointerdown', (event) => {
     if (!event.isPrimary || event.button || !table.offered.length) return;
     const piece = table.board.pick(event.clientX, event.clientY);

@@ -170,7 +170,7 @@ export function createHandful(view, total, { calm = false, crew = null } = {}) {
       const e = smooth(k);
       const mix = (a, b) => a + (b - a) * e;
       const { from, to } = zoom;
-      view.aim({
+      view.aim(k === 1 ? to : {
         x: mix(from.x, to.x),
         y: mix(from.y, to.y),
         unit: from.unit * (to.unit / from.unit) ** e,

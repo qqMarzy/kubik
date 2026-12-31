@@ -67,8 +67,10 @@ export function createGlBrush(canvas, camera, colors, events, lazy = false) {
       gl.clear(gl.COLOR_BUFFER_BIT);
       stage.glows(waves);
       if (part !== 'body') {
-        if (pawns.length) crew.shade(pawns, false, colors.shade);
-        drawShadows(dice);
+        stage.onTable(() => {
+          if (pawns.length) crew.shade(pawns, false, colors.shade);
+          drawShadows(dice);
+        });
       }
       stage.glows(marks);
       if (part === 'shade') return false;

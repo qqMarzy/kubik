@@ -111,13 +111,13 @@ export function createBoard({ view, calm, root }) {
    * пикселях; tilt — наклон камеры, far — расстояние до неё в клетках: чем ближе, тем сильнее
    * дальний край сужается. Возвращает камеру, см. aim в render.js.
    */
-  function fit(rect, { unit, tilt = 62, far = 34 }) {
+  function fit(rect, { unit, tilt = 62, far = 34, keys }) {
     let aim = null;
     let x = rect.left + rect.width / 2, y = rect.top + rect.height / 2;
     cell = Math.min(rect.width, rect.height) / (2 * Math.max(...rim.map(([x]) => x - 5)));
     for (let i = 0; i < 5; i++) {
       scale = cell / unit;
-      aim = { x, y, unit, far: far * scale, tilt };
+      aim = { x, y, unit, far: far * scale, tilt, keys };
       view.aim(aim);
       const { x0, x1, y0, y1 } = extent();
       if (i < 4) cell *= Math.min(rect.width / (x1 - x0), rect.height / (y1 - y0));

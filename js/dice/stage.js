@@ -88,6 +88,23 @@ export function createStage(canvas, camera, colors, { onLost, onBack }, sources,
       return [Math.min(die.x, sx) - r, Math.min(die.z, sz) - r, Math.max(die.x, sx) + r, Math.min(Math.max(die.z, sz) + r, camera.far * 0.6)];
     },
 
+    /** Нарисовать тени: только на столе, на кнопки под ним они не заходят. Кнопки сбоку — слева от них стол идёт до самого низа. */
+    onTable(draw) {
+      const { width, height, floor, wall } = camera;
+      if (!floor) {
+        draw();
+        return;
+      }
+      gl.enable(gl.SCISSOR_TEST);
+      gl.scissor(0, floor, width, height - floor);
+      draw();
+      if (wall) {
+        gl.scissor(0, 0, wall, floor);
+        draw();
+      }
+      gl.disable(gl.SCISSOR_TEST);
+    },
+
     /** Цвета, погашен ли кубик и его соседи: они бросают на него тень. У фишки цвет свой. */
     dress(at, die, others = []) {
       gl.uniform3fv(at.uTable, bright.table);

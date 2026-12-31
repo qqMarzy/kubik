@@ -17,14 +17,14 @@ const TIRED = 9000; // мс: дольше кубик в руке не трясу
 const LOOK = 260; // мс, чтобы увидеть, что выпало, если ход всё равно один…
 const STUCK = 850; // …и если ходить нечем
 const FEAST = 1300; // столько на экране надпись «Ам!»
-const DEEP = 1.75; // ширин кубика: между бортиками теснее кубик упрётся в них и ляжет криво
+const DEEP = 1.55; // ширин кубика: между бортиками теснее кубик упрётся в них и ляжет криво
 
 const random = (a, b) => a + Math.random() * (b - a);
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 
 /**
  * root — весь экран; places() — где что лежит: { field — место для доски, unit — ширина
- * кубика, tilt, far }; tray(i) — где бросает игрок i, прямоугольник на экране; seat(i) — его
+ * кубика, tilt, far, keys }; tray(i) — где бросает игрок i, прямоугольник на экране; seat(i) — его
  * плитка; pads — у каждого свой телефон, и до броска кубик не на столе, а там;
  * onChange() — что-то изменилось: пора обновить надписи и сохранить.
  */
@@ -52,11 +52,11 @@ export function createTable({ view, calm, root, places, tray, seat, pads = false
   // ---------- Где что лежит ----------
 
   function layout() {
-    const { field, unit, tilt, far } = places();
+    const { field, unit, tilt, far, keys } = places();
     if (!field.width) return;
     if (game) crowd = game.players.length;
     board.lay(crowd);
-    aim = board.fit(field, { unit, tilt, far });
+    aim = board.fit(field, { unit, tilt, far, keys });
     root.style.setProperty('--die-width', `${unit}px`);
     if (game) room = roomOf(game.turn);
   }
@@ -67,9 +67,10 @@ export function createTable({ view, calm, root, places, tray, seat, pads = false
     const [a, b] = [view.spotAt(left, top), view.spotAt(left + width, top)];
     const [c, d] = [view.spotAt(left, top + height), view.spotAt(left + width, top + height)];
     const far = a.z + 0.45, more = Math.max(0, DEEP - (c.z - far)); // дальний край ближе: там кубик закрывал бы плитки
+    const back = pads ? 0.4 : 1; // места мало — прибавляем его больше к ближнему краю, а когда там кнопка — только к дальнему
     // Сбоку от доски кубик виден чуть наискось, и верх его ближе к краю экрана, чем низ.
     const [e, f] = [view.spotAt(left, top + height, 1), view.spotAt(left + width, top + height, 1)];
-    return { x0: Math.max(a.x, c.x, e.x), x1: Math.min(b.x, d.x, f.x), z0: far - more * 0.4, z1: c.z + more * 0.6 };
+    return { x0: Math.max(a.x, c.x, e.x), x1: Math.min(b.x, d.x, f.x), z0: far - more * back, z1: c.z + more * (1 - back) };
   }
 
   /** Середина места, где бросают. */

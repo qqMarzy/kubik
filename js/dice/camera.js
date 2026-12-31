@@ -4,20 +4,22 @@ import { HALF } from './physics.js';
 
 export const TILT = 64; // обычный наклон в градусах: 90 — ровно сверху
 const LAMP = [-0.28, 0.84, -0.3]; // где лампа, в расстояниях до камеры
+const MARGIN = 40; // пикселей: поле слева от кнопок уже этого — значит, они во всю ширину
 
 export function createCamera() {
-  // Всё в пикселях холста, ось y вверх; ratio — сколько их в одном пикселе страницы.
-  const camera = { ratio: 1, width: 1, height: 1, top: 1, cx: 0, cy: 0, focus: 1, unit: 1, far: 9, sin: 1, cos: 0, lamp: [0, 1, 0] };
+  // Всё в пикселях холста, ось y вверх; ratio — сколько их в одном пикселе страницы;
+  // ниже строки floor и правее столбца wall теней нет.
+  const camera = { ratio: 1, width: 1, height: 1, top: 1, cx: 0, cy: 0, focus: 1, unit: 1, far: 9, sin: 1, cos: 0, lamp: [0, 1, 0], floor: 0, wall: 0 };
   let target = { x: 0, y: 0, unit: 1, far: 9 };
 
   /**
    * Куда смотрит камера, всё в пикселях страницы: x и y — где на экране середина
    * стола, unit — ширина кубика, far — расстояние до камеры в ширинах кубика; tilt —
-   * наклон, если он особенный.
+   * наклон, если он особенный; keys — где под кубиками начинаются кнопки, { left, top }: тени на них не заходят.
    */
   function aim(next) {
     target = next;
-    const { x, y, unit, far, tilt = TILT } = next;
+    const { x, y, unit, far, tilt = TILT, keys } = next;
     camera.sin = Math.sin((tilt * Math.PI) / 180);
     camera.cos = Math.cos((tilt * Math.PI) / 180);
     camera.cx = x * camera.ratio;
@@ -26,6 +28,8 @@ export function createCamera() {
     camera.far = far;
     camera.focus = camera.unit * far;
     camera.lamp = LAMP.map((v) => v * far);
+    camera.floor = keys ? Math.min(Math.max(Math.round(camera.top - keys.top * camera.ratio), 0), camera.height) : 0;
+    camera.wall = keys && keys.left > MARGIN ? Math.round(keys.left * camera.ratio) : 0;
   }
 
   /** Точка мира → пиксели холста, расстояние до камеры и ширина кубика там. */

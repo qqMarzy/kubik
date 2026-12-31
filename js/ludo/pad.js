@@ -308,6 +308,18 @@ export function createLudoPad({ view, calm, root, act, cheers, headline }) {
       say(turn === me ? t('Твой ход!') : t('Ходит {name}', { name: players[turn].name }), lost ? t('Не в сети, ждём') : happening[phase]);
       if (lost && !play.busy) fillKey(rollKey, t('Передать ход дальше'), '', !sent);
     }
+    brink();
+  }
+
+  /** Тень кубика кончается у края того, что под ним: кнопки или реакций. Пусто — ложится, как есть. */
+  function brink() {
+    if (!aim) return;
+    const { left, top } = panel.getBoundingClientRect(), empty = cheers.hidden && rollKey.hidden;
+    const keys = empty ? null : { left, top: top + parseFloat(getComputedStyle(panel).paddingTop) };
+    if (JSON.stringify(aim.keys || null) === JSON.stringify(keys)) return;
+    aim = Object.assign({}, aim, { keys });
+    view.aim(aim);
+    hand.redraw();
   }
 
   /** Чем запомнится эта партия тебе. */
