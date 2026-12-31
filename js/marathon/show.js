@@ -260,9 +260,9 @@ export function createShow({ view, calm, root, changed, tell, moods = {} }) {
     });
     await pause(calm ? 0 : 380);
     if (me !== life) return;
-    const order = standing(totals);
-    put(order, (i) => rankIn(totals, i));
-    rows[order[0]].classList.add('first');
+    const order = standing(totals), some = totals.some(Boolean); // очков ещё ни у кого нет — нет и первого
+    put(order, (i) => (some ? rankIn(totals, i) : '–'));
+    if (some) rows[order[0]].classList.add('first');
     label((i) => format(totals[i]));
     sound.whoosh(0.08);
     await linger(BOARD * 0.55);

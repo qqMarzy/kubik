@@ -105,8 +105,8 @@ export const hilo = {
         ask();
         return;
       }
-      // Кто продержался дольше, тот выше; дошедшие до конца делят первое место.
-      scene.finish(ranking(players.map(({ i }) => out[i] || 99)));
+      // Кто продержался дольше, тот выше; дошедшие до конца делят первое место. Ошиблись все сразу — делить нечего.
+      scene.finish(ranking(players.map(({ i }) => out[i] || 99), out.some((at) => at !== 1)));
     }
 
     return {

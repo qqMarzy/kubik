@@ -65,7 +65,7 @@ export const brave = {
           scene.seat(i, taken[i] ? `+${format(taken[i])}` : '0', taken[i] ? 'done' : 'out');
         });
         scene.changed();
-        scene.after(1700, () => (round < ROUNDS ? light() : scene.finish(ranking(total))));
+        scene.after(1700, () => (round < ROUNDS ? light() : scene.finish(ranking(total, total.some(Boolean)))));
       });
     }
 

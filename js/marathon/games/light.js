@@ -63,7 +63,7 @@ export const light = {
     function end() {
       if (!running) return;
       running = false;
-      scene.finish(ranking(list.map(({ at, done }) => (done ? 1e4 - done : at))));
+      scene.finish(ranking(list.map(({ at, done }) => (done ? 1e4 - done : at)), list.some(({ at }) => at > 0)));
     }
 
     return {

@@ -20,8 +20,11 @@ const REST = 1; // …а остальным
 /** Очки за место: 0 — не участвовал. Мини-игра вдвое дороже перебивки, последняя — ещё вдвое. */
 export const points = (place, short, last) => (place ? (PRIZES[place - 1] || REST) * (short ? 1 : 2) * (last ? 2 : 1) : 0);
 
-/** Места по числам: чем больше, тем выше; у равных место одно на всех. null — не участвовал. */
-export const ranking = (scores) => scores.map((mine) => (mine === null ? 0 : 1 + scores.filter((other) => other !== null && other > mine).length));
+/**
+ * Места по числам: чем больше, тем выше; у равных место одно на всех. null — не участвовал.
+ * won — хоть у кого-то что-то вышло: если нет, то и первого места не будет ни у кого.
+ */
+export const ranking = (scores, won = true) => scores.map((mine) => (mine === null || !won ? 0 : 1 + scores.filter((other) => other !== null && other > mine).length));
 
 /** Перетасовать копию списка. */
 export function shuffle(list, random = Math.random) {

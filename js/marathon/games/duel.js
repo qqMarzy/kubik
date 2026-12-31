@@ -136,7 +136,7 @@ export const duel = {
       bell.className = 'gong';
       bell.children[1].textContent = '';
       scene.changed();
-      scene.after(2000, () => (round < ROUNDS ? lay() : scene.finish(ranking(score))));
+      scene.after(2000, () => (round < ROUNDS ? lay() : scene.finish(ranking(score, score.some(Boolean)))));
     }
 
     return {

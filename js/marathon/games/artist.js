@@ -82,7 +82,7 @@ export const artist = {
       await scene.wait(2100);
       players.forEach(({ i }) => scene.seat(i, format(score[i]), ''));
       if (turn < order.length - 1) draw();
-      else scene.finish(ranking(score));
+      else scene.finish(ranking(score, score.some(Boolean)));
     }
 
     return {

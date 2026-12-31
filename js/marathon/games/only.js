@@ -92,7 +92,7 @@ export const only = {
       scene.after(wait + 1500, () => {
         scene.changed();
         if (round < ROUNDS) ask();
-        else scene.finish(ranking(total));
+        else scene.finish(ranking(total, total.some(Boolean)));
       });
     }
 

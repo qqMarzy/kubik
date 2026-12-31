@@ -722,6 +722,7 @@ console.log(`Таблица: ${THROWS.length} бросков, отпечаток
 
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   if (!same(ranking([5, 9, 9, null, 1]), [3, 1, 1, 0, 4])) fail('места по счёту считаются неверно');
+  if (!same(ranking([0, 0, null], false), [0, 0, 0])) fail('ни у кого ничего не вышло, а место есть');
   if (!same([1, 2, 3, 4, 8, 0].map((n) => points(n, true, false)), [5, 3, 2, 1, 1, 0])) fail('очки за перебивку не те');
   if (points(1, false, false) !== 10 || points(1, false, true) !== 20 || points(0, false, true) !== 0) fail('очки за мини-игру не те');
   if (!same(standing([3, 7, 7, 1]), [1, 2, 0, 3])) fail('порядок в таблице не тот');

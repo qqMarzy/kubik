@@ -112,7 +112,7 @@ export const treasure = {
       players.forEach(({ i }) => jump(i, home(i)));
       await scene.wait(650);
       if (round < ROUNDS && gone.filter((v) => !v).length > n / 2) ask();
-      else scene.finish(ranking(money));
+      else scene.finish(ranking(money, money.some(Boolean)));
     }
 
     return {

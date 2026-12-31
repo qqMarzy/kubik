@@ -45,7 +45,8 @@ export function createMarathonPad(kit) {
         if (navigator.vibrate) navigator.vibrate(place === 1 ? [40, 60, 40, 60, 120] : 30);
         pop(title, 380);
       }
-      say(place ? `${t('{n}-е место', { n: place })}${gain ? ` +${gain}` : ''}` : def.title(), `${plural('Всего {n} очко|Всего {n} очка|Всего {n} очков', play.totals[i])} · ${t('{n}-е место', { n: rank(i) })}`);
+      const all = plural('Всего {n} очко|Всего {n} очка|Всего {n} очков', play.totals[i]);
+      say(place ? `${t('{n}-е место', { n: place })}${gain ? ` +${gain}` : ''}` : def.title(), play.totals.some(Boolean) ? `${all} · ${t('{n}-е место', { n: rank(i) })}` : all);
       chat(true);
     } else if (play.stage === 'over') {
       const best = rank(i) === 1;
