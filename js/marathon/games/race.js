@@ -31,7 +31,8 @@ export const race = {
     const bets = players.map(() => -1);
     // У каждого свой характер: рывки случайные, поэтому лидеры меняются.
     const list = RUNNERS.map(() => ({ at: 0, base: scene.random(0.93, 1.07), pace: 1, change: 0, done: 0 }));
-    let running = false;
+    let running = false; // забег начался: ставки больше не принимаются, даже когда все добежали
+    let over = false;
 
     /** Чьи ставки на бегуне: цветные кружки в начале дорожки. */
     function showBets() {
@@ -77,7 +78,7 @@ export const race = {
         if (players.every((one) => !one.on || bets[one.i] >= 0) && scene.left > 2.5) scene.timer(2.5, go);
       },
       frame(passed) {
-        if (!running) return;
+        if (!running || over) return;
         const front = Math.max(...list.map(({ at }) => at));
         list.forEach((one, k) => {
           if (!one.done) {
@@ -102,7 +103,7 @@ export const race = {
           scene.changed();
           // Пришли все, на кого ставили, — ждать остальных незачем.
           if (bets.every((bet) => list[bet].done)) {
-            running = false;
+            over = true;
             scene.after(900, end);
           }
         });
