@@ -69,8 +69,11 @@ export const pairs = {
       }).join('')}</div>${wave().worth ? '<b>×2</b>' : ''}</div>`;
     }
 
+    /** Больше карт не будет. */
+    const spent = () => round + 1 >= all || !deck.length;
+
     function next() {
-      if (round + 1 >= all || !deck.length) {
+      if (spent()) {
         end();
         return;
       }
@@ -148,7 +151,7 @@ export const pairs = {
       stage = 'over';
       card = null;
       scene.changed();
-      const places = ranking(score);
+      const places = ranking(score, score.some(Boolean));
       places.forEach((place, i) => scene.seat(i, undefined, place === 1 ? 'lead' : ''));
       scene.after(1300, () => scene.finish(places));
     }
@@ -178,7 +181,7 @@ export const pairs = {
         right.push([scene.clamp(Number(time) || Date.now(), card.opened, Date.now()), i, id]);
         if (right.length === 1) scene.after(players.length > 1 ? DOUBT : 0, settle);
       },
-      state: () => ({ stage, round, taker }),
+      state: () => ({ stage, round, taker, last: spent() }),
       own,
       relabel: caption,
     };
@@ -195,8 +198,11 @@ export const pairs = {
     let seen = -1;
     let frozen = 0;
     let words = 0; // до какого времени висит важная надпись
+    let last = false; // эта карта последняя…
+    let over = false; // …и её уже забрали
 
-    const free = () => Date.now() >= Math.max(frozen, words);
+    const free = () => !over && Date.now() >= Math.max(frozen, words);
+    const soon = () => (last ? '' : t('Сейчас будет новая'));
 
     keys.forEach((button, k) => {
       const pick = () => {
@@ -221,11 +227,11 @@ export const pairs = {
         words = Date.now() + 1200;
         key.sound.gain(400, 0);
         key.buzz([40, 50, 90]);
-        key.say(t('Карта твоя!'), t('Сейчас будет новая'));
+        key.say(t('Карта твоя!'), soon());
       } else if (how === 'slow') {
         words = Date.now() + 1000;
         key.buzz(30);
-        key.say(t('Кто-то успел раньше'), t('Сейчас будет новая'));
+        key.say(t('Кто-то успел раньше'), soon());
       } else {
         frozen = Date.now() + BLOCK;
         grid.classList.add('frozen');
@@ -262,8 +268,12 @@ export const pairs = {
     return {
       show(mini, own) {
         take(own);
-        if (!mini || !free()) return;
-        if (mini.stage === 'show') key.say(mini.taker >= 0 ? t('Карту берёт {name}', { name: key.names[mini.taker] }) : t('Никто не нашёл'), t('Сейчас будет новая'));
+        if (!mini) return;
+        last = Boolean(mini.last);
+        over = mini.stage === 'over';
+        if (over) key.rest(t('Карт больше нет!'), t('Смотри на телевизор'));
+        if (!free()) return;
+        if (mini.stage === 'show') key.say(mini.taker >= 0 ? t('Карту берёт {name}', { name: key.names[mini.taker] }) : t('Никто не нашёл'), soon());
         else key.say(t('Найди такую же'), t('Одна из них есть и на телевизоре'));
       },
       tell: take,

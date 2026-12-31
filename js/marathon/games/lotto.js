@@ -1,6 +1,6 @@
 // Мини-игра «Лото»: карточка в телефоне, бочонки на телевизоре. Проспал своё число — вместо него придёт другое.
 
-import { shuffle } from '../plan.js';
+import { ranking, shuffle } from '../plan.js';
 import { block } from '../plane.js';
 import { format, t } from '../../lang.js';
 
@@ -84,7 +84,7 @@ export const lotto = {
       const full = players.map(({ i }) => count(i));
       // Закрыли поровну — выше тот, кто успел раньше.
       const score = full.map((many, i) => (many === SIDE * SIDE ? 1e15 - last[i] : many));
-      const places = score.map((mine) => 1 + score.filter((other) => other > mine).length);
+      const places = ranking(score, full.some(Boolean));
       places.forEach((place, i) => place === 1 && scene.seat(i, undefined, 'lead'));
       scene.sound.six();
       scene.after(1700, () => scene.finish(places));
@@ -136,6 +136,7 @@ export const lotto = {
     const [grid] = key.root.children, keys = Array.from(grid.children);
     let card = []; // минус — уже закрыто
     let open = [];
+    let live = true; // карточку ещё никто не закрыл
     let frozen = 0;
     let marked = new Set(); // отметили сами, а телевизор ещё не ответил
 
@@ -147,7 +148,7 @@ export const lotto = {
 
     keys.forEach((button, k) => button.addEventListener('pointerdown', () => {
       const num = card[k];
-      if (!num || num < 0 || marked.has(num) || Date.now() < frozen) return;
+      if (!live || !num || num < 0 || marked.has(num) || Date.now() < frozen) return;
       key.act({ do: 'mark', num });
       if (open.includes(num)) {
         marked.add(num);
@@ -167,12 +168,16 @@ export const lotto = {
       }, BLOCK);
     }));
 
-    const say = () => Date.now() >= frozen && key.say(t('Закрыто: {n} из {all}', { n: card.filter((num) => num < 0 || marked.has(num)).length, all: SIDE * SIDE }), t('Следи за бочонками'));
+    function say() {
+      const done = t('Закрыто: {n} из {all}', { n: card.filter((num) => num < 0 || marked.has(num)).length, all: SIDE * SIDE });
+      if (!live) key.rest(t('Смотри на телевизор'), done);
+      else if (Date.now() >= frozen) key.say(done, t('Следи за бочонками'));
+    }
 
     return {
       show(mini, own) {
         if (!mini || !own.card) return;
-        open = mini.open;
+        ({ open, live } = mini);
         if (String(card) !== String(own.card)) {
           own.card.forEach((num, k) => {
             if (card.length && Math.abs(num) !== Math.abs(card[k])) keys[k].animate([{ transform: 'scaleX(0)' }, { transform: 'none' }], 260);
@@ -180,11 +185,12 @@ export const lotto = {
           card = own.card;
           marked = new Set(Array.from(marked).filter((num) => card.includes(num)));
         }
+        if (!live) marked.clear(); // не успели: телевизор эти числа уже не засчитает
         paint();
         say();
       },
       tell({ slept }) {
-        if (!slept) return;
+        if (!slept || !live) return;
         key.buzz([40, 40, 100]);
         key.sound.wrong();
         key.say(t('Число {n} укатилось!', { n: slept }), t('Вместо него новое'));

@@ -1,7 +1,7 @@
 // Мини-игра «Сброс»: у всех одинаковые карты, только перемешаны. Кидать их в общие стопки можно
 // всем сразу: подошёл цвет или число — карта ушла. Кто первым остался без карт, тот и победил.
 
-import { shuffle } from '../plan.js';
+import { ranking, shuffle } from '../plan.js';
 import { plural, t } from '../../lang.js';
 
 const COLORS = ['red', 'blue', 'green', 'yellow'];
@@ -122,7 +122,7 @@ export const dump = {
       scene.changed();
       // Кто избавился от всех карт, тот выше остальных, а раньше — ещё выше.
       const score = players.map(({ i }) => (done[i] ? 1e15 - done[i] : -left(i)));
-      const places = score.map((mine) => 1 + score.filter((other) => other > mine).length);
+      const places = ranking(score, score.some((mine) => mine > -TOTAL));
       places.forEach((place, i) => scene.seat(i, undefined, place === 1 ? 'lead' : ''));
       scene.after(1700, () => scene.finish(places));
     }
@@ -182,12 +182,17 @@ export const dump = {
     let throws = 0;
     let hand = [];
     let left = TOTAL;
+    let live = true; // ещё никто не сбросил всё
     let seen = -1; // сколько наших бросков телевизор уже разобрал
     let frozen = 0;
     let words = 0; // до какого времени висит важная надпись
 
     const hint = () => t('Подойдёт тот же цвет или то же число');
-    const say = () => Date.now() >= Math.max(frozen, words) && key.say(left ? plural('Осталась {n} карта|Осталось {n} карты|Осталось {n} карт', left) : t('Карт больше нет!'), left ? hint() : '');
+    function say() {
+      const many = left ? plural('Осталась {n} карта|Осталось {n} карты|Осталось {n} карт', left) : t('Карт больше нет!');
+      if (!live) key.rest(t('Смотри на телевизор'), many);
+      else if (Date.now() >= Math.max(frozen, words)) key.say(many, left ? hint() : '');
+    }
 
     function put(slot, card) {
       if (hand[slot] === card) return;
@@ -205,7 +210,7 @@ export const dump = {
 
     function drop(slot) {
       const card = hand[slot];
-      if (!card || thrown[slot] || Date.now() < frozen) return;
+      if (!live || !card || thrown[slot] || Date.now() < frozen) return;
       const id = (thrown[slot] = base + ++throws);
       slots[slot].classList.add('gone');
       key.act({ do: 'drop', slot, card, id });
@@ -257,6 +262,12 @@ export const dump = {
       say();
     }
 
-    return { show: (mini, own) => take(own), tell: take };
+    return {
+      show(mini, own) {
+        live = Boolean(mini && mini.live);
+        take(own);
+      },
+      tell: take,
+    };
   },
 };

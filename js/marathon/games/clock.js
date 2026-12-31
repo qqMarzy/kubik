@@ -81,6 +81,7 @@ export const clock = {
         scene.sound.mood = 3;
         scene.changed();
         scene.after(SEEN + 500, () => {
+          if (!live) return; // все нажали раньше, и на часах уже ответ
           face.classList.add('dark');
           digits.textContent = '?';
         });

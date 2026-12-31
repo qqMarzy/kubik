@@ -116,7 +116,7 @@ export const cups = {
 
     async function open() {
       if (stage !== 'ask') return;
-      stage = 'open';
+      stage = 'lift'; // стаканчики ещё поднимаются: телефон не должен сказать раньше телевизора
       scene.changed();
       marks.forEach((el, at) => (el.innerHTML = players.filter(({ i }) => picks[i] === at).map(({ hue }) => `<i class="hue-${hue}"></i>`).join('')));
       await scene.wait(500);
@@ -134,11 +134,12 @@ export const cups = {
         scene.fx.pop(x, y);
         scene.sound.gain(300, 0);
       } else scene.sound.fall();
+      stage = 'open';
       scene.changed();
       await scene.wait(1500);
       await lift(list, 0, 260);
       if (round < ROUNDS) play();
-      else scene.finish(ranking(right.map((count, i) => count * 1e6 - spent[i]))); // поровну — выше тот, кто отвечал быстрее
+      else scene.finish(ranking(right.map((count, i) => count * 1e6 - spent[i]), right.some(Boolean))); // поровну — выше тот, кто отвечал быстрее
     }
 
     return {
@@ -176,16 +177,19 @@ export const cups = {
         choice.show(id, () => true);
       },
     });
+    let told = 0; // в каком раунде уже дрогнул
     return {
       show(mini, own) {
         if (!mini) return;
         choice.show(mini.stage === 'show' ? -1 : own.pick, () => mini.stage !== 'ask' || own.pick >= 0);
         if (mini.stage === 'show') key.say(t('Следи за шариком!'), t('Раунд {n} из {all}', { n: mini.round, all: ROUNDS }));
         else if (mini.stage === 'ask') key.say(own.pick < 0 ? t('Под каким он?') : t('Есть!'), own.pick < 0 ? t('Кто быстрее, тот и выше') : t('Ждём остальных'));
+        else if (mini.stage === 'lift') key.say(t('Под каким он?'), t('Смотри на телевизор'));
         else {
           const good = own.pick === mini.answer;
           key.say(good ? t('Верно!') : t('Мимо!'), t('Угадано: {n}', { n: mini.right[key.i] }));
-          key.buzz(good ? [40, 50, 40] : 120);
+          if (told !== mini.round) key.buzz(good ? [40, 50, 40] : 120);
+          told = mini.round;
         }
       },
     };

@@ -19,10 +19,14 @@ export const tap = {
   tv(scene) {
     const { players } = scene;
     const track = createTrack(scene, players.map((one) => ({ parts: pawnOf(one), tag: one.name })));
-    const taps = players.map(() => 0), shown = players.map(() => 0), done = players.map(() => 0);
+    const taps = players.map(() => 0), shown = players.map(() => 0), done = players.map(() => 0), places = players.map(() => 0);
     let began = 0;
+    let over = false;
 
     function end() {
+      if (over) return;
+      over = true;
+      scene.changed();
       const score = taps.map((count, i) => (done[i] ? 1e6 - done[i] : count));
       scene.finish(ranking(score.map((v) => v || null)));
     }
@@ -34,7 +38,7 @@ export const tap = {
       },
       keys(i, [count]) {
         const most = ((Date.now() - began) / 1000 + 0.5) * HUMAN;
-        if (began && count > taps[i]) taps[i] = Math.min(count, most, GOAL);
+        if (began && !over && count > taps[i]) taps[i] = Math.min(count, most, GOAL);
       },
       frame(passed) {
         players.forEach((one, i) => {
@@ -43,7 +47,8 @@ export const tap = {
           track.show(i, shown[i] / GOAL, passed);
           if (shown[i] < GOAL || done[i]) return;
           done[i] = Date.now() - began;
-          const place = done.filter(Boolean).length;
+          const place = (places[i] = done.filter(Boolean).length);
+          scene.changed();
           scene.seat(i, t('{n}-е место', { n: place }), place === 1 ? 'lead' : 'done');
           const { x, y } = track.plane.spot(track.plane.w - 0.8, i + 0.5, 0.8);
           scene.fx.pop(x, y);
@@ -52,6 +57,7 @@ export const tap = {
           if (place >= players.filter(({ on }) => on).length) scene.after(500, end);
         });
       },
+      state: () => ({ places, over }),
     };
   },
 
@@ -66,8 +72,11 @@ export const tap = {
       },
     });
     return {
-      show() {
-        key.say(t('Жми!'), t('Чем чаще, тем быстрее'));
+      show(mini) {
+        const place = mini && mini.places[key.i];
+        if (place) key.rest(t('{n}-е место', { n: place }), t('Смотри на телевизор'));
+        else if (mini && mini.over) key.rest(t('Время вышло'), t('Смотри на телевизор'));
+        else key.say(t('Жми!'), t('Чем чаще, тем быстрее'));
       },
     };
   },

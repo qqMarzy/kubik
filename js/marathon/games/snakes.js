@@ -111,6 +111,12 @@ export const snakes = {
       show(one);
     }
 
+    /** Этот раунд последний? Раз стал, таким и останется. */
+    function last() {
+      const spent = Date.now() - began;
+      return round >= 5 || spent > TIME || (round >= 3 && spent > TIME / 3);
+    }
+
     function check() {
       if (!live || list.filter(({ on }) => on).length > 1) return;
       live = false;
@@ -121,9 +127,9 @@ export const snakes = {
         scene.sound.six();
       }
       scene.changed();
-      const enough = round >= 3 && Date.now() - began > TIME / 3;
+      const enough = last();
       scene.after(1500, () => {
-        if (enough || round >= 5 || Date.now() - began > TIME) scene.finish(ranking(score));
+        if (enough) scene.finish(ranking(score));
         else {
           players.forEach(({ i }) => scene.seat(i, undefined, ''));
           lay();
@@ -178,7 +184,7 @@ export const snakes = {
           check();
         }
       },
-      state: () => ({ round, live, on: list.map(({ on }) => on), score }),
+      state: () => ({ round, live, on: list.map(({ on }) => on), score, last: last() }),
     };
   },
 
@@ -188,15 +194,15 @@ export const snakes = {
     return {
       show(mini) {
         if (!mini) return;
-        const on = mini.on[key.i] !== false, now = `${mini.round}${on}`;
-        if (now === shown) return;
+        const on = mini.on[key.i] !== false, now = `${mini.round}${on}`, fresh = now !== shown;
+        const mine = t('Твой счёт: {n}', { n: mini.score[key.i] });
         shown = now;
         if (on) {
-          key.wake();
-          key.say(t('Раунд {n}', { n: mini.round }), t('Твой счёт: {n}', { n: mini.score[key.i] }));
+          if (fresh) key.wake();
+          key.say(t('Раунд {n}', { n: mini.round }), mine);
         } else {
-          key.buzz([60, 40, 120]);
-          key.rest(t('Бум!'), t('Скоро новый раунд'));
+          if (fresh) key.buzz([60, 40, 120]);
+          key.rest(t('Бум!'), mini.last ? mine : t('Скоро новый раунд'));
         }
       },
       tell: ({ hit }) => hit && key.buzz(90),

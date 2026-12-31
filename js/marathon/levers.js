@@ -45,28 +45,29 @@ export function createLevers({ view, calm, root, act, wire, cheers, headline }) 
   /** Открыть рычаги мини-игры; i — какой я по счёту среди тех, кто играет. */
   function open(def, i) {
     close();
-    const { play } = now;
+    const { play } = now, mine = (mini = { def, half: null });
+    // У мини-игры мог остаться таймер. Рычагов уже нет, на экране место и очки — и трогать их он не должен.
+    const still = (fn) => (...args) => mini === mine && fn(...args);
     zone.className = `zone ${def.id}-pad`;
-    mini = { def, half: null };
-    mini.half = def.pad({
-      root: zone, view, calm, sound, say, chat, i,
+    mine.half = def.pad({
+      root: zone, view, calm, sound, say: still(say), chat: still(chat), i,
       n: play.ids.length, names: play.names,
       hues: play.hues.map((hue) => (HUES.includes(hue) ? hue : HUES[0])), // цвет бывает и в разметке: чужого там быть не должно
       act: (what) => act(Object.assign({ time: Math.round(wire.now()) }, what, { at: play.step })), // at занят: по нему видно, что нажатие от этой игры
-      keys: (list) => wire.keys(list && [play.step % 1000].concat(list)),
+      keys: still((list) => wire.keys(list && [play.step % 1000].concat(list))),
       now: wire.now,
-      buzz: (time) => navigator.vibrate && navigator.vibrate(time),
+      buzz: still((time) => navigator.vibrate && navigator.vibrate(time)),
       /** Рычаги больше не нужны: выбываешь или уже выбор сделан. */
-      rest(big, small = '') {
+      rest: still((big, small = '') => {
         zone.classList.add('off');
         wire.keys(null);
         say(big, small);
         chat(true);
-      },
-      wake() {
+      }),
+      wake: still(() => {
         zone.classList.remove('off');
         chat(false);
-      },
+      }),
     });
   }
 
