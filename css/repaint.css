@@ -417,13 +417,13 @@
 }
 
 .repaint .grid .key,
-.repaint .six .key {
+.repaint .pip-keys .key {
   --paint: url(#paint-plum);
 }
 
 .repaint .grid .key[aria-pressed='true'],
 .repaint .grid.pairs .was,
-.repaint .six .key[aria-pressed='true'] {
+.repaint .pip-keys .key[aria-pressed='true'] {
   --paint: url(#paint-citron);
 }
 

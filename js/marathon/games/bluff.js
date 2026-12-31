@@ -204,9 +204,9 @@ export const bluff = {
     const { view, calm } = key;
     key.root.innerHTML = `<div class="tray"></div>
       <div class="now"></div>
-      <div class="offer"><div class="wheelbox"></div><div class="six">${[1, 2, 3, 4, 5, 6].map((v) => `<button class="key" data-value="${v}" aria-label="${v}">${face(v)}</button>`).join('')}</div>
+      <div class="offer"><div class="wheelbox"></div><div class="pip-keys">${[1, 2, 3, 4, 5, 6].map((v) => `<button class="key" data-value="${v}" aria-label="${v}">${face(v)}</button>`).join('')}</div>
       <div class="answers"><button class="key white bidkey"><b>${t('Ставлю')}</b></button><button class="key tomato bidkey"><b>${t('Не верю!')}</b></button></div></div>`;
-    const [tray, now, offer] = key.root.children, [slot, six, answers] = offer.children, [up, no] = answers.children;
+    const [tray, now, offer] = key.root.children, [slot, pips, answers] = offer.children, [up, no] = answers.children;
     const hand = createHandful(view, DICE, { calm });
     let mini = null;
     let round = 0;
@@ -229,7 +229,7 @@ export const bluff = {
     function paint() {
       const mine = mini.stage === 'bid' && mini.turn === key.i;
       const can = mine && wheel && higher(wheel.value, value, mini.bid);
-      Array.from(six.children).forEach((el, k) => el.setAttribute('aria-pressed', String(k + 1 === value)));
+      Array.from(pips.children).forEach((el, k) => el.setAttribute('aria-pressed', String(k + 1 === value)));
       up.disabled = !can;
       no.disabled = !mine || !mini.bid;
       offer.classList.toggle('wait', !mine);
@@ -237,7 +237,7 @@ export const bluff = {
       if (mini.bid) now.firstElementChild.textContent = mini.bid[0];
     }
 
-    Array.from(six.children).forEach((el, k) => el.addEventListener('pointerdown', () => {
+    Array.from(pips.children).forEach((el, k) => el.addEventListener('pointerdown', () => {
       value = k + 1;
       key.sound.mark(true, value);
       paint();

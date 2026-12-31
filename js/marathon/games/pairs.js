@@ -63,7 +63,7 @@ export const pairs = {
     /** Картинки по кругу и одна в середине, все чуть разные и повёрнуты как попало. */
     function build(icons) {
       const start = scene.random(0, 6.28), turn = scene.random(0, 6.28);
-      return `<div class="six ${wave().id}"><div>${icons.map((icon, k) => {
+      return `<div class="pairs-card ${wave().id}"><div>${icons.map((icon, k) => {
         const a = start + (k * 2 * Math.PI) / SIDE, far = k === SIDE ? 0 : 32.5, size = k === SIDE ? scene.random(26, 30) : scene.random(23, 29);
         return `<i style="left:${(50 + far * Math.cos(a)).toFixed(1)}%;top:${(50 + far * Math.sin(a)).toFixed(1)}%;width:${size.toFixed(1)}%;margin:${(-size / 2).toFixed(1)}%"><em style="transform:rotate(${(((turn + k * 2.4) % 6.28) * 57.3 - 180).toFixed(0)}deg)">${ICONS[icon]}</em></i>`;
       }).join('')}</div>${wave().worth ? '<b>×2</b>' : ''}</div>`;
