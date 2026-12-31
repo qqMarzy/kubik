@@ -77,6 +77,7 @@ export function createPad({ view, calm }) {
   let taken = false; // место открыли в другой вкладке
   let state = null; // последнее, что сказал телевизор
   let page = ''; // какая страница открыта в body
+  let chose = false; // ведущий только что выбрал игру: её настройки должны оказаться на виду
   let pads = {}; // джойстики игр, которые уже открывали
   let pad = null;
   let hurt = null; // на каком шаге партии сломался джойстик, см. mend()
@@ -414,9 +415,11 @@ export function createPad({ view, calm }) {
       <ul class="crew"></ul>
       <div class="paused" hidden><p><b></b><span></span></p><button class="key citron"><b>${t('Продолжить')}</b></button></div>
       <div class="settings"></div>
-      <p class="message" role="status"></p>
-      <button class="key white start"><b>${t('Начать')}</b></button>`)) {
-      body.insertBefore(cheers, body.lastElementChild);
+      <div class="launch">
+        <p class="message" role="status"></p>
+        <button class="key white start"><b>${t('Начать')}</b></button>
+      </div>`)) {
+      chose = false;
       cheers.hidden = false;
       const input = body.querySelector('.name');
       input.addEventListener('change', () => {
@@ -433,6 +436,7 @@ export function createPad({ view, calm }) {
         const button = event.target.closest('button');
         if (!button) return;
         const { game: id, key, value } = button.dataset;
+        chose = Boolean(id) && id !== state.game;
         guest.act(id ? { do: 'game', id } : { do: 'set', key, value: Number(value) });
       });
       body.querySelector('.crew').addEventListener('click', (event) => {
@@ -483,7 +487,13 @@ export function createPad({ view, calm }) {
       <div class="choice${named ? ' named' : ''}" role="group" aria-label="${ask()}">
         ${values.map((value) => `<button class="key" data-key="${key}" data-value="${value}" aria-pressed="${state.options[key] === value}"><b>${print(value)}</b>${hint ? `<span>${hint(value, total)}</span>` : ''}</button>`).join('')}
       </div>`).join('')}`;
-    if (fresh(settings, rows)) settings.innerHTML = rows;
+    const redrawn = fresh(settings, rows);
+    if (redrawn) settings.innerHTML = rows;
+
+    // Ведущему нужна под рукой кнопка «Начать», а остальным под надписью — реакции.
+    const launch = body.querySelector('.launch'), below = host ? launch : null;
+    launch.classList.toggle('mine', host);
+    if (cheers.parentNode !== body || cheers.nextElementSibling !== below) body.insertBefore(cheers, below);
 
     const enough = total >= game.min, many = total > game.max;
     const leader = state.people.find((person) => person.id === guest.owner.id);
@@ -494,6 +504,12 @@ export function createPad({ view, calm }) {
     const start = body.querySelector('.start');
     start.hidden = !host;
     start.disabled = !enough || many;
+
+    // Выбрали игру, а её настройки ушли под «Начать»: поднимаем их на вид.
+    if (!redrawn || !chose) return;
+    chose = false;
+    const hidden = settings.getBoundingClientRect().bottom + parseFloat(getComputedStyle(launch).marginTop) - launch.getBoundingClientRect().top;
+    if (hidden > 0) body.scrollTop += hidden;
   }
 
   function showGame(mine) {
@@ -522,8 +538,9 @@ export function createPad({ view, calm }) {
       place.className = `play ${game.id}-pad`;
       root.append(place);
       const act = (what) => guest && guest.act(what);
+      const top = (text, hot) => pad && pad.place === place && title(text, hot); // закрываясь, джойстик наверху ничего не меняет
       try {
-        pads[game.id] = Object.assign(game.createPad({ view, calm, root: place, act, wire, cheers, headline: title }), { place });
+        pads[game.id] = Object.assign(game.createPad({ view, calm, root: place, act, wire, cheers, headline: top }), { place });
       } catch (error) {
         place.remove();
         throw error;

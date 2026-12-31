@@ -57,8 +57,8 @@
   filter: var(--paint) drop-shadow(0 var(--deep) 0 var(--side)) drop-shadow(0 5px 6px rgba(23, 15, 48, 0.32));
 }
 
-.repaint .pad .start {
-  position: sticky;
+.repaint .pad .launch.mine::before {
+  filter: url(#paint-table);
 }
 
 .repaint .lobby .full {

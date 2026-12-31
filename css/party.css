@@ -743,6 +743,11 @@
   margin: 0 auto;
 }
 
+/* Строчка над реакциями к ним не липнет. */
+.tally:not(:empty) + .cheers {
+  margin-top: 10px;
+}
+
 .cheer {
   flex: 0 1 60px;
   min-width: 0;
@@ -1148,15 +1153,47 @@
   padding: 0 3px;
 }
 
-/* Если всё не поместилось, кнопка «Начать» остаётся на виду, а остальное можно прокрутить. */
-.pad .start {
-  position: sticky;
-  bottom: 0;
-  align-self: stretch;
+/* Если всё не поместилось, «Начать» остаётся на виду вместе с ответом, почему начать нельзя, а остальное уходит под них. */
+.pad .launch {
+  --fade: 14px;
+  width: 100%;
+  margin-top: var(--fade);
 }
 
-.pad .body > .start {
-  margin-top: 14px;
+.pad .launch.mine {
+  position: sticky;
+  z-index: 1;
+  bottom: 0;
+}
+
+/* Кнопка бывает и полупрозрачной: сквозь неё ничего просвечивать не должно. */
+.pad .launch.mine::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: calc(var(--fade) * -1);
+  right: -20px;
+  bottom: -7px;
+  left: -20px;
+  background: linear-gradient(transparent, var(--table) calc(var(--fade) * 0.6));
+  pointer-events: none;
+}
+
+.pad .launch .message {
+  margin: 0;
+}
+
+.pad .launch.mine .message {
+  min-height: 0;
+  margin-bottom: 10px;
+}
+
+.pad .launch.mine .message:empty {
+  margin: 0;
+}
+
+.pad .launch .start {
+  width: 100%;
 }
 
 .pad .body > .cheers {
@@ -1569,6 +1606,42 @@
   min-height: 0;
 }
 
+/* Айфон, пока видны панели браузера: четверо, все настройки и реакции помещаются в лобби без прокрутки. */
+@media (max-height: 760px) {
+  .pad[data-page='lobby'] .body {
+    padding-top: 6px;
+  }
+
+  .pad[data-page='lobby'] .seat.me {
+    height: 56px;
+  }
+
+  .pad[data-page='lobby'] .seat.me + .advice {
+    margin-top: 9px;
+  }
+
+  .crew {
+    margin-top: 10px;
+  }
+
+  .crew .seat {
+    height: 48px;
+    margin: 5px 6px;
+  }
+
+  .paused {
+    margin: 8px 0 12px;
+  }
+
+  .pad .settings .choice.wide {
+    margin-bottom: 12px;
+  }
+
+  .pad .body > .cheers {
+    margin-top: 10px;
+  }
+}
+
 @media (max-height: 660px) {
   .farkle-pad {
     padding-top: 2px;
@@ -1725,8 +1798,8 @@
     display: none;
   }
 
-  .pad .body > .start {
-    margin-top: 6px;
+  .pad .launch {
+    --fade: 8px;
   }
 
   .farkle-pad[data-scene='air'] .words,
