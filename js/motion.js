@@ -6,13 +6,14 @@ export const center = (rect) => ({ x: rect.left + rect.width / 2, y: rect.top + 
 
 /** Число в элементе el на глазах меняется от from до to; print(n) — как его писать. */
 export function count(el, from, to, print, done = () => {}) {
+  const unit = from % 50 || to % 50 ? 1 : 50; // очки Фаркла бегут круглыми, остальные числа — по одному
   const mine = {}; // если счёт начали заново, старый останавливается сам
   el.counting = mine;
   const start = performance.now();
   (function step(now) {
     if (el.counting !== mine) return;
     const k = calm ? 1 : Math.min(Math.max((now - start) / 420, 0), 1);
-    el.textContent = print(k < 1 ? Math.round((from + (to - from) * k) / 50) * 50 : to);
+    el.textContent = print(k < 1 ? Math.round((from + (to - from) * k) / unit) * unit : to);
     if (k < 1) {
       requestAnimationFrame(step);
       return;
