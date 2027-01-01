@@ -4,6 +4,8 @@ import { LANGS, lang, t } from './lang.js';
 import { sound } from './sound/sound.js';
 import { shake } from './party/shake.js';
 
+const VERSION = '1.2.0'; // та же, что в имени ветки: по ней видно, какой сайт открыт — для всех или пробный
+
 const SWITCHES = [
   { key: 'effects', name: () => t('Звуки'), state: (on) => (on ? t('включены') : t('выключены')) },
   { key: 'music', name: () => t('Музыка'), state: (on) => (on ? t('включена') : t('выключена')) },
@@ -58,7 +60,8 @@ function draw() {
     ${/iPhone|iPad/.test(navigator.userAgent) ? `<p class="small">${t('Включено, а не слышно? Проверь рычажок «Без звука» сбоку айфона')}</p>` : ''}
     ${tv ? `<h3>${t('Звук на телевизоре')}</h3>${switches(tv.on, 'tv', SWITCHES)}` : ''}
     ${tv && tv.locked ? `<p class="small">${t('Нажми ОК на пульте: без этого телевизор не даёт игре звучать')}</p>` : ''}
-    <div class="actions"><button class="key white" data-close autofocus><b>${t('Готово')}</b></button></div>`;
+    <div class="actions"><button class="key white" data-close autofocus><b>${t('Готово')}</b></button></div>
+    <p class="small">${t('Версия {n}', { n: VERSION })}</p>`;
 }
 
 sheet.addEventListener('click', async (event) => {

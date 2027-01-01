@@ -7,6 +7,7 @@
 // 5. Партии на 2–6 игроков идут по кругу и честно заканчиваются.
 // 6. В коде нет опечаток, из-за которых страница не откроется, и слов, которых не знают
 //    браузеры телевизоров 2020 года, а правила безопасности страницы (CSP) не отстали от неё самой.
+//    Версия та же, что в имени ветки.
 // 7. QR-код рисуется правильно, а телевизор и телефоны слышат друг друга, не слушают записок с разметкой и не
 //    читают чужого личного.
 // 8. Звуки без перегруза и щелчков по краям; музыке есть чем сыграть каждую ноту, темы чередуются и
@@ -30,7 +31,7 @@
 // 20. Другие телевизоры показывают ровно то же, что основной, а без них он ничего не записывает. Чужая картинка ничего
 //     не запустит, а кубиков «Блефа» в ней нет до вскрытия, см. check-screens.mjs.
 
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
@@ -257,6 +258,11 @@ console.log(`Таблица: ${THROWS.length} бросков, отпечаток
     if (early.has(file) !== page.includes(`"${file}"`)) fail(early.has(file) ? `${file} нет в modulepreload` : `${file} грузят позже, в modulepreload он лишний`);
   }
   for (const [, file] of page.matchAll(/modulepreload" href="([^"]+)"/g)) if (!files.includes(file)) fail(`modulepreload: файла ${file} нет`);
+
+  // Ветка обновления называется по версии: 1.2.0v-comfort. У main и старых веток номера в имени нет, сверять не с чем.
+  const [, version] = readFileSync(new URL('js/settings.js', root), 'utf8').match(/^const VERSION = '(\d+\.\d+\.\d+)';/m) || [];
+  const [, branch = version] = (existsSync(new URL('.git/HEAD', root)) ? readFileSync(new URL('.git/HEAD', root), 'utf8') : '').match(/refs\/heads\/(\d+\.\d+\.\d+)v-/) || [];
+  if (!version || branch !== version) fail(`версия в js/settings.js — ${version}, а ветка — ${branch}`);
 
   // Правила безопасности страницы: чужому скрипту нельзя, а свои скрипты и серверы никто не забыл.
   const rules = {}, [, policy = ''] = page.match(/Content-Security-Policy" content="([^"]+)"/) || [];

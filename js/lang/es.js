@@ -29,6 +29,7 @@ export default {
   'Звук': 'Sonido',
   'Звук на этом телефоне': 'Sonido en este móvil',
   'Звук на телевизоре': 'Sonido en el televisor',
+  'Версия {n}': 'Versión {n}',
   'Звуки': 'Sonidos',
   'включены': 'activados',
   'выключены': 'desactivados',

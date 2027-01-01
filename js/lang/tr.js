@@ -29,6 +29,7 @@ export default {
   'Звук': 'Ses',
   'Звук на этом телефоне': 'Bu telefondaki ses',
   'Звук на телевизоре': 'Televizyondaki ses',
+  'Версия {n}': 'Sürüm {n}',
   'Звуки': 'Sesler',
   'включены': 'açık',
   'выключены': 'kapalı',

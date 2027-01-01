@@ -543,6 +543,12 @@
   text-align: center;
 }
 
+/* Номер версии под кнопкой: нужен он редко. */
+.sheet .actions + .small {
+  margin: 14px 0 -6px;
+  opacity: 0.6;
+}
+
 .sheet .choice {
   margin-bottom: 18px;
 }
