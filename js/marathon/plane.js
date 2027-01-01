@@ -3,6 +3,8 @@
 //
 // Места на поле — в клетках: x слева направо от 0 до w, z от дальнего края к ближнему от 0 до d.
 
+import { power } from '../power.js';
+
 const THICK = 0.2; // толщина доски в клетках
 const SHIFT = [0.333, 0.357]; // куда и насколько уходит тень, когда фигура поднялась на клетку: лампа слева сзади
 
@@ -98,11 +100,11 @@ export function createPlane({ view, root, w, d, rect, tilt = 61, far = 2.8 * Mat
     },
 
     /**
-     * Обычный холст, который лежит на поле: рисовать на нём в клетках, как на плане. fine — точек в
-     * клетке. Возвращает { el, pen }.
+     * Обычный холст, который лежит на поле: рисовать на нём в клетках, как на плане. usual — точек в
+     * клетке, а на самом деле их столько, сколько по силам устройству. Возвращает { el, pen }.
      */
-    sheet(fine) {
-      const el = document.createElement('canvas');
+    sheet(usual) {
+      const el = document.createElement('canvas'), fine = Math.round(usual * power.pick([Math.min(window.devicePixelRatio || 1, 1.5), 1, 0.7]));
       el.className = 'sheet-on';
       el.width = Math.round(w * fine);
       el.height = Math.round(d * fine);
@@ -186,7 +188,7 @@ export function createFigure({ view, plane, parts, tag, aim }) {
     /** Нарисовать заново: первый раз или когда поменялся размер экрана. */
     dress() {
       const camera = aim(), unit = Math.max(4, Math.round(camera.unit));
-      const key = JSON.stringify([parts, unit, camera.tilt, Math.round(camera.far)]);
+      const key = JSON.stringify([parts, unit, camera.tilt, Math.round(camera.far), power.level]);
       if (!portraits.has(key)) {
         if (portraits.size > 60) portraits.clear();
         portraits.set(key, view.portrait(parts, Object.assign({}, camera, { unit })));

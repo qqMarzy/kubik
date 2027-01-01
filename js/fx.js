@@ -1,9 +1,14 @@
 // Праздник поверх экрана: конфетти, салют и пепел от сгоревших очков.
 //
 // Рисуется на своём холсте, а он есть, только пока что-нибудь летит. На телевизоре холст
-// вдвое мельче экрана: издалека не видно, а рисовать вчетверо легче.
+// обычно вдвое мельче экрана: издалека не видно, а рисовать вчетверо легче. Насколько мельче и
+// сколько конфетти — решает power.js.
 
-const MANY = 240; // больше частиц разом не бывает
+import { power } from './power.js';
+
+const MANY = [240, 240, 90]; // больше частиц разом не бывает
+const SHARE = [1, 1, 0.45]; // какая часть задуманного сыплется на самом деле
+const FINE = { tv: [1, 0.5, 0.4], phone: [2, 1.5, 1] }; // точек холста в пикселе страницы
 const GRAVITY = 1.5; // высот экрана в секунду за секунду
 const PARTY = ['citron', 'die', 'olive', 'die-side', 'tomato']; // названия цветов из css/style.css
 const ASH = ['die-side', 'wave', 'shade', 'ink'];
@@ -32,7 +37,7 @@ function open() {
   width = root.clientWidth;
   height = root.clientHeight;
   const tv = root.classList.contains('on-tv');
-  ratio = tv ? 0.5 : Math.min(window.devicePixelRatio || 1, 2);
+  ratio = tv ? power.pick(FINE.tv) : Math.min(window.devicePixelRatio || 1, power.pick(FINE.phone));
   unit = tv ? height * 0.021 : 10;
   canvas.width = Math.round(width * ratio);
   canvas.height = Math.round(height * ratio);
@@ -51,7 +56,7 @@ function close() {
 
 /** kind: 'card' — бумажка, 'pip' — точка с кубика, 'die' — сам кубик, 'rocket' — ракета. */
 function add(bit) {
-  if (bits.length >= MANY) bits.shift();
+  if (bits.length >= power.pick(MANY)) bits.shift();
   bits.push(Object.assign({
     kind: pick(['card', 'card', 'card', 'pip', 'die']),
     color: pick(PARTY),
@@ -67,10 +72,10 @@ function add(bit) {
   }, bit));
 }
 
-function burst(x, y, { count = 26, power = 0.62, up = 0, life = 1.7, colors = PARTY } = {}) {
-  const start = random(0, 7);
-  for (let i = 0; i < count; i++) {
-    const angle = start + (i / count) * Math.PI * 2, speed = height * power * random(0.35, 1);
+function burst(x, y, { count = 26, power: force = 0.62, up = 0, life = 1.7, colors = PARTY } = {}) {
+  const start = random(0, 7), many = Math.ceil(count * power.pick(SHARE));
+  for (let i = 0; i < many; i++) {
+    const angle = start + (i / many) * Math.PI * 2, speed = height * force * random(0.35, 1);
     add({ x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed - up * height, color: pick(colors), life: life * random(0.7, 1), drag: 2.4, fall: 0.55 });
   }
 }
@@ -104,6 +109,7 @@ function frame(now) {
   if (!canvas) return;
   const step = Math.min(Math.max(now - before, 0), 50) / 1000;
   before = now;
+  power.tick(now);
 
   clouds = clouds.filter((cloud) => {
     cloud.left -= step;
@@ -150,7 +156,7 @@ export const fx = {
   rain(seconds, rate = 56) {
     if (calm) return;
     open();
-    clouds.push({ left: seconds, rate, owed: 0 });
+    clouds.push({ left: seconds, rate: rate * power.pick(SHARE), owed: 0 });
   },
 
   /** Ракета из точки from взлетает в точку to и рассыпается; end() — когда хлопнула. */

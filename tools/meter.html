@@ -13,13 +13,18 @@
   <!--
     Приставка как есть, а наверху строка: сколько кадров в секунду рисует этот телевизор, пока других экранов нет и пока они
     подключены. Открыть на основном телевизоре вместо приставки, сыграть минуты три, подключить второй экран и сыграть ещё. Строку
-    видно только здесь: другим телевизорам она не уходит.
+    видно только здесь: другим телевизорам она не уходит. В конце строки — какой уровень графики игра выбрала для этого экрана.
   -->
   <iframe allow="fullscreen; screen-wake-lock; autoplay" allowfullscreen></iframe>
   <script type="module">
     const frame = document.querySelector('iframe'), SECOND = 1000, SKIP = 3; // столько секунд после перемены не считаем
     const sums = { alone: [], shown: [] }; // по секундам: сколько кадров успели
     let page = null, line = null, frames = 0, worst = 0, before = 0, pieces = 0, bytes = 0, quiet = 0, was = null, skip = SKIP;
+    /** Какой уровень графики выбрала себе игра и на какой ступени рисует кубики, см. js/power.js и js/dice/render.js. */
+    const graphics = () => {
+      const read = (key) => JSON.parse(page.localStorage.getItem(key)) || { level: -1 };
+      return `Графика: ${['полная', 'облегчённая', 'простая'][read('power').level] || 'обычная'}${read('brush').level >= 0 ? `, кубики — ступень ${read('brush').level}` : ''}`;
+    };
     const middle = (list) => (list.length ? (list.reduce((sum, one) => sum + one, 0) / list.length).toFixed(1) : '—');
 
     frame.src = `../${location.search}#tv`;
@@ -55,7 +60,7 @@
       const playing = page.document.visibilityState === 'visible' && !page.document.querySelector('#tv .lobby:not(.away)'); // приглашение стоит на месте: считать там нечего
       if (skip) skip--;
       else if (playing) sums[shown ? 'shown' : 'alone'].push(frames);
-      line.textContent = `Кадров в секунду: сейчас ${frames}, дольше всего ждали ${Math.round(worst)} мс. Без других экранов ${middle(sums.alone)} (${sums.alone.length} с), с ними ${middle(sums.shown)} (${sums.shown.length} с)${pieces ? `. Картинка: ${pieces} в секунду, ${(bytes / 1024).toFixed(0)} КБ` : ''}`;
+      line.textContent = `Кадров в секунду: сейчас ${frames}, дольше всего ждали ${Math.round(worst)} мс. Без других экранов ${middle(sums.alone)} (${sums.alone.length} с), с ними ${middle(sums.shown)} (${sums.shown.length} с)${pieces ? `. Картинка: ${pieces} в секунду, ${(bytes / 1024).toFixed(0)} КБ` : ''}. ${graphics()}`;
       frames = worst = pieces = bytes = 0;
     }, SECOND);
   </script>

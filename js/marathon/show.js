@@ -4,6 +4,7 @@
 import { SHORTS, MINIS } from './list.js';
 import { createScene } from './scene.js';
 import { format, t } from '../lang.js';
+import { power } from '../power.js';
 import { safely } from '../safe.js';
 import { CROWN, face, write } from '../art.js';
 import { fx } from '../fx.js';
@@ -113,6 +114,7 @@ export function createShow({ view, calm, root, changed, tell, moods = {} }) {
   function frame(time) {
     if (!now || !now.half.frame) return;
     beat = requestAnimationFrame(frame);
+    power.tick(time);
     const passed = Math.min(Math.max(0, time - before) / 1000, DROP);
     before = time;
     now.half.frame(passed, stage === 'play');

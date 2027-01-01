@@ -7,13 +7,14 @@
 
 import { createFigure } from '../marathon/plane.js';
 import { pawnOf } from '../dice/shapes.js';
+import { power } from '../power.js';
 import { paintMap } from './paint.js';
 
 const TILT = 50; // наклон камеры в градусах
 const FAR = 15; // расстояние до неё в ширинах кубика
 const STEP = 1.2; // шаг между клетками — тоже в них
 const EDGE = 1.9; // на сколько шагов холст выступает за крайние клетки
-const PIXELS = 7e6, SIDE = 4096; // больше на холсте карты не нужно
+const PIXELS = [7e6, 7e6, 3e6], SIDE = 4096; // больше на холсте карты не нужно; у слабого телевизора — ещё меньше, см. power.js
 const HOP = 0.3, TIME = 0.29; // прыжок: высота в шагах и секунды
 const SIZE = 0.62; // ширина подставки фигурки в шагах
 const CHASE = 0.26; // за сколько секунд камера почти догоняет фишку
@@ -143,6 +144,7 @@ export function createRoad({ view, calm, root, frame }) {
   }
 
   function tick(now) {
+    power.tick(now);
     const passed = Math.min(0.05, Math.max(0, now - before) / 1000);
     before = now;
     beat = requestAnimationFrame(tick);
@@ -221,7 +223,7 @@ export function createRoad({ view, calm, root, frame }) {
       aim = { x: next.x, y: next.y, unit: next.unit };
       road.aim();
       const wide = (map.width + 2 * EDGE) * pixels(), tall = (map.height + 2 * EDGE) * pixels();
-      const ratio = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(PIXELS / (wide * tall)), SIDE / wide, SIDE / tall);
+      const ratio = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(power.pick(PIXELS) / (wide * tall)), SIDE / wide, SIDE / tall);
       canvas.width = Math.round(wide * ratio);
       canvas.height = Math.round(tall * ratio);
       canvas.style.width = `${wide}px`;

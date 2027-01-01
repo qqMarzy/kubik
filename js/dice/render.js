@@ -12,6 +12,7 @@ import { createQuickBrush } from './brush-quick.js';
 import { createFlatBrush } from './brush-flat.js';
 import { createStudio } from './portrait.js';
 import { memory } from '../memory.js';
+import { power } from '../power.js';
 
 // От красивого к лёгкому: какая кисть, во сколько раз мельче холст и во сколько раз кадры
 // могут быть длиннее положенного, прежде чем пора рисовать проще. Пока картинка почти не
@@ -34,6 +35,7 @@ const MODEST = 2.1e6; // …а его видеокарте хватит и об�
 const HOPE = 1200; // столько ждём, что браузер вернёт отобранную видеопамять
 const KEEP = 24 * 60 * 60 * 1000; // столько помним, какая кисть этому экрану по силам
 const STILL = 400; // мс без новых кадров — кубики замерли
+const PORTRAIT = { tv: [2, 1, 0.8], phone: [2, 1.5, 1] }; // точек в пикселе у готовых картинок фигур, см. power.js
 
 const hex = (s) => [1, 3, 5].map((i) => parseInt(s.slice(i, i + 2), 16) / 255);
 
@@ -167,9 +169,13 @@ export function createRenderer(canvas, palette, { tv = false, onMove = () => {} 
     }, STILL);
   }
 
-  /** Нарисовать; если кисть ещё не закончила наводить красоту, она продолжит в следующих кадрах. */
+  /**
+   * Нарисовать; если кисть ещё не закончила наводить красоту, она продолжит в следующих кадрах. Пустой холст прячем: он во весь
+   * экран, и видеокарта накладывала бы его на страницу в каждом кадре мини-игры.
+   */
   function show() {
     let more = false;
+    canvas.style.visibility = [scene.dice, scene.pawns, scene.waves, scene.marks].some((list) => list.length) ? '' : 'hidden';
     try {
       more = brush.draw(scene);
     } catch (error) {
@@ -208,7 +214,7 @@ export function createRenderer(canvas, palette, { tv = false, onMove = () => {} 
     },
 
     /** Готовые картинки фигуры, см. portrait.js. aim — камера: { unit, tilt, far }. */
-    portrait: (parts, aim) => shoot(parts, Object.assign({ ratio: Math.min(window.devicePixelRatio || 1, tv ? 1 : 2) }, aim)),
+    portrait: (parts, aim) => shoot(parts, Object.assign({ ratio: Math.min(window.devicePixelRatio || 1, power.pick(tv ? PORTRAIT.tv : PORTRAIT.phone)) }, aim)),
 
     /** Видеопамять вернулась, нужно перерисовать. */
     onRestore: (fn) => (onRestore = fn),

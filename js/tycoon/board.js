@@ -6,6 +6,7 @@ import { CELLS } from './city.js';
 import { RIM, loadPictures, paintCity } from './paint.js';
 import { createFigure, warp } from '../marathon/plane.js';
 import { pawnOf } from '../dice/shapes.js';
+import { power } from '../power.js';
 
 const HALF_WAY = CELLS.length / 2;
 const PIXELS = 5e6; // больше точек на холсте не нужно
@@ -144,6 +145,7 @@ export function createBoard({ view, calm, root }) {
   const set = ({ man, x, z, up, squash, turn }) => man.put(x, z, up, { squash, turn });
 
   function tick(now) {
+    power.tick(now);
     moves = moves.filter((one) => {
       if (one.start === null) one.start = now;
       const k = calm ? 1 : Math.min(1, (now - one.start) / 1000 / one.time);

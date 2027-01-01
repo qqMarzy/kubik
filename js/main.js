@@ -19,6 +19,7 @@ import { renew } from './games.js';
 import { settings } from './settings.js';
 import { safely, sweep, within } from './safe.js';
 import { shade, stayAwake } from './awake.js';
+import { power } from './power.js';
 import { lang, t } from './lang.js';
 import { mixPaints } from './repaint.js';
 import './undo.js';
@@ -35,6 +36,7 @@ const TV = /SMART-TV|SmartTV|Web0S|webOS\.TV|NetCast|HbbTV|BRAVIA|Android TV|Goo
 
 function start() {
   mixPaints();
+  power.start(TV.test(navigator.userAgent));
   const palette = { table: color('table'), shade: color('shade'), wave: color('wave'), body: color('die'), pip: color('pip'), one: color('one') };
   HUES.concat('olive', 'citron').forEach((name) => (palette[name] = color(name))); // фишки и другие фигуры
   const view = watched(createRenderer(document.getElementById('dice'), palette, { tv: TV.test(navigator.userAgent), onMove: shade }));
