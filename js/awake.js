@@ -7,6 +7,9 @@
 //
 // У LG «на весь экран» — это без единой строки браузера сверху, а разворачивает он страницу только по нажатию.
 // Поэтому там приставка просит нажать ОК, см. showFull() в party/tv.js.
+//
+// Доигрывать ролик нельзя. Дошёл он до конца и пошёл по кругу — LG считает, что видео кончилось, и через две с половиной
+// минуты гаснет. Поэтому задолго до конца ставим новый, с начала.
 
 const root = document.documentElement;
 
@@ -14,6 +17,7 @@ const HOPE = 5000; // столько ждём ответа на просьбу: 
 const AGAIN = 1000; // система передумала и разрешение забрала — просим снова через столько
 const LOOK = 20000; // так часто смотрим, идёт ли ролик…
 const TRIES = 3; // …и столько раз заводим его заново, если он так и не пошёл
+const RIPE = 0.4, LATE = 0.75; // доля ролика: с этой меняем его на новый в первую же спокойную минуту, а с этой — не выбирая
 
 /** Телевизор гаснет, если страница открыта не на весь экран. */
 export const picky = /NetCast|Web0S|webOS/i.test(navigator.userAgent);
@@ -25,6 +29,7 @@ let lamp = null;
 let looking = 0;
 let seen = 0; // докуда дошёл ролик, когда смотрели в прошлый раз
 let stuck = 0; // сколько раз подряд он стоял на месте
+let covered = false; // кубики летят, и ролик закрыт совсем, см. shade()
 
 const hidden = () => document.visibilityState !== 'visible';
 
@@ -58,13 +63,16 @@ function play() {
   if (started && started.catch) started.catch(() => {});
 }
 
-/** Пока страницы не было видно, телевизор мог отдать видео другим программам: такой ролик стоит, и заводить его надо с начала. */
+/**
+ * Пора ли менять ролик. Пока страницы не было видно, телевизор мог отдать видео другим программам: такой ролик стоит, и заводить
+ * его надо с начала. А тот, что идёт, не должен дойти до конца.
+ */
 function look() {
   if (!lamp || hidden()) return;
-  const { currentTime } = lamp.children[0];
+  const { currentTime, duration } = lamp.children[0], done = duration ? currentTime / duration : 0;
   stuck = currentTime === seen ? stuck + 1 : 0;
   seen = currentTime;
-  if (!stuck || stuck > TRIES) return;
+  if (stuck ? stuck > TRIES : done < (covered ? LATE : RIPE)) return;
   snuff();
   shine();
 }
@@ -82,6 +90,7 @@ function shine() {
   const video = lamp.children[0];
   video.muted = true; // без звука ролик разрешат запустить и без нажатия на пульт
   video.addEventListener('pause', () => setTimeout(play, 1000));
+  shade(covered);
   document.body.append(lamp);
   play();
 }
@@ -116,6 +125,7 @@ const again = () => {
  * тяжело. Сам ролик при этом идёт.
  */
 export function shade(on) {
+  covered = on;
   if (lamp) lamp.children[1].style.opacity = on ? 1 : '';
 }
 

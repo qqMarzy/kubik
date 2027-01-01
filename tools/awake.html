@@ -32,7 +32,7 @@
   -->
   <main>
     <h1>Гаснет ли телевизор</h1>
-    <p>Нажми ОК на пульте и больше его не трогай. Погаснет экран или появится заставка — разбуди телевизор и нажми ОК ещё раз. Минут через двадцать сфотографируй экран.</p>
+    <p>Нажми ОК на пульте и больше его не трогай. Погаснет экран или появится заставка — разбуди телевизор и нажми ОК ещё раз. Минут через сорок сфотографируй экран.</p>
     <button>Начать</button>
     <b class="big"></b>
     <pre></pre>
@@ -40,7 +40,7 @@
   <script type="module">
     import { stayAwake } from './js/awake.js';
 
-    const MINUTE = 60000, HOLD = 10, CHECK = 8; // минут: столько должен продержаться экран; столько ждём, что без помощи он погаснет
+    const MINUTE = 60000, HOLD = 30, CHECK = 8; // минут: столько должен продержаться экран, втрое дольше самого ролика; столько ждём, что без помощи он погаснет
     const main = document.querySelector('main'), key = document.querySelector('button'), big = document.querySelector('.big'), log = document.querySelector('pre');
     const lines = [], results = [];
     const clock = (time = new Date()) => time.toLocaleTimeString('ru-RU');
@@ -85,6 +85,7 @@
 
     let step = -1; // какой способ проверяем; WAYS.length — уже без помощи
     let started = 0, saved = false, last = 0;
+    let lamp = null; // ролик, который держит экран: игра меняет его, не дожидаясь конца
 
     async function next() {
       step++;
@@ -129,6 +130,9 @@
       const now = Date.now();
       if (last && now - last > 4000) note(`страница стояла ${span(now - last)}`); // телевизор усыплял её
       last = now;
+      const next = document.querySelector('.lamp');
+      if (lamp && next && next !== lamp) note('поставлен новый ролик');
+      lamp = next;
       if (step < 0) return;
       const held = now - started, limit = (step < WAYS.length ? HOLD : CHECK) * MINUTE;
       big.textContent = `${span(held)} из ${span(limit)}`;

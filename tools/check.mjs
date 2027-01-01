@@ -25,8 +25,8 @@
 // 17. Сервер: /health говорит правду и когда память работает, и когда ломается или молчит. Настройки Cloudflare
 //     не отстали от кода, а скрытые файлы на пробный сайт не попадут.
 // 18. Комнаты на сервере: кто войдёт, кто владелец, как голосуют и что переживёт сон и аварию, см. check-relay.mjs.
-// 19. Экран телевизора не гаснет: и если на просьбу он не отвечает, и если разрешение забрал или остановил ролик. А когда
-//     играть закончили, его больше ничто не держит.
+// 19. Экран телевизора не гаснет: и если на просьбу он не отвечает, и если разрешение забрал или остановил ролик. За два часа
+//     ни один ролик не доиграл до конца. А когда играть закончили, его больше ничто не держит.
 // 20. Другие телевизоры показывают ровно то же, что основной, а без них он ничего не записывает. Чужая картинка ничего
 //     не запустит, а кубиков «Блефа» в ней нет до вскрытия, см. check-screens.mjs.
 
@@ -1164,7 +1164,7 @@ console.log(`Таблица: ${THROWS.length} бросков, отпечаток
     }
   };
   const film = () => {
-    const born = now, video = { plays: 0, play: () => video.plays++, addEventListener() {}, get currentTime() { return stands ? 0 : (now - born) / 1000; } };
+    const born = now, video = { plays: 0, duration: 600, play: () => video.plays++, addEventListener() {}, get currentTime() { return stands ? 0 : (now - born) / 1000; } };
     return { children: [video, { style: {} }], setAttribute() {}, remove: () => (videos = videos.filter((one) => one !== video)), video };
   };
   globalThis.document = {
@@ -1174,7 +1174,7 @@ console.log(`Таблица: ${THROWS.length} бросков, отпечаток
   globalThis.window = { addEventListener: listen };
   const lock = () => ({ on: true, told() {}, addEventListener(what, fn) { this.told = fn; }, release() { this.on = false; this.told(); } });
   Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { userAgent: 'NetCast', wakeLock: { request: () => (locks.push(null), answer === 'silence' ? new Promise(() => {}) : Promise.resolve(locks[locks.length - 1] = lock())) } } });
-  const { picky, stayAwake } = await import('../js/awake.js');
+  const { picky, shade, stayAwake } = await import('../js/awake.js');
   const tell = (what) => heard[what].forEach((fn) => fn());
 
   stayAwake(true, { tv: true });
@@ -1208,12 +1208,26 @@ console.log(`Таблица: ${THROWS.length} бросков, отпечаток
   if (videos[0] !== film2) fail('экран: ролик, который не идёт совсем, заводим без конца');
   stayAwake(false);
   if (locks[3].on || videos.length || timers.some(({ every }) => every)) fail('экран: играть закончили, а телевизор всё не гаснет');
+  // Два часа игры, и кубики почти всё время летят. Ролик не должен дойти до конца ни разу: у LG после этого гаснет экран.
+  stands = false;
+  stayAwake(true, { tv: true });
+  const films = new Set();
+  let oldest = 0;
+  for (let k = 0; k < 720; k++) {
+    shade(k % 40 > 0);
+    await pass(10000);
+    if (videos.length !== 1) fail(`экран: роликов ${videos.length}`);
+    films.add(videos[0]);
+    oldest = Math.max(oldest, videos[0].currentTime);
+  }
+  if (oldest > 0.8 * 600 || films.size < 15 || films.size > 30) fail(`экран: ролик дошёл до ${oldest} секунд из 600, сменили ${films.size} раз`);
+  stayAwake(false);
   stayAwake(true);
   stayAwake(false);
   await pass(5000);
   if (locks.some((one) => one && one.on)) fail('экран: разрешение пришло, когда уже не нужно, и осталось');
   [globalThis.setTimeout, globalThis.setInterval, globalThis.clearInterval, Date.now] = real;
-  console.log(`Экран телевизора: просьб ${locks.length}, все разрешения возвращены`);
+  console.log(`Экран телевизора: просьб ${locks.length}, все разрешения возвращены, за два часа роликов ${films.size}, самый старый прожил ${Math.round(oldest / 60)} мин`);
 }
 
 // ---------- 20 ----------
