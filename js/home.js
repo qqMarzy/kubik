@@ -100,7 +100,7 @@ export function createHome({ view, calm }) {
       open = true;
       root.hidden = false;
       requestAnimationFrame(() => open && root.classList.remove('away'));
-      sound.music(true);
+      sound.music(false);
       label();
       if (from && from.q) {
         dice.lay(from.q);

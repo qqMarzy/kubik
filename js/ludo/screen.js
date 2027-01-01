@@ -115,6 +115,7 @@ export function createLudo({ view, calm }) {
     const { game, last, locked } = table;
     memory.write('ludo', game && game.phase !== 'over' ? stamp({ game, last }, SAVE) : null);
     root.classList.toggle('setup', !game);
+    sound.music(Boolean(game));
     const players = game ? game.players : preview().players;
     seatPlayers(players);
     if (!locked) settled = performance.now();
@@ -260,7 +261,6 @@ export function createLudo({ view, calm }) {
     enter(from) {
       root.hidden = false;
       requestAnimationFrame(() => root.classList.remove('away'));
-      sound.music(true);
       const saved = restore(memory.read('ludo'), SAVE);
       lost = !saved && memory.has('ludo');
       return memory.trial('ludo', table.open(saved, from, preview().players));

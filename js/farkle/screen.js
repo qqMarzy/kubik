@@ -63,6 +63,7 @@ export function createFarkle({ view, calm }) {
     const { game, event, locked } = table;
     memory.write('farkle', game && game.phase !== 'over' ? stamp({ game, event }, SAVE) : null);
     root.classList.toggle('setup', !game);
+    sound.music(Boolean(game));
     if (!game) {
       renderSetup();
       return;
@@ -232,7 +233,6 @@ export function createFarkle({ view, calm }) {
     enter(from) {
       root.hidden = false;
       requestAnimationFrame(() => root.classList.remove('away'));
-      sound.music(true);
       const saved = restore(memory.read('farkle'), SAVE);
       lost = !saved && memory.has('farkle');
       return memory.trial('farkle', table.open(saved, setup.count, from));

@@ -815,6 +815,7 @@ export function createTv({ view, calm }) {
       requestAnimationFrame(() => root.classList.remove('away'));
       sound.open();
       sound.music(true);
+      sound.mood = 0;
       showFull();
       fetchAll();
       wake();

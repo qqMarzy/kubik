@@ -89,6 +89,7 @@ export function createTycoon({ view, calm }) {
     const { game, locked } = table;
     memory.write('tycoon', game && game.phase !== 'over' ? stamp({ game, shapes: table.shapes }, rules.SAVE) : null);
     root.classList.toggle('setup', !game);
+    sound.music(Boolean(game));
     if (!locked) settled = performance.now();
     if (!game) {
       renderSetup();
@@ -369,7 +370,6 @@ export function createTycoon({ view, calm }) {
       lost = !saved && memory.has('tycoon');
       root.hidden = false;
       requestAnimationFrame(() => root.classList.remove('away'));
-      sound.music(true);
       if (!saved) render();
       return memory.trial('tycoon', table.open(saved, from, setup.count));
     },
