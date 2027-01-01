@@ -1,4 +1,4 @@
-// Показ одной мини-игры на телефоне: правила и кнопка «Погнали!», потом рычаги этой игры. Рычаги
+// Показ одной мини-игры на телефоне: правила и кнопка «Готов!», потом рычаги этой игры. Рычаги
 // рисует сама мини-игра, см. папку games. Что показать между играми, решает тот, кто показ
 // заказал: марафон или вечер игр.
 
@@ -8,6 +8,8 @@ import { fillKey, fillNote } from '../farkle/words.js';
 import { pop, squeeze } from '../motion.js';
 import { sound } from '../sound/sound.js';
 import { t } from '../lang.js';
+
+const SPARE = 6000; // мс: столько ждём остальных, прежде чем предложить ведущему начать без них
 
 /** wire — быстрая связь: { keys, now, direct }, см. party/guest.js; остальное как у других джойстиков. */
 export function createLevers({ view, calm, root, act, wire, cheers, headline }) {
@@ -27,7 +29,9 @@ export function createLevers({ view, calm, root, act, wire, cheers, headline }) 
   let now = null; // последнее от телевизора: { play, me, host, people }
   let scene = ''; // что показано: этап и его номер
   let mini = null; // половина мини-игры: { def, half }
-  let pressed = 0; // на какой странице уже нажали «Погнали!»
+  let pressed = 0; // на какой странице уже нажали «Готов!»
+  let since = 0; // с какого времени ждём остальных…
+  let nagging = 0; // …и таймер
 
   function say(big, small = '') {
     if (title.textContent !== big) {
@@ -80,10 +84,22 @@ export function createLevers({ view, calm, root, act, wire, cheers, headline }) 
     zone.className = 'zone';
   }
 
+  /** Ведущему: остальных ждём уже долго, и можно начать без них. */
+  const tired = () => now.host === now.me.id && Boolean(since) && Date.now() - since >= SPARE;
+
+  function settle() {
+    clearTimeout(nagging);
+    since = 0;
+  }
+
   mainKey.addEventListener('click', () => {
     if (!now || now.play.stage !== 'intro') return;
-    pressed = now.play.step;
-    act({ do: 'ready', at: pressed });
+    const { step } = now.play;
+    if (tired()) act({ do: 'go', at: step });
+    else {
+      pressed = step;
+      act({ do: 'ready', at: step });
+    }
     show();
   });
 
@@ -101,10 +117,15 @@ export function createLevers({ view, calm, root, act, wire, cheers, headline }) 
         pop(title);
       }
       const done = i < 0 || play.ready.includes(i) || pressed === play.step;
+      const wait = play.names.filter((name, k) => k !== i && !play.ready.includes(k) && (people.find((one) => one.id === play.ids[k]) || {}).on);
+      if (!done || !wait.length) settle();
+      else if (!since) {
+        since = Date.now();
+        nagging = setTimeout(() => now && now.play.stage === 'intro' && show(), SPARE);
+      }
       say(def.title(), i < 0 ? t('Смотри на телевизор') : def.how(play.ids.length));
-      fillKey(mainKey, done ? '' : t('Погнали!'));
+      fillKey(mainKey, !done ? t('Готов!') : tired() ? t('Не ждать') : '');
       chat(done);
-      const wait = play.names.filter((name, k) => !play.ready.includes(k) && (people.find((one) => one.id === play.ids[k]) || {}).on);
       fillNote(tally, done && wait.length ? [t('Ждём: {names}', { names: wait.join(', ') })] : []);
     } else if (play.stage === 'count' || i < 0) {
       say(def.title(), t('Смотри на телевизор'));
@@ -131,6 +152,7 @@ export function createLevers({ view, calm, root, act, wire, cheers, headline }) 
       scene = key;
       root.dataset.stage = play.stage;
       if (play.stage !== 'play') close();
+      if (fresh) settle();
       fillNote(tally, []);
       fillKey(mainKey, '');
       fillKey(moreKey, '');
@@ -155,6 +177,7 @@ export function createLevers({ view, calm, root, act, wire, cheers, headline }) 
 
     stop() {
       close();
+      settle();
       now = null;
       scene = '';
       view.draw({ dice: [] });

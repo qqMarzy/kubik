@@ -29,7 +29,7 @@ export const GAMES = [
     about: ({ goal }) => t('Фаркл до {goal}', { goal: format(goal) }),
     createTable: createFarkleTv,
     createPad: createFarklePad,
-    rules: ({ goal }) => rulebook(goal),
+    rules: ({ goal }) => rulebook(goal), // второе, что сюда приходит, — состояние партии: посреди неё марафон расскажет и о мини-игре
     save: farkleSave, // как выглядит запись о партии: у больших игр она приедет вместе с ними, см. fetchGame()
     // Счёт в незаконченной партии play (это save() её стола); null — продолжать нечего. print — как его писать.
     board: ({ game, ids }) => (game.phase === 'over' ? null : game.players.map(({ name, score }, i) => ({ id: ids[i], name, score }))),

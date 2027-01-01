@@ -639,8 +639,9 @@ console.log(`Таблица: ${THROWS.length} бросков, отпечаток
   const all = MINIS.concat(SHORTS), ids = all.map(({ id }) => id), short = new Set(SHORTS.map(({ id }) => id));
   if (new Set(ids).size !== ids.length) fail('у двух мини-игр одинаковый id');
   for (const game of all) {
-    for (const part of ['title', 'rule', 'how', 'tv', 'pad']) if (typeof game[part] !== 'function') fail(`мини-игра ${game.id}: нет ${part}`);
+    for (const part of ['title', 'rule', 'how', 'more', 'tv', 'pad']) if (typeof game[part] !== 'function') fail(`мини-игра ${game.id}: нет ${part}`);
     if (Boolean(game.short) !== short.has(game.id)) fail(`мини-игра ${game.id}: перебивка она или нет?`);
+    for (const n of [2, 8]) if (![game.rule(n), game.how(n)].concat(game.more(n)).every((line) => typeof line === 'string' && line.length > 9)) fail(`мини-игра ${game.id}: под «?» пустая строка, игроков ${n}`);
   }
 
   // Нажатия. Поля at и time заняты: своё поле с таким именем телевизор примет за номер игры и нажатие выбросит.

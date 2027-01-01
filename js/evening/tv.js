@@ -841,6 +841,7 @@ export function createEveningTv({ view, calm, root, changed, tell }) {
       const i = ids.indexOf(person.id);
       if (i < 0) return;
       if (what.do === 'figure') take(i, what.id);
+      else if (what.do === 'go' && leads) show.go(what.at);
       else if (what.do === 'map') peek();
       else if (what.do === 'hold' && i === turn) hold(Boolean(what.on));
       else if (what.do === 'answer') {

@@ -115,6 +115,7 @@ export function createMarathonTv({ view, calm, root, changed, tell }) {
       const i = party ? party.ids.indexOf(person.id) : -1;
       if (i < 0) return;
       if (what.do === 'other' && show.stage === 'intro' && leads && what.at === show.step) swap();
+      else if (what.do === 'go' && leads) show.go(what.at);
       else if (what.do === 'again' && show.stage === 'over' && leads) {
         begin(party.ids, party.ids.map((one, k) => (people.find((who) => who.id === one) || { name: party.names[k] }).name), party.count);
         seatPlayers();

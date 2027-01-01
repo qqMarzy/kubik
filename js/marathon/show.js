@@ -14,8 +14,8 @@ import { isKeys, tidy } from './press.js';
 import { panAt, sound } from '../sound/sound.js';
 
 const SPIN = 1500; // мс: столько мелькают названия, пока выбирается следующая игра
-const READ = [9000, 14000]; // столько ждём, пока прочитают правила: перебивки и мини-игры
 const TICK = 620; // мс на каждый шаг отсчёта «три, два, один»
+const CALL = 4; // столько опоздавших называем по именам
 const BOARD = 5600; // столько на экране таблица
 const DROP = 0.05; // секунд: длиннее кадр не бывает, даже если телевизор задумался
 
@@ -38,10 +38,9 @@ export function createShow({ view, calm, root, changed, tell, moods = {} }) {
   let life = 0; // меняется с каждым новым показом: старый дальше не идёт
   let now = null; // текущая мини-игра: { def, half, scene, players }
   let def = null; // и какая она: известна раньше, чем готова её сцена
-  let ready = []; // кто уже нажал «Погнали!»
+  let ready = []; // кто уже нажал «Готов!»
   let spin = false; // названия ещё мелькают: телефонам рано знать, что выпало
   let hurry = null; // разбудить ожидание раньше времени
-  let until = 0; // когда начнём, даже если нажали не все
   let began = 0; // когда началась сама игра
   let step = Date.now() % 1e9; // номер этапа: нажатие годится, только если телефон видел именно его
   let beat = 0;
@@ -83,11 +82,18 @@ export function createShow({ view, calm, root, changed, tell, moods = {} }) {
     });
   }
 
+  /** Строка под правилами: что делать, а когда кто-то уже готов — кого ещё ждём. */
+  function urge() {
+    if (stage !== 'intro' || !card.classList.contains('open')) return;
+    const late = cast.filter(({ id }, i) => online(id) && !ready.includes(i));
+    card.children[3].textContent = ready.length && late.length && late.length <= CALL ? t('Ждём: {names}', { names: late.map(({ name }) => name).join(', ') }) : t('Жмите «Готов!» на телефонах');
+  }
+
   // ---------- Показ ----------
 
-  /** Подождать ms или пока кто-нибудь не поторопит. */
+  /** Подождать ms или пока кто-нибудь не поторопит. Без ms — только второе. */
   const linger = (ms) => new Promise((done) => {
-    const timer = setTimeout(done, ms);
+    const timer = ms === undefined ? 0 : setTimeout(done, ms);
     hurry = () => {
       clearTimeout(timer);
       done();
@@ -133,8 +139,8 @@ export function createShow({ view, calm, root, changed, tell, moods = {} }) {
   }
 
   /**
-   * Рассказать правила мини-игры next. kind — что написать над названием; draw — помелькать другими
-   * названиями, будто её вытянули из мешка. Вернёт false, если показ за это время отменили.
+   * Рассказать правила мини-игры next. Они на экране, пока не нажмут «Готов!» все, кто на связи. kind — что написать над
+   * названием; draw — помелькать другими названиями, будто её вытянули из мешка. Вернёт false, если показ за это время отменили.
    */
   async function introduce(next, { kind, draw = true }) {
     const me = ++life;
@@ -147,10 +153,9 @@ export function createShow({ view, calm, root, changed, tell, moods = {} }) {
     label();
     card.className = 'card intro';
     card.innerHTML = '<p class="kind"></p><h1></h1><p class="rule"></p><p class="go"></p>';
-    const [over, title, rule, go] = card.children;
+    const [over, title, rule] = card.children;
     over.textContent = kind;
     pop(card, 380);
-    until = Date.now() + (spin ? SPIN : 0) + READ[def.short ? 0 : 1];
     changed();
     // Названия мелькают всё медленнее и останавливаются на том, что выпало.
     const others = MINIS.concat(SHORTS).filter(({ id, short }) => id !== def.id && Boolean(short) === Boolean(def.short));
@@ -170,10 +175,10 @@ export function createShow({ view, calm, root, changed, tell, moods = {} }) {
     pop(title);
     sound.next();
     rule.textContent = def.rule(cast.length);
-    go.textContent = t('Жмите «Погнали!» на телефонах');
     card.classList.add('open');
+    urge();
     setUp();
-    const read = linger(until - Date.now());
+    const read = linger();
     check(); // может быть, все уже нажали
     await read;
     if (me !== life) return false;
@@ -309,9 +314,11 @@ export function createShow({ view, calm, root, changed, tell, moods = {} }) {
     fx.rocket(from, { x: innerWidth * spot(x, 0.06, 0.94), y: innerHeight * spot(y, 0.08, 0.62) }, (at) => sound.firework(panAt(at)));
   }
 
+  const reading = () => stage === 'intro' && card.classList.contains('open') && Boolean(hurry);
+
   /** Все, кто на связи, прочитали правила. */
   function check() {
-    if (stage !== 'intro' || !card.classList.contains('open') || !hurry) return;
+    if (!reading()) return;
     const here = cast.map((one, i) => i).filter((i) => online(cast[i].id));
     if (here.length && here.every((i) => ready.includes(i))) hurry();
   }
@@ -331,6 +338,8 @@ export function createShow({ view, calm, root, changed, tell, moods = {} }) {
     },
     /** Разбудить linger(). */
     hurry: () => hurry && hurry(),
+    /** Ведущий решил не ждать тех, кто не отвечает. at — на каком этапе он нажал. */
+    go: (at) => at === step && reading() && hurry(),
 
     people(list) {
       people = list;
@@ -338,6 +347,7 @@ export function createShow({ view, calm, root, changed, tell, moods = {} }) {
         now.players.forEach((one) => (one.on = online(one.id)));
         if (now.half.people) now.half.people();
       }
+      urge();
       check();
     },
 
@@ -351,6 +361,7 @@ export function createShow({ view, calm, root, changed, tell, moods = {} }) {
         folk.children[i].dataset.mood = 'done';
         pop(folk.children[i], 240);
         sound.mark(true, ready.length);
+        urge();
         changed();
         check();
         return true;
@@ -374,7 +385,7 @@ export function createShow({ view, calm, root, changed, tell, moods = {} }) {
       const playing = stage === 'play' && now, own = {};
       if (playing && now.half.own) cast.forEach(({ id }, i) => (own[id] = now.half.own(i)));
       return {
-        step, stage, ready, spin: stage === 'intro' && spin, until,
+        step, stage, ready, spin: stage === 'intro' && spin,
         id: def ? def.id : '', ids: cast.map(({ id }) => id), names: cast.map(({ name }) => name), hues: cast.map(({ hue }) => hue),
         mini: playing && now.half.state ? now.half.state() : null, own,
       };
@@ -384,6 +395,7 @@ export function createShow({ view, calm, root, changed, tell, moods = {} }) {
       if (stage === 'intro' && now) {
         card.children[1].textContent = def.title();
         card.children[2].textContent = def.rule(cast.length);
+        urge();
       }
       if (now && now.half.relabel) now.half.relabel();
     },

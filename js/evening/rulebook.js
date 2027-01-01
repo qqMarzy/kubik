@@ -1,6 +1,8 @@
-// Лист с правилами вечера. Клетки в нём нарисованы той же кистью, что и на карте.
+// Лист с правилами вечера. Клетки в нём нарисованы той же кистью, что и на карте. Идёт мини-игра или её выбирают — сначала
+// правила самих мини-игр.
 
 import { t } from '../lang.js';
+import { manual, nowPlaying } from '../marathon/manual.js';
 import { CHEST, BUMP, DUEL, prize } from './game.js';
 import { cellPicture } from './paint.js';
 
@@ -10,8 +12,14 @@ function cell(kind, n) {
   return `<img src="${canvas.toDataURL()}" width="34" height="${parseFloat(canvas.style.height)}" alt="">`;
 }
 
-export const rulebook = () => `
-  <h2>${t('Как играть')}</h2>
+/** play — что сказал телевизор; null — партия ещё не началась. */
+export function rulebook(options, play) {
+  const { ask = null, ids = [] } = play ? play.party : {}, minis = !play ? [] : ask && ask.kind === 'game' ? ask.options : nowPlaying(play);
+  return minis.length ? manual(minis, ids.length) + evening(t('Вечер игр')) : evening(t('Как играть'));
+}
+
+const evening = (title) => `
+  <h2>${title}</h2>
   <ol>
     <li>${t('Бросай кубик и веди фигурку к финишу. На развилках выбирай дорогу: одна короче, на другой больше монет, а третья опасна.')}</li>
     <li>${t('Побеждает не тот, кто дошёл раньше, а тот, у кого больше монет. Но за финиш тоже дают: первому {first}, а тем, кто успел в том же круге, по {next}.', { first: CHEST[0], next: CHEST[1] })}</li>

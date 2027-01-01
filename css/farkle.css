@@ -490,6 +490,11 @@
   font-weight: 700;
 }
 
+/* Сначала правила мини-игры, под ними — режима. */
+.sheet ol + h2 {
+  margin-top: 26px;
+}
+
 .sheet h3 {
   margin: 20px 0 8px;
   color: var(--flash);
