@@ -185,6 +185,7 @@ export function createTv({ view, calm }) {
         sound: { on: sound.on, locked: sound.locked },
         lang: lang.id,
         paused: offer(),
+        stays: stage === 'game' && Boolean(kept) && scored(safely(() => current.board(kept.play))), // вернись мы к выбору игры, было бы что продолжать
         hit,
       }),
     });
@@ -369,7 +370,7 @@ export function createTv({ view, calm }) {
   /** Что на столе — для телефонов. Стол не отвечает — повторяем прошлое: замолчим, и они решат, что телевизор пропал. */
   function news() {
     safely(() => (told = table().state()));
-    // Так о конце партии сообщают столы всех игр; «Закончить» — не конец.
+    // Так о конце партии сообщают столы всех игр; «К выбору игры» — не конец: партия ждёт.
     if (told && told.phase === 'over' && room.finish()) remember();
     return told;
   }
@@ -434,7 +435,8 @@ export function createTv({ view, calm }) {
       paused = null;
       start();
     } else if (what.do === 'resume' && host && waiting && played(person)) resume();
-    else if (what.do === 'lobby' && host && !waiting) finish();
+    else if (what.do === 'lobby' && host && !waiting) pause(false);
+    else if (what.do === 'close' && host) replace();
     else if (!waiting) safely(() => table().act(person, what, host));
   }
 
@@ -597,12 +599,6 @@ export function createTv({ view, calm }) {
     hint.textContent = advice();
   }
 
-  /** Партия закончена. */
-  function finish() {
-    paused = null;
-    invite();
-  }
-
   /** Снова приглашение: можно войти и новым. */
   async function invite() {
     const back = clear(aim());
@@ -631,9 +627,9 @@ export function createTv({ view, calm }) {
 
   // ---------- Незаконченная партия ----------
   //
-  // Все телефоны отключились или на телевизоре нажали стрелку — на экране снова
-  // приглашение, а партия ждёт. Вернётся телефон, на котором она так и осталась открыта, —
-  // продолжится сама; потом её может продолжить ведущий, кнопкой у себя на телефоне.
+  // Все телефоны отключились, на телевизоре нажали стрелку или ведущий вернулся к выбору игры —
+  // на экране снова приглашение, а партия ждёт. Вернётся телефон, на котором она так и осталась
+  // открыта, — продолжится сама; потом её может продолжить ведущий, кнопкой у себя на телефоне.
 
   /** Партия на столе, готовая к записи. */
   const record = () => (current.save ? stamp(table().save(), current.save) : table().save());
@@ -696,6 +692,8 @@ export function createTv({ view, calm }) {
   }
 
   const played = ({ id }) => Boolean(paused) && paused.people.some((one) => one.id === id);
+  /** Есть ли что продолжать: хоть у кого-то уже не ноль. */
+  const scored = (board) => Boolean(board) && board.some(({ score }) => score);
 
   /** Вернулись те, у кого партия так и осталась открыта, и никого нового ещё нет. */
   function isBack() {
@@ -705,7 +703,7 @@ export function createTv({ view, calm }) {
 
   /** Счёт партии, которую ещё можно продолжить, — для ведущего. Если очков нет, то и жалеть не о чем. */
   function offer() {
-    return paused && Date.now() - paused.time < KEEP && paused.board.some(({ score }) => score) ? { board: paused.board, game: paused.game } : null;
+    return paused && Date.now() - paused.time < KEEP && scored(paused.board) ? { board: paused.board, game: paused.game } : null;
   }
 
   /** Есть ли кто на связи: за пустым столом не сидим и пустым экраном не светим. */

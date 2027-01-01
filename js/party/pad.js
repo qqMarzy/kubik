@@ -33,6 +33,7 @@ const REFUSED = {
   kick: () => [t('Тебя убрали из игры'), t('Войти снова можно по коду с экрана')],
   removed: () => [t('Тебя убрали из игры'), t('Войти снова можно с новым кодом')], // на прежней связи
   ban: () => [t('Владелец закрыл тебе вход'), t('В эту комнату можно войти, только если он снимет запрет')],
+  gone: () => [t('Комната закрыта'), t('На телевизоре теперь другой код')],
 };
 
 /** Метка браузера: 128 случайных бит. Прав не даёт, но по ней владелец не пустит обратно того, кого забанил. */
@@ -299,7 +300,7 @@ export function createPad({ view, calm }) {
     }
     history.replaceState(null, '', '#pad'); // сами обратно не просимся
     if (REFUSED[why]) showRefused(why);
-    else showCode(why === 'none' ? t('Комнаты с таким кодом нет. Сверь с экраном') : t('На телевизоре теперь другой код'));
+    else showCode(t('Комнаты с таким кодом нет. Сверь с экраном'));
   }
 
   /** Разорвать связь с телевизором. Забываем её раньше, чем закрываем: последние её вести нас уже не касаются. */
@@ -389,7 +390,8 @@ export function createPad({ view, calm }) {
 
   function showRefused(why) {
     const [what, later] = REFUSED[why]();
-    titleCode(here);
+    if (why === 'gone') title(t('Телевизор'));
+    else titleCode(here);
     turn(`refused-${why}`, `
       <h1>${what}</h1>
       <p class="advice">${later}</p>
@@ -627,30 +629,42 @@ export function createPad({ view, calm }) {
   /** Идёт ли партия: хоть с джойстиком, хоть со сломанным. */
   const playing = () => page === 'game' || page === 'broken';
 
+  /**
+   * Стрелка «назад». Участник посреди партии уходит один, а владелец решает и за всех: вернуться к выбору игры или закрыть
+   * комнату. За столом больше никого — спрашивать не о чем.
+   */
+  function openExit() {
+    const inside = playing(), leads = Boolean(guest && state) && guest.owner.id === me.id, crowd = leads && state.people.length > 1;
+    if (!inside && !crowd) {
+      goHome();
+      return;
+    }
+    if (!leads) {
+      ask(
+        `<h2>${t('Выйти из игры?')}</h2><p>${t('Остальные доиграют без тебя. Вернуться можно с этого же телефона')}</p>`,
+        [[t('Выйти'), () => goHome()], [t('Остаться'), null, true]]
+      );
+      return;
+    }
+    const act = (what) => () => guest && guest.act({ do: what }), lost = state.paused || (inside && state.play && state.play.phase !== 'over');
+    const shut = () => ask(
+      `<h2>${t('Закрыть комнату?')}</h2><p>${t('Все выйдут, а на телевизоре появится новый код')}${lost ? `. ${t('Незаконченная партия пропадёт')}` : ''}</p>`,
+      [[t('Закрыть'), act('close')], [t('Отмена'), null, true]]
+    );
+    owner.openList(t('Что дальше?'), [].concat(
+      inside ? [[t('К выбору игры'), state.stays ? t('эту партию можно будет продолжить') : t('все останутся за столом'), act('lobby')]] : [],
+      [[t('Закрыть комнату'), t('все выйдут, код сменится'), shut]],
+      crowd ? [[t('Выйти без остальных'), t('комнатой будет управлять другой'), goHome]] : []
+    ), t('Остаться'), true);
+  }
+
   bar.addEventListener('click', (event) => {
     const button = event.target.closest('[data-act]');
     if (!button) return;
     if (button.dataset.act === 'settings') openSettings();
     else if (button.dataset.act === 'help') {
-      const game = findGame(state.game);
-      const running = playing() && guest.owner.id === me.id && state.play && state.play.phase !== 'over';
-      const quit = (key) => {
-        if (key.dataset.sure) {
-          guest.act({ do: 'lobby' });
-          return true;
-        }
-        // Счёт пропадёт насовсем, поэтому переспрашиваем.
-        key.dataset.sure = 1;
-        key.children[0].textContent = t('Точно закончить?');
-        return false;
-      };
-      ask(game.rules(state.options), (running ? [[t('Закончить'), quit]] : []).concat([[t('Понятно'), null, true]]));
-    } else if (playing()) {
-      ask(
-        `<h2>${t('Выйти из игры?')}</h2><p>${t('Остальные доиграют без тебя. Вернуться можно с этого же телефона')}</p>`,
-        [[t('Выйти'), () => goHome()], [t('Остаться'), null, true]]
-      );
-    } else goHome();
+      ask(findGame(state.game).rules(state.options, playing() ? state.play : null), [[t('Понятно'), null, true]]);
+    } else openExit();
   });
 
   /** Куда ведёт адрес: сразу в комнату или к вводу кода. */

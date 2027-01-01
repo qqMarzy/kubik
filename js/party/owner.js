@@ -221,6 +221,7 @@ export function createOwner({ notes, ask, close, room, redraw }) {
   };
 
   return {
+    openList,
     openPlayer,
     items,
     offer,
