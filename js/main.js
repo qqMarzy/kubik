@@ -13,7 +13,7 @@ import { createLudo } from './ludo/screen.js';
 import { HUES } from './marathon/hues.js';
 import { createTv } from './party/tv.js';
 import { createPad } from './party/pad.js';
-import { SERVERS, roomIn } from './party/link.js';
+import { atHome, roomIn } from './party/link.js';
 import { watched } from './party/mirror.js';
 import { renew } from './games.js';
 import { settings } from './settings.js';
@@ -195,7 +195,7 @@ function crash(error) {
 }
 
 // Набрали адрес на пульте, и телевизор открыл его без https: таких страниц сервер приставки не слушает.
-if (location.protocol === 'http:' && /^https:/.test(SERVERS[location.hostname])) location.replace(location.href.replace('http:', 'https:'));
+if (location.protocol === 'http:' && atHome(location.hostname)) location.replace(location.href.replace('http:', 'https:'));
 else lang.start().then(start).catch(crash);
 
 // Свежая версия при каждом открытии и игра без сети — см. sw.js.

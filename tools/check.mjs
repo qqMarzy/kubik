@@ -24,7 +24,7 @@
 // 16. Сохранения: любое положение настоящей партии открывается снова, а запись другой версии или
 //     испорченная — нет; если проверка её всё же пропустила, партию можно доиграть.
 // 17. Сервер: /health говорит правду и когда память работает, и когда ломается или молчит. Настройки Cloudflare
-//     не отстали от кода, а скрытые файлы на пробный сайт не попадут.
+//     не отстали от кода, пробный сайт настроен так же, как сайт для всех, а скрытые файлы туда не попадут.
 // 18. Комнаты на сервере: кто войдёт, кто владелец, как голосуют и что переживёт сон и аварию, см. check-relay.mjs.
 // 19. Экран телевизора не гаснет: и если на просьбу он не отвечает, и если разрешение забрал или остановил ролик. За два часа
 //     ни один ролик не доиграл до конца. А когда играть закончили, его больше ничто не держит.
@@ -64,7 +64,7 @@ const fail = (text) => {
 };
 // Здесь — прежняя связь, через MQTT. Новую, через свой сервер, проверяет check-relay.mjs.
 globalThis.location = { search: '?relay=old', hostname: 'localhost', origin: 'http://localhost' };
-const { SERVERS, createLink, decent } = await import('../js/party/link.js');
+const { HOME, createLink, decent } = await import('../js/party/link.js');
 
 const random = (a, b) => a + Math.random() * (b - a);
 const middle = (list) => list.sort((a, b) => a - b)[list.length >> 1].toFixed(2);
@@ -268,9 +268,8 @@ console.log(`Таблица: ${THROWS.length} бросков, отпечаток
   const rules = {}, [, policy = ''] = page.match(/Content-Security-Policy" content="([^"]+)"/) || [];
   policy.split('; ').forEach((rule) => (rules[rule.split(' ')[0]] = rule.split(' ').slice(1).join(' ')));
   const prints = Array.from(page.replace(/\r/g, '').matchAll(/<script(?! type="module")[^>]*>([^]*?)<\/script>/g), ([, code]) => `'sha256-${createHash('sha256').update(code).digest('base64')}'`);
-  // Свой сервер — у пробного сайта он там же, где игра, но старым телевизорам и такое соединение надо разрешить отдельно.
-  const servers = Object.keys(SERVERS).filter((host) => host !== 'localhost').map((host) => SERVERS[host]).filter((url, i, all) => all.indexOf(url) === i);
-  const connect = servers.map((url) => url.replace(/^http/, 'ws')).concat(OFFICES.map(({ url }) => url.match(/^wss:\/\/[^/]+/)[0]));
+  // Свой сервер там же, где игра, но старым телевизорам и такое соединение надо разрешить отдельно.
+  const connect = [`wss://*.${HOME}`].concat(OFFICES.map(({ url }) => url.match(/^wss:\/\/[^/]+/)[0]));
   const wanted = { 'default-src': `'self'`, 'script-src': ["'self'", "'unsafe-inline'"].concat(prints).join(' '), 'connect-src': ["'self'"].concat(connect).join(' ') };
   for (const what of Object.keys(wanted)) if (rules[what] !== wanted[what]) fail(`CSP в index.html, ${what} должно быть: ${wanted[what]}`);
   for (const file of files.concat('index.html')) {
@@ -1117,7 +1116,7 @@ console.log(`Таблица: ${THROWS.length} бросков, отпечаток
   const ask = async (storage, { path = '/health', method = 'GET', accept = '*/*' } = {}) => {
     const { Pulse, default: server } = await import(`../relay/worker.js?${copies++}`);
     const PULSE = { idFromName: (name) => name, get: () => new Pulse({ storage }) };
-    const answer = await server.fetch(new Request(`https://kubik-test${path}`, { method, headers: { Accept: accept } }), { PULSE });
+    const answer = await server.fetch(new Request(`https://kubik.test${path}`, { method, headers: { Accept: accept } }), { PULSE });
     return { status: answer.status, headers: answer.headers, text: await answer.text() };
   };
   const memory = (own) => {
@@ -1141,8 +1140,14 @@ console.log(`Таблица: ${THROWS.length} бросков, отпечаток
   const classes = Object.keys(code).filter((name) => name !== 'default').sort().join(), known = Object.keys(settings.exports);
   if (known.slice().sort().join() !== classes || settings.durable_objects.bindings.map((one) => one.class_name).sort().join() !== classes) fail(`relay/wrangler.jsonc: объекты в настройках и в коде разные, в коде ${classes}`);
   if (known.some((name) => settings.exports[name].storage !== 'sqlite')) fail('relay/wrangler.jsonc: на бесплатном тарифе объекты бывают только на SQLite');
+  // Пробному сайту то же, что и сайту для всех: платформа сама ничего туда не переносит. Счётчики при этом у каждого свои.
+  const same = ({ durable_objects: { bindings }, ratelimits, vars, version_metadata: build }) => JSON.stringify([bindings, ratelimits.map(({ name, simple }) => [name, simple]), vars, build]);
+  if (same(settings.previews) !== same(settings)) fail('relay/wrangler.jsonc: пробный сайт (previews) настроен не так, как сайт для всех');
+  const counters = settings.ratelimits.concat(settings.previews.ratelimits).map((one) => one.namespace_id);
+  if (new Set(counters).size !== counters.length) fail('relay/wrangler.jsonc: у пробного сайта и сайта для всех общий счётчик');
   const hidden = read('.assetsignore').split('\n');
-  if (!hidden.includes('.*') || !hidden.includes('relay')) fail('.assetsignore: на пробный сайт попадёт скрытое вроде .git или папка сервера');
+  for (const what of ['.*', 'relay', '*.md', '*.mjs']) if (!hidden.includes(what)) fail(`.assetsignore: нет ${what}, и на сайт попадёт лишнее`);
+  if (!read('index.html').includes(`'https://${settings.name}.${HOME}/'`)) fail('index.html: со старого адреса ведёт не туда');
   console.log(`Сервер ${settings.name}: /health правдив, объектов в настройках ${known.length}`);
 }
 

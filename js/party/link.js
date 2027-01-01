@@ -9,15 +9,17 @@ import { createRelay } from './relay.js';
 // та сторона, что отстала, откроется заново сама.
 export const EDITION = 8;
 
-// У какого сайта какой сервер. Берём адрес только отсюда, а не из ссылки: иначе чужая ссылка привела бы на чужой сервер.
-// У проверок на своём компьютере он там же, где сама игра. Новый адрес вписать и в CSP, в начало index.html.
-export const SERVERS = { 'kubik-test.qqmarzy.workers.dev': 'https://kubik-test.qqmarzy.workers.dev', localhost: location.origin };
+// Свой сервер живёт там же, где сама игра: и на сайте для всех, и на пробном, и у проверок на своём компьютере. Адрес берём
+// только у страницы, а не из ссылки: иначе чужая ссылка привела бы на чужой сервер. Другой дом вписать и в CSP, в начало index.html.
+export const HOME = 'qqmarzy.workers.dev';
+/** Лежит ли страница там: адресов у неё два, сайта для всех и пробного. */
+export const atHome = (host) => host.endsWith(`.${HOME}`);
 
-// Какой связью пользоваться там, где есть обе: ?relay=new или ?relay=old в адресе, а без этого — USUAL. На сайте для всех
-// своего сервера ещё нет, поэтому там всегда прежняя.
+// Какой связью пользоваться там, где есть обе: ?relay=new или ?relay=old в адресе, а без этого — USUAL. Страница лежит не у
+// себя — например, её раздаёт простая программа на компьютере, — своего сервера там нет, и связь прежняя.
 const USUAL = 'new';
 const [, wish = USUAL] = location.search.match(/[?&]relay=(old|new)\b/) || [];
-const server = wish === 'new' ? SERVERS[location.hostname] || '' : '';
+const server = wish === 'new' && (atHome(location.hostname) || location.hostname === 'localhost') ? location.origin : '';
 
 /** Есть ли у этой страницы свой сервер: он сам раздаёт коды и номера, знает владельца и умеет больше прежней связи. */
 export const strict = Boolean(server);

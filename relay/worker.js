@@ -7,7 +7,7 @@
 //   wss  /v1/room/<адрес>   играть; пропуск — первым сообщением, а не в адресе: адреса попадают в журналы
 //   GET  /health            жив ли сервер и его память
 //
-// Файлы игры на пробном сайте Cloudflare раздаёт сам, эти запросы сюда не доходят. Настройки — в wrangler.jsonc.
+// Файлы игры Cloudflare раздаёт сам, эти запросы сюда не доходят. Настройки — в wrangler.jsonc.
 // Библиотек нет: код уходит на сервер как есть, и проверить его можно в Node, см. tools/check-relay.mjs. Старых
 // телевизоров тут нет, поэтому новые слова языка разрешены — везде, кроме страницы, которую сервер отдаёт браузеру.
 
@@ -15,7 +15,6 @@ import { VERSION, isCode } from '../js/party/code.js';
 import { createDoor } from './door.js';
 import { createRoom } from './room.js';
 
-const SITES = ['https://qqmarzy.github.io']; // чьи страницы слушаем кроме тех, что лежат рядом с сервером
 const SMALL = 512; // просьба впустить больше не бывает
 
 const digest = async (text) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))), (byte) => byte.toString(16).padStart(2, '0')).join('');
@@ -130,11 +129,11 @@ export class Room {
 
 // ---------- Вход ----------
 
-/** С нашего ли сайта: страница с чужого сюда не попросится. Чужую программу это не остановит, от неё — пропуска и лимиты. */
-function ours(request) {
-  const from = request.headers.get('Origin');
-  return Boolean(from) && (SITES.includes(from) || from === new URL(request.url).origin);
-}
+/**
+ * С нашего ли сайта: игра лежит здесь же, по тому же адресу, и страница с чужого сюда не попросится. Чужую программу это не
+ * остановит, от неё — пропуска и лимиты.
+ */
+const ours = (request) => request.headers.get('Origin') === new URL(request.url).origin;
 
 /** Сеть, из которой пришли: адрес IPv4 или первые 64 бита IPv6 — столько обычно у одной квартиры. */
 function netOf(request) {
@@ -154,7 +153,7 @@ async function allows(limiter, key) {
   }
 }
 
-const reply = (request, body, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': request.headers.get('Origin') || '', Vary: 'Origin' } });
+const reply = (body, status = 200) => Response.json(body, { status, headers: { 'Cache-Control': 'no-store' } });
 
 /** Прочитать просьбу; null — это не она. */
 async function read(request) {
@@ -315,9 +314,9 @@ export default {
     try {
       if (room) return await connect(request, env, room);
       const note = await read(request);
-      return note ? reply(request, await ask(request, env, note)) : reply(request, { why: 'none' }, 400);
+      return note ? reply(await ask(request, env, note)) : reply({ why: 'none' }, 400);
     } catch (error) {
-      return reply(request, { why: 'down' }, 503); // дверь или комната не ответила: страница попросит снова сама
+      return reply({ why: 'down' }, 503); // дверь или комната не ответила: страница попросит снова сама
     }
   },
 };
