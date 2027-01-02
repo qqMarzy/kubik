@@ -1168,14 +1168,76 @@
 }
 
 .lot p {
-  font-size: calc(var(--u) * 3.8);
+  font-size: calc(var(--u) * 3);
   font-weight: 500;
 }
 
+.lot h2 {
+  color: var(--flash);
+  font-size: calc(var(--u) * 5.4);
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.stand {
+  position: relative;
+  width: calc(var(--u) * 40);
+  margin: calc(var(--u) * 1.6) auto 0;
+}
+
 .gift {
-  width: calc(var(--u) * 43);
-  height: calc(var(--u) * 45);
-  margin: calc(var(--u) * 1) auto 0;
+  width: calc(var(--u) * 40);
+  height: calc(var(--u) * 42);
+}
+
+/* Цена справа от лота: столбик и число. */
+.slump {
+  position: absolute;
+  top: 0;
+  left: 100%;
+  display: flex;
+  align-items: center;
+  height: 100%;
+  margin-left: calc(var(--u) * 7);
+  transition: opacity 0.2s;
+}
+
+.slump i {
+  position: relative;
+  flex: none;
+  width: calc(var(--u) * 5.4);
+  height: 100%;
+  border-radius: calc(var(--u) * 2.7);
+  background: var(--board);
+  overflow: hidden;
+}
+
+.slump u {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  background: var(--citron);
+  transform-origin: 50% 100%;
+}
+
+.slump b {
+  min-width: calc(var(--u) * 30);
+  margin-left: calc(var(--u) * 3);
+  color: var(--flash);
+  font-size: calc(var(--u) * 17);
+  font-weight: 700;
+  line-height: 1;
+  text-align: left;
+}
+
+.slump.sold u {
+  background: var(--face);
+}
+
+.slump.sold b {
+  animation: jump 0.4s ease-out;
 }
 
 .gift svg {
@@ -1226,7 +1288,7 @@
 
 .lot strong {
   position: absolute;
-  top: calc(var(--u) * 13);
+  top: calc(var(--u) * 26);
   left: 0;
   right: 0;
   color: var(--flash);
@@ -1305,6 +1367,11 @@
 
 .auction-pad .wheel b {
   width: 190px;
+}
+
+/* Пока дороже, чем есть у игрока, или торги ещё не начались. */
+.auction-pad .dear {
+  opacity: 0.45;
 }
 
 .bidkey {
@@ -1573,7 +1640,7 @@
   width: calc(var(--u) * 9.6);
 }
 
-.secret svg {
+.unveiled svg {
   display: block;
   width: 1.5em;
 }

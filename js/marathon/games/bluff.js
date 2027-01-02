@@ -170,7 +170,7 @@ export const bluff = {
       shake(700);
       await scene.wait(750);
       // Кубик кладём на стол только сейчас: страницу основного телевизора видят и остальные экраны, см. party/mirror.js.
-      tray.firstElementChild.innerHTML = `<i class="secret">${face(value)}</i>`;
+      tray.firstElementChild.innerHTML = `<i class="unveiled">${face(value)}</i>`;
       scene.sound.whoosh(0.1);
       await slide(0, 1, 360);
       verdict.textContent = fair ? t('Правда!') : t('Блеф!');
