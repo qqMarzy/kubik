@@ -6,10 +6,10 @@
        Скрипт, который кто-то подсунет в записке, браузер не запустит. Поменялся встроенный скрипт или список серверов —
        node tools/check.mjs покажет, что вписать. 'unsafe-inline' у скриптов читают только старые телевизоры, которые не
        знают отпечатков: иначе там не появится и надпись, что браузер слишком старый -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'sha256-Q46Oy+vysPmdmuy6JUFhg/nL+EqPKZXeEyu8zuIIudE=' 'sha256-ww8cgZX9xhilJKlC71B5muFqkDbjV15DkbDcUeymjlY=' 'sha256-vZj5q1WR35zS/fWd86TbOJtcA0cVWTh6GEnhSYCqUh8=' 'sha256-bH/9I/T8vS8A34SKT4LXj8jrT8IXVip5YcXySOQg1/0='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' wss://*.qqmarzy.workers.dev wss://broker.hivemq.com:8884 wss://broker.emqx.io:8084 wss://test.mosquitto.org:8081 wss://mqtt.eclipseprojects.io:443 wss://public.cloud.shiftr.io:443 wss://iot.coreflux.cloud:443; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'sha256-ROGlxTdDSwUcBiB8Y0ZZ/Zlcwo8jXLRxwNdGyQ7uDtI=' 'sha256-ww8cgZX9xhilJKlC71B5muFqkDbjV15DkbDcUeymjlY=' 'sha256-vZj5q1WR35zS/fWd86TbOJtcA0cVWTh6GEnhSYCqUh8=' 'sha256-bH/9I/T8vS8A34SKT4LXj8jrT8IXVip5YcXySOQg1/0='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' wss://koobik.app wss://*.qqmarzy.workers.dev wss://broker.hivemq.com:8884 wss://broker.emqx.io:8084 wss://test.mosquitto.org:8081 wss://mqtt.eclipseprojects.io:443 wss://public.cloud.shiftr.io:443 wss://iot.coreflux.cloud:443; object-src 'none'; base-uri 'none'; form-action 'none'">
   <script>
-    // Сайт переехал с GitHub на Cloudflare. Кто пришёл по старому адресу, попадёт на новый и сразу туда же, куда шёл
-    if (/\.github\.io$/.test(location.hostname)) location.replace('https://kubik.qqmarzy.workers.dev/' + location.hash);
+    // Сайт переехал с GitHub на свой адрес. Кто пришёл по старому адресу, попадёт на новый и сразу туда же, куда шёл
+    if (/\.github\.io$/.test(location.hostname)) location.replace('https://koobik.app/' + location.hash);
   </script>
   <title data-t>Кубик</title>
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
