@@ -2136,10 +2136,6 @@
 
 /* ---------- Горки и лестницы ---------- */
 
-.ladders-tv .plane text {
-  font-weight: 600;
-}
-
 .ladders-tv .float {
   font-size: calc(var(--u) * 5);
 }

@@ -1,4 +1,4 @@
-// Раскладки, которые мини-игры придумывают каждый раз заново: колода для «Найди пару» и доска для
+// Раскладки, которые мини-игры придумывают каждый раз заново: колода для «Найди пару» и гора для
 // «Горок и лестниц». Экрана здесь нет, поэтому их проверяет tools/check.mjs.
 
 // ---------- Найди пару ----------
@@ -16,26 +16,30 @@ export function makeDeck() {
 
 // ---------- Горки и лестницы ----------
 
-export const COLS = 10, ROWS = 5;
-export const LAST = COLS * ROWS; // финиш
-export const DOOR = 1.2; // клеток слева: там стоят до первого хода
+export const RANKS = [13, 12, 10, 8, 6, 1]; // клеток на каждом уступе горы, снизу вверх
+export const RISE = 1.25; // от уступа до уступа
+export const WIDE = 14.6, DEEP = RANKS.length * RISE + 0.3; // размеры всей горы
+export const LAST = RANKS.reduce((sum, n) => sum + n); // вершина
 export const LADDERS = 4, SLIDES = 9;
 const FAIR = [0.3, 0.5]; // в какой доле мест один кубик выгоднее двух: чтобы было о чём подумать
 
-/** Ряд и столбец клетки: дорожка идёт змейкой снизу вверх. */
+/** Где клетка: сколько вправо от середины горы и на каком уступе. Дорога идёт змейкой снизу вверх. */
 const seatOf = (k) => {
-  const row = Math.floor((k - 1) / COLS), along = (k - 1) % COLS;
-  return [row % 2 ? COLS - 1 - along : along, row];
+  let row = 0, left = k - 1;
+  while (left >= RANKS[row]) left -= RANKS[row++];
+  // Слева внизу стоят до первого хода, поэтому нижний уступ сдвинут.
+  return [(row % 2 ? RANKS[row] - 1 - left : left) - (RANKS[row] - 1) / 2 + (row ? 0 : 0.5), row];
 };
+export const level = (row) => DEEP - 0.75 - row * RISE; // середина уступа
 
 /** Куда попадёшь с клетки p; careful — с одним кубиком: горка не страшна. */
 export const settle = (jumps, p, careful) => (p >= LAST ? LAST : jumps[p] && (jumps[p] > p || !careful) ? jumps[p] : p);
 
 /** Середина клетки на поле; 0 — место перед стартом. */
 export const middle = (k) => {
-  if (k < 1) return [DOOR / 2 - 0.05, ROWS - 0.5];
-  const [x, y] = seatOf(k);
-  return [DOOR + x + 0.5, ROWS - 0.5 - y];
+  if (k < 1) return [WIDE / 2 - RANKS[0] / 2, level(0)];
+  const [x, row] = seatOf(k);
+  return [WIDE / 2 + x, level(row)];
 };
 
 /** Путь с горки: плавная буква S, сверху и снизу она прямая. Точки от верха до низа. */
@@ -76,7 +80,7 @@ export function makeField(random = Math.random) {
         if (to < 2 || to > LAST - 2 || used.has(from) || used.has(to)) continue;
         const [x0, y0] = seatOf(from), [x1, y1] = seatOf(to);
         if (y0 === y1 || Math.abs(x0 - x1) > 2) continue;
-        const way = up ? [0, 1, 2, 3, 4].map((k) => [x0 + ((x1 - x0) * k) / 4, y0 + ((y1 - y0) * k) / 4]) : chute(from, to, 6).map(([x, z]) => [x - DOOR - 0.5, ROWS - 0.5 - z]);
+        const way = up ? [0, 1, 2, 3, 4].map((k) => [x0 + ((x1 - x0) * k) / 4, y0 + ((y1 - y0) * k) / 4]) : chute(from, to, 6).map(([x, z]) => [x - WIDE / 2, (level(0) - z) / RISE]);
         const clash = ways.reduce((sum, other) => sum + (way.some(([x, y]) => other.some(([u, v]) => Math.hypot(x - u, y - v) < 0.52)) ? 1 : 0), 0);
         if (!best || clash < best.clash) best = { from, to, way, clash };
       }

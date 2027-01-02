@@ -1,11 +1,11 @@
-// Мини-игра «Горки и лестницы»: гонка по общей доске. Каждый ход все сразу решают, бросать один
+// Мини-игра «Горки и лестницы»: гонка на вершину горы. Каждый ход все сразу решают, бросать один
 // кубик или два: с одним идёшь осторожно и с горки не съедешь, с двумя — быстро, но рискованно.
 
 import { createHandful } from '../../dice/handful.js';
 import { fairValue } from '../../dice/throw.js';
-import { COLS, DOOR, LAST, ROWS, chute, makeField, middle, settle } from '../layouts.js';
+import { DEEP, LAST, RANKS, WIDE, chute, level, makeField, middle, settle } from '../layouts.js';
 import { ranking } from '../plan.js';
-import { block } from '../plane.js';
+import { block, ring } from '../plane.js';
 import { face } from '../../art.js';
 import { t } from '../../lang.js';
 
@@ -42,16 +42,15 @@ const signed = (n) => (n > 0 ? `+${n}` : `−${-n}`);
 export const ladders = {
   id: 'ladders',
   title: () => t('Горки и лестницы'),
-  rule: () => t('Лестница поднимает, горка спускает. Один кубик — медленно, но с горки не съедешь, два — быстро, но рискованно. Кто первым на финише?'),
+  rule: () => t('Лестница поднимает, горка спускает. Один кубик — медленно, но с горки не съедешь, два — быстро, но рискованно. Кто первым на вершине?'),
   how: () => t('Посмотри, что впереди, и выбери, сколько кубиков бросить'),
-  more: () => [t('Ходов не больше {n}: потом выше тот, кто ближе к финишу.', { n: TURNS })],
+  more: () => [t('Ходов не больше {n}: потом побеждает тот, кто забрался выше.', { n: TURNS })],
 
   tv(scene) {
     const { players } = scene;
     const jumps = makeField();
-    const W = DOOR + COLS;
-    const plane = scene.plane({ w: W, d: ROWS, edge: 0.16, high: 0.9, rect: () => scene.field({ side: 7, top: 5, bottom: 27 }) });
-    const small = players.length > 5 ? 0.44 : 0.52;
+    const plane = scene.plane({ w: WIDE, d: DEEP, edge: 0, high: 1.7, tilt: 52, rect: () => scene.field({ side: 7, top: 4, bottom: 22 }) });
+    const small = players.length > 5 ? 0.5 : 0.6;
     // На одной клетке уместятся все: у каждого в ней своё место.
     const nooks = players.map((one, i) => (players.length < 2 ? [0, 0] : [0.25 * Math.cos((i / players.length) * 2 * Math.PI), 0.2 * Math.sin((i / players.length) * 2 * Math.PI) + 0.06]));
     const men = players.map((one) => ({ man: plane.figure([{ color: one.hue, size: small }]), way: [], u: 0, x: 0, z: 0 }));
@@ -65,19 +64,17 @@ export const ladders = {
     let beat = 0; // когда в последний раз стукнули фишки: стучат все разом
 
     plane.draw(() => {
-      const cells = [], signs = [];
-      for (let k = 1; k <= LAST; k++) {
-        const [x, z] = middle(k), jump = jumps[k];
-        cells.push(`<path d="${plane.shape(block(x - 0.47, z - 0.47, x + 0.47, z + 0.47, 0.13))}" fill="var(--${k === LAST ? 'die' : !jump ? 'plum' : jump > k ? 'olive' : 'red-side'})"/>`);
-        const spot = plane.spot(x - 0.32, z + 0.33);
-        if (k < LAST) signs.push(`<text x="${spot.x.toFixed(1)}" y="${spot.y.toFixed(1)}" font-size="${(spot.size * 0.24).toFixed(1)}" text-anchor="middle" fill="var(--ink)">${k}</text>`);
-      }
-      // Финиш в шашечку.
-      const [fx, fz] = middle(LAST), checks = [], size = 0.94 / 4;
-      for (let i = 0; i < 16; i++) {
-        const cx = i % 4, cz = Math.floor(i / 4), x = fx - 0.47 + cx * size, z = fz - 0.47 + cz * size;
-        if ((cx + cz) % 2) checks.push(plane.shape([[x, z], [x + size, z], [x + size, z + size], [x, z + size]]));
-      }
+      const cx = WIDE / 2, road = Array.from({ length: LAST + 1 }, (_, k) => middle(k));
+      // Гора из уступов: каждый следующий выше и дальше, поэтому рисуем снизу вверх. На вершине снег.
+      const hill = RANKS.map((n, row) => {
+        const half = (row ? n : n + 1) / 2 + (row === RANKS.length - 1 ? 0.5 : 0.28), z = level(row);
+        return plane.tile(block(cx - half, z - 0.64, cx + half, z + 0.54, 0.5), row === RANKS.length - 1 ? 'snow' : 'board', 0.2);
+      }).join('');
+      const cells = road.slice(1, LAST).map(([x, z], n) => {
+        const jump = jumps[n + 1], color = !jump ? 'plum' : jump > n + 1 ? 'olive' : 'red';
+        return plane.tile(ring(x, z, 0.42), color, 0.05);
+      }).join('');
+      const path = `<path d="${plane.line(road.slice(0, LAST))}" fill="none" stroke="var(--board-side)" stroke-width="${(plane.cell * 0.36).toFixed(1)}" stroke-linejoin="round" stroke-linecap="round"/>`;
       const shifted = (points, d) => points.map(([x, z]) => [x + d, z + d * 1.1]);
       const slides = [], stairs = [];
       Object.keys(jumps).map(Number).forEach((k) => {
@@ -94,8 +91,13 @@ export const ladders = {
         }
         stairs.push(`<path d="${plane.shape(shifted(rail(1), 0.08))}${plane.shape(shifted(rail(-1), 0.08))}" fill="var(--shade)" opacity="0.35"/><path d="${rungs.join('')}" fill="var(--yellow-side)"/><path d="${plane.shape(rail(1))}${plane.shape(rail(-1))}" fill="var(--yellow)"/>`);
       });
-      const door = block(0.08, ROWS - 0.97, DOOR - 0.1, ROWS - 0.03, 0.13);
-      return `${plane.slab(0.3)}<path d="${plane.shape(door)}" fill="var(--board-side)"/>${cells.join('')}<path d="${checks.join('')}" fill="var(--pip)"/>${signs.join('')}${slides.join('')}${stairs.join('')}`;
+      // Флаг на вершине.
+      const [fx, fz] = middle(LAST), at = (x, up) => {
+        const spot = plane.spot(x, fz - 0.3, up);
+        return `${spot.x.toFixed(1)} ${spot.y.toFixed(1)}`;
+      };
+      const flag = `<path d="M${at(fx - 0.3, 0)}L${at(fx - 0.3, 1.66)}" stroke="var(--die-side)" stroke-width="${(plane.cell * 0.1).toFixed(1)}" stroke-linecap="round"/><path d="M${at(fx - 0.26, 1.62)}L${at(fx + 0.86, 1.24)}L${at(fx - 0.26, 0.86)}Z" fill="var(--citron)"/>`;
+      return `${hill}${path}${cells}${slides.join('')}${stairs.join('')}${flag}`;
     });
 
     /** Место игрока i на клетке k. */
@@ -108,7 +110,7 @@ export const ladders = {
       one.man.put(one.x, one.z);
     });
 
-    const show = (i) => scene.seat(i, at[i] || '–', far[i] && far[i] === Math.max(...far) ? 'lead' : '');
+    const show = (i) => scene.seat(i, at[i] < LAST ? t('ещё {n}', { n: LAST - at[i] }) : '★', far[i] && far[i] === Math.max(...far) ? 'lead' : '');
 
     function choose() {
       if (turn >= TURNS) {
@@ -292,7 +294,7 @@ export const ladders = {
       const sum = values.reduce((a, b) => a + b, 0), stop = Math.min(LAST, at + sum), to = settle(jumps, stop, values.length < 2), jump = to - stop;
       place(values.length).forEach((spot, k) => hand.fly(k, Object.assign({ value: values[k], angle: 0 }, spot), { time: 0.18, height: 0.05 }));
       paint(sum);
-      if (stop >= LAST) key.say(t('Финиш!'), t('Смотри на телевизор'));
+      if (stop >= LAST) key.say(t('Вершина!'), t('Смотри на телевизор'));
       else if (jump > 0) key.say(t('Лестница! {n}', { n: signed(jump) }), t('Смотри на телевизор'));
       else if (jump < 0) key.say(t('Горка! {n}', { n: signed(jump) }), t('Смотри на телевизор'));
       else key.say(jumps[stop] ? t('Горка не страшна!') : t('Выпало {n}', { n: sum }), t('Смотри на телевизор'));
@@ -332,7 +334,7 @@ export const ladders = {
             button.disabled = false;
             button.setAttribute('aria-pressed', 'false');
           });
-          key.say(at ? t('Ты на клетке {n}', { n: at }) : t('Сколько кубиков?'), t('До финиша: {n}', { n: LAST - at }));
+          key.say(t('До вершины: {n}', { n: LAST - at }), t('Сколько кубиков?'));
           if (own.roll) toss(own.roll); // страницу открыли заново, а бросок уже был
           else key.buzz(30);
         } else if (mini.stage === 'roll' && tossed !== turn && own.roll) toss(own.roll); // не успели выбрать
