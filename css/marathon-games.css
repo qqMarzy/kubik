@@ -1657,17 +1657,6 @@
 
 /* ---------- Квартал ---------- */
 
-.answers {
-  display: flex;
-  flex: none;
-  margin: 0 -6px;
-}
-
-.answers .key {
-  flex: 1;
-  margin: 14px 6px 0;
-}
-
 .plot {
   color: var(--ink);
 }
@@ -1742,13 +1731,82 @@
   transform: translate(-50%, -50%);
 }
 
-.quarter-pad .tray {
-  flex: 1;
-  min-height: 120px;
+/* Пара кубиков игрока: тот, на который он не пошёл, бледнеет. */
+.cast.pair {
+  width: auto;
+  white-space: nowrap;
 }
 
-.quarter-pad .answers {
-  min-height: 90px;
+.cast.pair i {
+  display: inline-block;
+  width: calc(var(--u) * 5.4);
+  margin: 0 calc(var(--u) * 0.4);
+  transition: opacity 0.2s;
+}
+
+.cast .spare {
+  opacity: 0.25;
+}
+
+.quarter-pad .tray {
+  flex: 1 1 130px;
+  min-height: 96px;
+}
+
+/* Куда можно пойти: по столбику на каждый кубик. */
+.ways {
+  display: flex;
+  flex: none;
+  margin: 0 -6px;
+  transition: opacity 0.2s;
+}
+
+.ways.wait {
+  pointer-events: none;
+}
+
+.route {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+  margin: 0 6px;
+  transition: opacity 0.2s;
+}
+
+.route.spare,
+.ways.wait .key:not(.chosen) {
+  opacity: 0.2;
+}
+
+.route p {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  min-height: 46px;
+  color: var(--flash);
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.route em {
+  min-height: 21px;
+  font-size: 15px;
+  text-align: center;
+}
+
+.route .key {
+  flex: none;
+  min-height: 72px;
+  margin-top: 10px;
+  padding: 0 6px;
+}
+
+.route .key b {
+  font-size: 18px;
 }
 
 /* ---------- Сброс ---------- */
