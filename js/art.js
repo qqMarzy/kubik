@@ -2,6 +2,7 @@
 // Цвета — из :root в css/style.css.
 
 const SPOTS = {
+  0: [],
   1: [[12, 12]],
   2: [[17, 7], [7, 17]],
   3: [[17, 7], [12, 12], [7, 17]],
@@ -10,11 +11,11 @@ const SPOTS = {
   6: [[7, 6.5], [7, 12], [7, 17.5], [17, 6.5], [17, 12], [17, 17.5]],
 };
 
-/** Кубик, на котором выпало n. */
-export const face = (n) =>
-  `<svg viewBox="0 0 24 24" aria-hidden="true"><rect y="2" width="24" height="22" rx="5.5" fill="var(--die-side)"/>` +
-  `<rect width="24" height="22.5" rx="5.5" fill="var(--die)"/>${SPOTS[n]
-    .map(([x, y]) => `<circle cx="${x}" cy="${y * 0.94}" r="${n === 1 ? 3.9 : 2.35}" fill="var(--${n === 1 ? 'one' : 'pip'})"/>`)
+/** Кубик, на котором выпало n; 0 — пустой. hue — цвет, если кубик не белый: точки тогда светлые. */
+export const face = (n, hue = '') =>
+  `<svg viewBox="0 0 24 24" aria-hidden="true"><rect y="2" width="24" height="22" rx="5.5" fill="var(--${hue || 'die'}-side)"/>` +
+  `<rect width="24" height="22.5" rx="5.5" fill="var(--${hue || 'die'})"/>${SPOTS[n]
+    .map(([x, y]) => `<circle cx="${x}" cy="${y * 0.94}" r="${n === 1 ? 3.9 : 2.35}" fill="var(--${hue ? 'flash' : n === 1 ? 'one' : 'pip'})"/>`)
     .join('')}</svg>`;
 
 // ---------- Реакции: кубики, у которых вместо точек лица ----------

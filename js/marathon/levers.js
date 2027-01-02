@@ -54,7 +54,7 @@ export function createLevers({ view, calm, root, act, wire, cheers, headline }) 
     const still = (fn) => (...args) => mini === mine && fn(...args);
     zone.className = `zone ${def.id}-pad`;
     mine.half = def.pad({
-      root: zone, view, calm, sound, say: still(say), chat: still(chat), i,
+      root: zone, view, calm, sound, squeeze, say: still(say), chat: still(chat), i,
       n: play.ids.length, names: play.names,
       hues: play.hues.map((hue) => (HUES.includes(hue) ? hue : HUES[0])), // цвет бывает и в разметке: чужого там быть не должно
       act: (what) => act(Object.assign({ time: Math.round(wire.now()) }, what, { at: play.step })), // at занят: по нему видно, что нажатие от этой игры

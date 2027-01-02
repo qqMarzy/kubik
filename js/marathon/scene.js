@@ -4,7 +4,7 @@
 
 import { createPlane } from './plane.js';
 import { shuffle } from './plan.js';
-import { center, pop, quake } from '../motion.js';
+import { center, pop, quake, squeeze } from '../motion.js';
 import { panAt, sound } from '../sound/sound.js';
 import { fx } from '../fx.js';
 import { write } from '../art.js';
@@ -21,7 +21,7 @@ export function createScene({ view, calm, root, players, seats, fuse, changed, t
   let planes = [];
 
   const scene = {
-    root, players, view, calm, sound, fx, changed, tell, center, pop, quake, shuffle,
+    root, players, view, calm, sound, fx, changed, tell, center, pop, quake, squeeze, shuffle,
     n: players.length,
 
     /** Пикселей в сотой доле высоты телевизора: та же, что --u в css. */

@@ -416,6 +416,14 @@
   --paint: url(#paint-citron);
 }
 
+.repaint .foes .key {
+  --paint: var(--hue);
+}
+
+.repaint .foes .hue-yellow b { filter: url(#paint-on-yellow); }
+.repaint .foes .hue-orange b { filter: url(#paint-on-orange); }
+.repaint .foes .hue-snow b { filter: url(#paint-pip); }
+
 .repaint .grid .key,
 .repaint .pip-keys .key {
   --paint: url(#paint-plum);
