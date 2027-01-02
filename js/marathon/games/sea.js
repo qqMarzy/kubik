@@ -1,33 +1,58 @@
-// Мини-игра «Морской бой»: корабль прячут у себя на телефоне, море общее. Стреляют все разом.
+// Мини-игра «Морской бой»: корабли прячут у себя на телефоне, море общее. Стреляют все разом, а один раз за игру
+// корабль может уйти: «Полный ход».
 
-import { ranking, shuffle } from '../plan.js';
+import { touch } from '../keys.js';
+import { fit, ranking, shuffle } from '../plan.js';
 import { block, ring } from '../plane.js';
 import { t } from '../../lang.js';
 
-const DECKS = 3; // клеток в корабле
-const HIDE = 14, AIM = 9; // секунд: спрятать корабль и прицелиться
+const HIDE = 22, AIM = 10; // секунд: расставить корабли и прицелиться
 const ROUNDS = 9;
+const STEAM = 2; // на столько клеток уходит корабль полным ходом
 
-/** Сколько клеток в море: чем больше игроков, тем просторнее. */
-const size = (n) => (n < 3 ? [5, 5] : n < 5 ? [7, 5] : n < 7 ? [8, 6] : [9, 7]);
-/** Сколько выстрелов в этом раунде. */
-const shots = (round, n) => Math.min(4, Math.ceil(round / 2) + (n < 4 ? 1 : 0));
+/** Сколько клеток в море и сколько палуб у каждого корабля. */
+const size = (n) => fit(n, [8, 8], [10, 8], [10, 9]);
+const fleetFor = (n) => (n < 3 ? [3, 3, 2] : [3, 2]);
+/** Сколько выстрелов в этом раунде: вместе все успевают обстрелять море раундов за семь. */
+const shots = (round, n) => (n < 4 ? Math.min(6, 2 + Math.floor(round / 2)) : n < 5 ? Math.min(5, 2 + Math.floor((round - 1) / 2)) : Math.min(4, 1 + Math.floor((n < 7 ? round : round - 1) / 2)));
 
-/** Клетки корабля, который начинается в [x, y]. down — стоит вертикально. */
-const cellsOf = ([x, y, down], cols) => Array.from({ length: DECKS }, (_, k) => (y + (down ? k : 0)) * cols + x + (down ? 0 : k));
+/** Клетки корабля длиной long, который начинается в [x, y]. down — стоит вертикально. */
+const cellsOf = ([x, y, down], long, cols) => Array.from({ length: long }, (_, k) => (y + (down ? k : 0)) * cols + x + (down ? 0 : k));
 /** Подвинуть корабль, чтобы он весь был в море. */
-const inside = ([x, y, down], cols, rows) => [Math.max(0, Math.min(x, cols - (down ? 1 : DECKS))), Math.max(0, Math.min(y, rows - (down ? DECKS : 1))), down ? 1 : 0];
+const inside = ([x, y, down], long, cols, rows) => [Math.max(0, Math.min(x, cols - (down ? 1 : long))), Math.max(0, Math.min(y, rows - (down ? long : 1))), down ? 1 : 0];
+/** Не стоят ли корабли друг на друге. */
+function apart(ships, fleet, cols) {
+  const all = [].concat(...ships.map((ship, k) => cellsOf(ship, fleet[k], cols)));
+  return new Set(all).size === all.length;
+}
+/** Расставить корабли как попало. */
+function scatter(fleet, cols, rows) {
+  const any = (n) => Math.floor(Math.random() * n);
+  let ships;
+  do ships = fleet.map((long) => inside([any(cols), any(rows), any(2)], long, cols, rows));
+  while (!apart(ships, fleet, cols));
+  return ships;
+}
+/** Может ли корабль k уйти в [x, y]: недалеко, не на свой же и не туда, где уже стреляли. */
+function steams(ships, k, [x, y], { fleet, cols, rows, marks }) {
+  const [x0, y0, down] = ships[k], far = Math.abs(x - x0) + Math.abs(y - y0), to = inside([x, y, down], fleet[k], cols, rows);
+  if (!far || far > STEAM || to[0] !== x || to[1] !== y) return false;
+  return apart(ships.map((ship, n) => (n === k ? to : ship)), fleet, cols) && cellsOf(to, fleet[k], cols).every((c) => !marks[c]);
+}
 
 export const sea = {
   id: 'sea',
   title: () => t('Морской бой'),
-  rule: () => t('Спрячь свой корабль на телефоне. Море на всех одно, и стреляют все разом. Кто дольше останется на плаву, тот и победил'),
-  how: () => t('Поставь корабль, а потом выбирай клетки, куда стрелять. С каждым раундом выстрелов больше'),
-  more: () => [t('В корабле три клетки. Подбили все — утонул, но стрелять можно и дальше, по одному разу за залп.')],
+  rule: () => t('Спрячь свои корабли на телефоне. Море на всех одно, и стреляют все разом. Кто дольше останется на плаву, тот и победил'),
+  how: () => t('Перетащи корабли пальцем, нажми на корабль — повернётся. Потом выбирай, куда стрелять: с каждым разом выстрелов больше'),
+  more: () => [
+    t('Подбили все палубы — корабль утонул. Остались без кораблей — стрелять можно и дальше, по одному разу за залп.'),
+    t('Полный ход: один раз за игру можно сдвинуть корабль на клетку или две, даже подбитый. Туда, где уже стреляли, не уйти.'),
+  ],
 
   tv(scene) {
     const { players, n } = scene;
-    const [cols, rows] = size(n), total = cols * rows;
+    const [cols, rows] = size(n), total = cols * rows, fleet = fleetFor(n);
     const plane = scene.plane({ w: cols, d: rows, edge: 0.35, high: 0.6, rect: () => scene.field({ side: 10, top: 5, bottom: 14 }) });
     const marks = Array(total).fill(''); // '' — не стреляли, 'o' — мимо, цвет — чью палубу подбили
     const wave = (x, z) => plane.line([[x, z], [x + 0.12, z - 0.08], [x + 0.24, z]]);
@@ -42,10 +67,11 @@ export const sea = {
     /** Перерисовать одну клетку: всё поле телевизор рисовал бы заметно дольше. */
     const repaint = (c) => (plane.root.querySelectorAll('.water')[c].innerHTML = water(marks[c], c));
 
-    const ships = players.map(() => inside([scene.int(0, cols - 1), scene.int(0, rows - 1), scene.int(0, 1)], cols, rows));
-    const ready = players.map(() => false);
-    const decks = (i) => cellsOf(ships[i], cols);
-    const hp = (i) => decks(i).filter((c) => !marks[c]).length;
+    const ships = players.map(() => scatter(fleet, cols, rows));
+    const hurt = players.map(() => fleet.map((long) => Array(long).fill(false))); // какие палубы подбиты: они уходят вместе с кораблём
+    const ready = players.map(() => false), steamed = players.map(() => false);
+    const decks = (i) => [].concat(...ships[i].map((ship, k) => cellsOf(ship, fleet[k], cols)));
+    const hp = (i) => hurt[i].reduce((sum, list) => sum + list.filter((bad) => !bad).length, 0);
     const hits = players.map(() => 0), sunk = players.map(() => 0);
     let aims = players.map(() => []);
     let stage = 'hide';
@@ -53,7 +79,7 @@ export const sea = {
     paint();
 
     // Ядра: летят от плиток игроков.
-    const balls = players.map((one) => Array.from({ length: 4 }, () => {
+    const balls = players.map((one) => Array.from({ length: shots(ROUNDS, n) }, () => {
       const man = plane.figure([{ shape: 'ball', color: one.hue, size: 0.42 }]);
       man.put(0, 0, 0, { fade: 0 });
       return man;
@@ -87,7 +113,7 @@ export const sea = {
       scene.calmFuse();
       scene.changed();
       players.forEach(({ i }) => show(i));
-      const list = shuffle([].concat(...players.map(({ i }) => aims[i].map((c, k) => ({ i, c, k })))));
+      const list = shuffle([].concat(...players.map(({ i }) => aims[i].filter((c) => !decks(i).includes(c)).map((c, k) => ({ i, c, k })))));
       const alive = players.filter(({ i }) => !sunk[i]).map(({ i }) => i);
       scene.sound.go();
       await Promise.all(list.map(({ i, c, k }, at) => scene.wait(at * Math.min(130, 1500 / list.length)).then(() => {
@@ -115,7 +141,12 @@ export const sea = {
       const victims = players.filter((one) => one.i !== i && decks(one.i).includes(c)).map((one) => one.i);
       const first = !marks[c];
       if (victims.length) {
-        hits[i] += victims.length;
+        victims.forEach((one) => ships[one].forEach((ship, k) => {
+          const deck = cellsOf(ship, fleet[k], cols).indexOf(c);
+          if (deck < 0 || hurt[one][k][deck]) return;
+          hurt[one][k][deck] = true;
+          hits[i]++;
+        }));
         if (first) marks[c] = players[victims[0]].hue;
         scene.fx.pop(x, y, { count: 24, power: 0.6, life: 1.1 });
         scene.sound.eat(pan);
@@ -145,13 +176,23 @@ export const sea = {
         scene.changed();
       },
       act(i, what) {
-        if (what.do === 'ship' && stage === 'hide' && Array.isArray(what.place)) {
-          ships[i] = inside([0, 1, 2].map((k) => what.place[k] || 0), cols, rows);
+        if (what.do === 'ship' && stage === 'hide' && Array.isArray(what.list) && what.list.length === fleet.length * 3) {
+          const next = fleet.map((long, k) => inside(what.list.slice(k * 3, k * 3 + 3), long, cols, rows));
+          if (apart(next, fleet, cols)) ships[i] = next;
           ready[i] = Boolean(what.ready);
           show(i, ready[i] ? 'done' : '');
           if (ready[i]) scene.sound.mark(true, 1);
           scene.changed();
           if (players.every((one) => ready[one.i] || !one.on) && scene.left > 0.9) scene.timer(0.9, aim);
+        } else if (what.do === 'steam' && stage === 'aim' && !steamed[i] && Array.isArray(what.place)) {
+          const [k, x, y] = what.place;
+          if (!fleet[k] || hurt[i][k].every(Boolean) || !steams(ships[i], k, [x, y], { fleet, cols, rows, marks })) return;
+          ships[i][k] = [x, y, ships[i][k][2]];
+          steamed[i] = true;
+          const seat = scene.seat(i);
+          if (seat) scene.float(scene.center(seat.getBoundingClientRect()), t('Полный ход!'), true);
+          scene.sound.next();
+          scene.changed();
         } else if (what.do === 'aim' && stage === 'aim' && Array.isArray(what.list)) {
           const most = sunk[i] ? 1 : shots(round, n), mine = decks(i);
           aims[i] = Array.from(new Set(what.list)).filter((c) => c >= 0 && c < total && !marks[c] && !mine.includes(c)).slice(0, most);
@@ -160,99 +201,164 @@ export const sea = {
           if (players.every((one) => !one.on || aims[one.i].length >= (sunk[one.i] ? 1 : shots(round, n))) && scene.left > 1.5) scene.timer(1.5, fire);
         }
       },
-      state: () => ({ cols, rows, stage, round, most: shots(round, n), marks, sunk }),
-      own: (i) => ({ ship: ships[i], ready: ready[i] }),
+      state: () => ({ cols, rows, fleet, stage, round, most: shots(round, n), marks, sunk }),
+      own: (i) => ({ ships: ships[i], hurt: hurt[i], ready: ready[i], steamed: steamed[i] }),
     };
   },
 
   pad(key) {
     let mini = null;
-    let ship = null;
+    let ships = null;
+    let hurt = [];
     let sure = false;
+    let steamed = false;
     let picks = [];
     let round = 0;
     let cells = [];
-    let done = null;
+    let drag = null; // корабль под пальцем: { k, dx, dy, to, moved, good }
+
+    const mineAt = (c) => ships.findIndex((ship, k) => cellsOf(ship, mini.fleet[k], mini.cols).includes(c));
+    const many = () => (mini.sunk[key.i] ? 1 : mini.most);
+    const tellShips = () => key.act({ do: 'ship', list: [].concat(...ships), ready: sure });
 
     /** Клетки квадратные и такие крупные, как позволяет экран. */
     function layout() {
       if (!mini || !cells.length) return;
-      const { cols, rows } = mini, [waters] = key.root.children, gap = 4, edge = 16;
-      const wide = key.root.clientWidth, tall = key.root.clientHeight - (done.hidden ? 0 : done.offsetHeight + 24);
+      const { cols, rows } = mini, [waters, foot] = key.root.children, gap = 3, edge = 12;
+      const wide = key.root.clientWidth, tall = key.root.clientHeight - foot.offsetHeight - 14;
       const cell = Math.floor(Math.min((wide - edge - gap * (cols - 1)) / cols, (tall - edge - gap * (rows - 1)) / rows));
       waters.style.width = `${cell * cols + gap * (cols - 1) + edge}px`;
     }
 
     function build() {
       const { cols, rows } = mini;
-      key.root.innerHTML = `<div class="waters">${'<button><i></i></button>'.repeat(cols * rows)}</div><button class="key white bidkey"><b></b></button>`;
-      key.root.firstElementChild.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
-      cells = Array.from(key.root.children[0].children);
-      done = key.root.children[1];
-      cells.forEach((el, c) => el.addEventListener('pointerdown', () => tap(c)));
+      key.root.innerHTML = `<div class="waters">${'<button><i></i></button>'.repeat(cols * rows)}</div><div class="foot"><button class="key white"><b>${t('Готово')}</b></button><button class="key"><b>${t('Расставить за меня')}</b></button><p></p></div>`;
+      const [waters, foot] = key.root.children, [done, random] = foot.children;
+      waters.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
+      cells = Array.from(waters.children);
       done.addEventListener('click', () => {
         sure = true;
-        key.act({ do: 'ship', place: ship, ready: true });
+        tellShips();
         paint();
+      });
+      random.addEventListener('click', () => {
+        ships = scatter(mini.fleet, cols, rows);
+        tellShips();
+        key.sound.mark(true, 2);
+        paint();
+      });
+      // Клетку под пальцем считаем сами: он уезжает далеко от той, которой коснулся.
+      const under = ({ clientX, clientY }) => {
+        const { left, top, width, height } = waters.getBoundingClientRect(), pad = 6;
+        const x = Math.floor(((clientX - left - pad) / (width - 2 * pad)) * cols), y = Math.floor(((clientY - top - pad) / (height - 2 * pad)) * rows);
+        return [Math.max(0, Math.min(cols - 1, x)), Math.max(0, Math.min(rows - 1, y))];
+      };
+      touch(waters, {
+        down(event) {
+          const [x, y] = under(event), c = y * cols + x, k = mineAt(c);
+          const mayMove = k >= 0 && (mini.stage === 'hide' ? !sure : mini.stage === 'aim' && !steamed && !hurt[k].every(Boolean));
+          if (mayMove) drag = { id: event.pointerId, k, dx: x - ships[k][0], dy: y - ships[k][1], to: ships[k], moved: false, good: true };
+          else if (k < 0) shoot(c);
+          paint();
+        },
+        move(event) {
+          if (!drag || event.pointerId !== drag.id) return;
+          const [x, y] = under(event), { k } = drag, long = mini.fleet[k], to = inside([x - drag.dx, y - drag.dy, ships[k][2]], long, cols, rows);
+          if (to[0] === drag.to[0] && to[1] === drag.to[1]) return;
+          drag.to = to;
+          drag.moved = true;
+          drag.good = mini.stage === 'hide' ? apart(ships.map((ship, n) => (n === k ? to : ship)), mini.fleet, cols) : steams(ships, k, to, mini);
+          key.buzz(8);
+          paint();
+        },
+        up(event) {
+          if (!drag || event.pointerId !== drag.id) return;
+          const { k, to, moved, good } = drag;
+          drag = null;
+          if (mini.stage === 'hide' && !sure) {
+            if (!moved) turn(k);
+            else if (good) ships[k] = to;
+            tellShips();
+          } else if (mini.stage === 'aim' && moved && good) {
+            ships[k] = to;
+            steamed = true;
+            picks = picks.filter((c) => mineAt(c) < 0);
+            key.act({ do: 'steam', place: [k, to[0], to[1]] });
+            key.sound.next();
+            say();
+          }
+          key.sound.mark(good, 1);
+          paint();
+        },
       });
     }
 
-    function tap(c) {
-      const { cols, rows, stage, marks, most, sunk } = mini;
-      if (stage === 'hide' && !sure) {
-        const mine = cellsOf(ship, cols), [x, y, down] = ship;
-        // Коснулся корабля — он поворачивается, коснулся моря — плывёт туда.
-        ship = mine.includes(c) ? inside([x, y, down ? 0 : 1], cols, rows) : inside([c % cols, Math.floor(c / cols), down], cols, rows);
-        key.act({ do: 'ship', place: ship });
-        key.sound.mark(true, 1);
-        paint();
-      } else if (stage === 'aim') {
-        if (marks[c] || cellsOf(ship, cols).includes(c)) return;
-        const many = sunk[key.i] ? 1 : most;
-        if (picks.includes(c)) picks = picks.filter((one) => one !== c);
-        else picks = picks.concat(c).slice(-many);
-        key.act({ do: 'aim', list: picks });
-        key.sound.mark(picks.includes(c), picks.length);
-        key.buzz(15);
-        paint();
+    /** Повернуть корабль. Мешает другой — сдвинемся, сколько нужно; совсем никак — останется как был. */
+    function turn(k) {
+      const { cols, rows, fleet } = mini, [x, y, down] = ships[k];
+      for (const [dx, dy] of [[0, 0], [0, -1], [-1, 0], [0, 1], [1, 0], [0, -2], [-2, 0]]) {
+        const to = inside([x + dx, y + dy, down ? 0 : 1], fleet[k], cols, rows);
+        if (!apart(ships.map((ship, n) => (n === k ? to : ship)), fleet, cols)) continue;
+        ships[k] = to;
+        return;
       }
     }
 
+    function shoot(c) {
+      if (mini.stage !== 'aim' || mini.marks[c]) return;
+      if (picks.includes(c)) picks = picks.filter((one) => one !== c);
+      else picks = picks.concat(c).slice(-many());
+      key.act({ do: 'aim', list: picks });
+      key.sound.mark(picks.includes(c), picks.length);
+      key.buzz(15);
+    }
+
     function paint() {
-      const mine = cellsOf(ship, mini.cols), hue = key.hues[key.i];
+      const { cols, rows, fleet, marks, stage } = mini, hue = key.hues[key.i], own = {};
+      ships.forEach((ship, k) => {
+        const lifted = drag && drag.k === k, place = cellsOf(lifted ? drag.to : ship, fleet[k], cols), down = ship[2];
+        place.forEach((c, n) => (own[c] = { bad: lifted && !drag.good, lifted, hurt: hurt[k] && hurt[k][n], link: n < place.length - 1 ? (down ? 'sail-y' : 'sail-x') : '' }));
+      });
       cells.forEach((el, c) => {
-        const mark = mini.marks[c], own = mine.includes(c);
-        el.className = [own ? 'own' : '', mark ? (own ? 'hurt' : mark === 'o' ? 'miss' : 'hit') : '', picks.includes(c) ? 'pick' : ''].join(' ');
-        const deck = mark && mark !== 'o' ? mark : own ? hue : 'blue-side';
+        const mark = marks[c], mine = own[c];
+        el.className = [mine ? `own ${mine.link}` : '', mine && mine.lifted ? 'lifted' : '', mine ? (mine.hurt ? 'hurt' : '') : mark ? (mark === 'o' ? 'miss' : 'hit') : '', picks.includes(c) ? 'pick' : ''].join(' ');
+        const deck = mine ? (mine.bad ? 'red-side' : hue) : mark && mark !== 'o' ? mark : 'blue-side';
         el.style.setProperty('--deck', `var(--${deck})`);
         el.style.setProperty('--paint', `url(#paint-${deck})`);
       });
-      done.hidden = mini.stage !== 'hide';
-      done.firstElementChild.textContent = sure ? t('Корабль спрятан') : t('Спрятать здесь');
-      done.disabled = sure;
-      key.root.classList.toggle('wait', mini.stage === 'fire' || (mini.stage === 'hide' && sure));
-      layout();
+      const [done, random, note] = key.root.children[1].children;
+      done.hidden = random.hidden = stage !== 'hide' || sure;
+      note.hidden = stage === 'hide';
+      note.textContent = steamed ? t('Полный ход сделан') : t('Полный ход: один раз можно сдвинуть корабль');
+      key.root.classList.toggle('wait', stage === 'fire' || (stage === 'hide' && sure));
+      if (cells.length === cols * rows) layout();
+    }
+
+    function say() {
+      if (mini.stage === 'hide') key.say(sure ? t('Корабли спрятаны') : t('Спрячь корабли'), sure ? t('Ждём остальных') : t('Тяни пальцем, нажми — повернётся'));
+      else if (mini.stage === 'aim') key.say(mini.sunk[key.i] ? t('На дне, но стреляй!') : t('Куда стреляешь?'), t('Выстрелов: {n}', { n: many() }));
+      else key.say(t('Огонь!'), t('Смотри на телевизор'));
     }
 
     return {
       layout,
       show(next, own) {
-        if (!next || !own.ship) return;
+        if (!next || !own.ships) return;
         const fresh = !mini;
         mini = next;
         if (fresh) build();
-        if (!ship || mini.stage !== 'hide') ship = own.ship;
+        ({ hurt } = own);
+        if (!ships || mini.stage !== 'hide') ships = own.ships;
         sure = sure || own.ready;
+        steamed = own.steamed;
         if (mini.round !== round) {
-          round = mini.round;
+          ({ round } = mini);
           picks = [];
           key.buzz(30);
         }
         if (mini.stage === 'fire') picks = [];
-        const many = mini.sunk[key.i] ? 1 : mini.most;
-        if (mini.stage === 'hide') key.say(t('Спрячь корабль'), t('Нажми на него ещё раз — повернётся'));
-        else if (mini.stage === 'aim') key.say(mini.sunk[key.i] ? t('На дне, но стреляй!') : t('Куда стреляешь?'), t('Выстрелов: {n}', { n: many }));
-        else key.say(t('Огонь!'), t('Смотри на телевизор'));
+        if (drag && (mini.stage === 'fire' || (mini.stage === 'hide' && sure))) drag = null;
+        say();
         paint();
       },
       tell({ sunk }) {

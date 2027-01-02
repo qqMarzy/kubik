@@ -474,7 +474,9 @@
   filter: url(#paint-board);
 }
 
-.repaint .waters button::before {
+.repaint .waters button::before,
+.repaint .waters .sail-x::after,
+.repaint .waters .sail-y::after {
   filter: var(--paint);
 }
 
