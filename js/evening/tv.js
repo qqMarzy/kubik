@@ -11,6 +11,7 @@ import { HUES } from '../marathon/hues.js';
 import { MINIS, SHORTS, findMini } from '../marathon/list.js';
 import { shuffle } from '../marathon/plan.js';
 import { createShow, pause } from '../marathon/show.js';
+import { steady } from '../power.js';
 import { panAt, sound } from '../sound/sound.js';
 import { CARD_TEXTS, COIN, pictureOf } from './cards.js';
 import { evening, newGame, rankOf, ranks, reach } from './game.js';
@@ -82,7 +83,7 @@ export function createEveningTv({ view, calm, root, changed, tell }) {
     const copy = document.createElement('canvas');
     copy.width = body.canvas.width;
     copy.height = body.canvas.height;
-    copy.getContext('2d').drawImage(body.canvas, 0, 0);
+    steady(copy).drawImage(body.canvas, 0, 0);
     copy.style.width = `${body.width}px`;
     copy.style.height = `${body.height}px`;
     return copy;

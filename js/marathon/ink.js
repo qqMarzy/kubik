@@ -2,6 +2,8 @@
 // каждая — четыре знака: x и y от 0 до 255, по две цифры. Между ними бывают особые знаки: палец
 // оторвали и лист стёрли.
 
+import { steady } from '../power.js';
+
 export const LIFT = '....'; // палец оторвали
 export const WIPE = '----'; // всё стереть
 export const FULL = 255;
@@ -12,7 +14,7 @@ export const dot = (x, y) => hex(x * FULL) + hex(y * FULL);
 
 /** Лист: add(знак) — нарисовать следующую точку. */
 export function createInk(canvas, color, thick = 0.02) {
-  const pen = canvas.getContext('2d');
+  const pen = steady(canvas); // рисунок копится, заново его взять неоткуда
   let last = null; // прошлая точка…
   let middle = null; // …и середина прошлого отрезка: линия идёт через середины и поэтому гладкая
 

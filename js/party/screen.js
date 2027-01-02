@@ -10,6 +10,7 @@
 import { createRenderer } from '../dice/render.js';
 import { blend, matrix } from '../dice/math.js';
 import { HUES } from '../marathon/hues.js';
+import { steady } from '../power.js';
 import { fx } from '../fx.js';
 import { safely } from '../safe.js';
 import { BIG, PEN } from './mirror.js';
@@ -157,17 +158,20 @@ export function createScreen({ place, tv = false, calm = false, onLost, onTell =
 
   // ---------- Плоские холсты ----------
 
+  /** Фигуры и рисунки живут в обычной памяти, см. steady(). Большой карте там тесно: она в видеокарте, как и на основном телевизоре. */
+  const penOf = (canvas) => (canvas.width * canvas.height < 1e6 ? steady(canvas) : canvas.getContext('2d'));
+
   /** Настроить перо, как на основном телевизоре. */
   function hold(canvas, set) {
     if (!set) return;
-    const pen = canvas.getContext('2d'), [place, state] = set;
+    const pen = penOf(canvas), [place, state] = set;
     pen.setTransform(...place.map(Number));
     PEN.state.forEach((name, i) => ['string', 'number'].includes(typeof state[i]) && (pen[name] = state[i]));
   }
 
   /** Повторить движения пера. */
   function trace(canvas, list) {
-    const pen = canvas.getContext('2d');
+    const pen = penOf(canvas);
     list.forEach(([name, ...args]) => {
       if (name === '=') {
         if (PEN.state.includes(args[0]) && ['string', 'number'].includes(typeof args[1])) pen[args[0]] = args[1];
@@ -190,7 +194,7 @@ export function createScreen({ place, tv = false, calm = false, onLost, onTell =
       image.onload = () => {
         if (!waiting.has(canvas) || waiting.get(canvas).pic !== id) return; // настоящий снимок пришёл раньше
         Object.assign(canvas, { width: w, height: h });
-        canvas.getContext('2d').drawImage(image, 0, 0, w, h);
+        penOf(canvas).drawImage(image, 0, 0, w, h);
       };
       image.src = url;
     });
@@ -205,7 +209,7 @@ export function createScreen({ place, tv = false, calm = false, onLost, onTell =
       const image = new Image(), end = () => {
         if (waiting.get(canvas) !== one) return; // пока снимок открывался, пришёл новый
         waiting.delete(canvas);
-        const pen = canvas.getContext('2d');
+        const pen = penOf(canvas);
         if (canvas.width !== one.w) canvas.width = one.w;
         if (canvas.height !== one.h) canvas.height = one.h;
         pen.setTransform(1, 0, 0, 1, 0, 0);
