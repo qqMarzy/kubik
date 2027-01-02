@@ -536,9 +536,10 @@ export default {
 
   // Марафон: Змейки
   'Змейки': 'Schlangen',
-  'За каждым тянется след. Врежешься в него или в край — вылетаешь. Кто продержится дольше?': 'Alle ziehen eine Spur. Wer eine Spur oder den Rand trifft, ist raus. Wer hält am längsten durch?',
-  'Держи левую половину экрана, чтобы повернуть налево, правую — направо': 'Halt die linke Hälfte, um nach links zu lenken, die rechte für rechts',
-  'Иногда в следе остаётся просвет, и в него можно проскочить.': 'Manchmal bleibt in der Spur eine Lücke, durch die du schlüpfen kannst.',
+  'Ешь и расти. Врежешься в хвост, чужой или свой, или в край — рассыплешься. Дольше продержишься — больше очков': 'Friss und wachse. Stößt du gegen einen Schwanz, fremd oder eigen, oder gegen den Rand, zerfällst du. Je länger du durchhältst, desto mehr Punkte',
+  'Веди пальцем: куда тянешь, туда змейка и ползёт': 'Zieh mit dem Finger: Die Schlange kriecht dorthin',
+  'Кто врезался, рассыпается едой, и её могут съесть другие.': 'Wer dagegenstößt, zerfällt zu Futter, und die anderen können es fressen.',
+  'Время вышло, а змеек ещё несколько — выше та, что длиннее.': 'Sind am Ende der Zeit noch mehrere Schlangen übrig, liegt die längere vorn.',
   'Бум!': 'Rums!',
   'Скоро новый раунд': 'Gleich geht’s weiter',
 

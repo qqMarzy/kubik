@@ -536,9 +536,10 @@ export default {
 
   // Марафон: Змейки
   'Змейки': 'Yılanlar',
-  'За каждым тянется след. Врежешься в него или в край — вылетаешь. Кто продержится дольше?': 'Herkesin arkasında iz kalır. İze ya da kenara çarparsan elenirsin. En uzun kim dayanacak?',
-  'Держи левую половину экрана, чтобы повернуть налево, правую — направо': 'Sola dönmek için ekranın sol yarısını, sağa dönmek için sağ yarısını basılı tut',
-  'Иногда в следе остаётся просвет, и в него можно проскочить.': 'Bazen izde bir boşluk kalır, oradan geçebilirsin.',
+  'Ешь и расти. Врежешься в хвост, чужой или свой, или в край — рассыплешься. Дольше продержишься — больше очков': 'Ye ve büyü. Kendi kuyruğuna, başkasınınkine ya da kenara çarparsan dağılırsın. Ne kadar dayanırsan o kadar puan',
+  'Веди пальцем: куда тянешь, туда змейка и ползёт': 'Parmağını sürükle: yılan çektiğin yöne gider',
+  'Кто врезался, рассыпается едой, и её могут съесть другие.': 'Çarpan yeme dönüşür, diğerleri de onu yiyebilir.',
+  'Время вышло, а змеек ещё несколько — выше та, что длиннее.': 'Süre bittiğinde birkaç yılan kaldıysa daha uzun olan öndedir.',
   'Бум!': 'Bum!',
   'Скоро новый раунд': 'Yeni tur geliyor',
 

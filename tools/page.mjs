@@ -157,14 +157,27 @@ export class Element extends Node {
 /** Плоский холст. Нарисованное — это просто список того, что делали пером; снимок с холста — тот же список. */
 export class Pen {
   constructor(canvas) {
-    Object.assign(this, { canvas, drawn: [] });
+    Object.assign(this, { canvas, drawn: [], place: [1, 0, 0, 1, 0, 0], dash: [] });
   }
 }
-const STATE = ['strokeStyle', 'fillStyle', 'lineWidth', 'lineCap', 'lineJoin', 'globalAlpha', 'font', 'textAlign', 'textBaseline', 'globalCompositeOperation', 'shadowColor', 'shadowBlur', 'shadowOffsetX', 'shadowOffsetY'];
+const STATE = ['strokeStyle', 'fillStyle', 'lineWidth', 'lineCap', 'lineJoin', 'globalAlpha', 'font', 'textAlign', 'textBaseline', 'globalCompositeOperation', 'shadowColor', 'shadowBlur', 'shadowOffsetX', 'shadowOffsetY', 'lineDashOffset'];
 const MOVES = ['beginPath', 'closePath', 'moveTo', 'lineTo', 'arc', 'arcTo', 'ellipse', 'rect', 'quadraticCurveTo', 'bezierCurveTo', 'fill', 'stroke', 'fillRect', 'strokeRect', 'clearRect', 'fillText', 'strokeText', 'save', 'restore', 'clip', 'translate', 'scale', 'rotate', 'transform', 'setTransform', 'setLineDash', 'putImageData'];
 MOVES.forEach((name) => (Pen.prototype[name] = function (...args) {
-  if (name !== 'setTransform') this.drawn.push([name, ...args]); // это не рисунок, а положение пера
+  // Положение и пунктир — ещё не рисунок, а стёртый целиком холст чист.
+  if (name === 'setTransform') this.place = args;
+  else if (name === 'setLineDash') [this.dash] = args;
+  else if (name === 'clearRect' && args[2] >= this.canvas.width && args[3] >= this.canvas.height) this.drawn = [];
+  else this.drawn.push([name, ...args]);
 }));
+Object.assign(Pen.prototype, {
+  getTransform() {
+    const [a, b, c, d, e, f] = this.place;
+    return { a, b, c, d, e, f };
+  },
+  getLineDash() {
+    return this.dash;
+  },
+});
 STATE.forEach((name) => Object.defineProperty(Pen.prototype, name, {
   configurable: true,
   get() {

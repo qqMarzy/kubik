@@ -26,7 +26,7 @@ export const ALIEN = 'script, style, link, dialog, video, iframe, .fx, .lamp, .j
 
 /** Что умеет перо плоского холста. Остального в играх нет, а появится — пришлём весь холст. */
 export const PEN = {
-  state: ['strokeStyle', 'fillStyle', 'lineWidth', 'lineCap', 'lineJoin', 'globalAlpha', 'font', 'textAlign', 'textBaseline', 'globalCompositeOperation', 'shadowColor', 'shadowBlur', 'shadowOffsetX', 'shadowOffsetY'],
+  state: ['strokeStyle', 'fillStyle', 'lineWidth', 'lineCap', 'lineJoin', 'globalAlpha', 'font', 'textAlign', 'textBaseline', 'globalCompositeOperation', 'shadowColor', 'shadowBlur', 'shadowOffsetX', 'shadowOffsetY', 'lineDashOffset'],
   moves: ['beginPath', 'closePath', 'moveTo', 'lineTo', 'arc', 'arcTo', 'ellipse', 'rect', 'quadraticCurveTo', 'bezierCurveTo', 'fill', 'stroke', 'fillRect', 'strokeRect', 'clearRect', 'fillText', 'strokeText', 'save', 'restore', 'clip', 'translate', 'scale', 'rotate', 'transform', 'setTransform', 'setLineDash'],
   others: ['drawImage', 'putImageData', 'roundRect'], // после них снимаем холст заново
 };
@@ -163,6 +163,21 @@ export function createMirror({ send }) {
       blank.add(canvas);
       pens.delete(canvas);
     }
+  }
+
+  /** Перо стирает холст целиком? */
+  function wipes(pen, [x, y, w, h]) {
+    const { width, height } = pen.canvas, m = pen.getTransform && pen.getTransform();
+    return Boolean(m) && !m.b && !m.c && x * m.a + m.e <= 1 && y * m.d + m.f <= 1 && (x + w) * m.a + m.e >= width - 1 && (y + h) * m.d + m.f >= height - 1;
+  }
+
+  /** Всё, что перо нарисовало в этом куске раньше, сейчас сотрут: вместо этого — только то, как оно настроено. */
+  function wipe(pen) {
+    const list = pens.get(pen.canvas) || [], calls = (name) => list.filter((move) => move[0] === name).length;
+    if (list.length < 40 || calls('save') !== calls('restore')) return;
+    const [place, state] = hold(pen.canvas);
+    if (state.includes(null)) return;
+    pens.set(pen.canvas, [['setTransform'].concat(place), ['setLineDash', pen.getLineDash()]].concat(state.map((value, k) => ['=', PEN.state[k], value])));
   }
 
   /** Снять холсты, которые ждут, но не больше чем на AREA точек разом. */
@@ -361,6 +376,7 @@ export function createMirror({ send }) {
       if (!real) return;
       const plain = PEN.moves.includes(name);
       pen[name] = function (...args) {
+        if (name === 'clearRect' && heeds(this.canvas) && wipes(this, args)) wipe(this);
         if (heeds(this.canvas)) draw(this.canvas, plain && args.every((one) => typeof one !== 'object' || Array.isArray(one)) ? [name].concat(args.map(short)) : null);
         return real.apply(this, args);
       };

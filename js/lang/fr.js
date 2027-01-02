@@ -536,9 +536,10 @@ export default {
 
   // Марафон: Змейки
   'Змейки': 'Serpents',
-  'За каждым тянется след. Врежешься в него или в край — вылетаешь. Кто продержится дольше?': 'Chacun laisse une trace. Touche une trace ou le bord et tu sors. Qui tiendra le plus longtemps ?',
-  'Держи левую половину экрана, чтобы повернуть налево, правую — направо': 'Appuie sur la moitié gauche pour tourner à gauche, sur la droite pour tourner à droite',
-  'Иногда в следе остаётся просвет, и в него можно проскочить.': 'Parfois, la trace laisse un trou où tu peux te faufiler.',
+  'Ешь и расти. Врежешься в хвост, чужой или свой, или в край — рассыплешься. Дольше продержишься — больше очков': 'Mange et grandis. Si tu heurtes une queue, la tienne comprise, ou le bord, tu te disperses. Plus tu tiens, plus tu marques de points',
+  'Веди пальцем: куда тянешь, туда змейка и ползёт': 'Glisse ton doigt : le serpent va où tu tires',
+  'Кто врезался, рассыпается едой, и её могут съесть другие.': 'Qui se cogne se change en nourriture, et les autres peuvent la manger.',
+  'Время вышло, а змеек ещё несколько — выше та, что длиннее.': 'Si le temps est écoulé et qu’il en reste plusieurs, la plus longue passe devant.',
   'Бум!': 'Boum !',
   'Скоро новый раунд': 'Bientôt la manche suivante',
 

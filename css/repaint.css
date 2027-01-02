@@ -397,7 +397,6 @@
 }
 
 .repaint .touch .sign,
-.repaint .halves svg,
 .repaint .flick .arrow svg {
   filter: url(#paint-flash);
 }

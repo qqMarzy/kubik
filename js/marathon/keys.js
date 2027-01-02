@@ -88,40 +88,6 @@ export function createStick(root, { on, tap = null, label = '' }) {
   return { el, text };
 }
 
-/** Две половины экрана: on(−1) — держат левую, on(1) — правую, on(0) — отпустили. */
-export function createHalves(root, { on }) {
-  const el = add(root, `<div class="touch halves"><i class="left"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M30 10 14 24l16 14"/></svg></i><i class="right"><svg viewBox="0 0 48 48" aria-hidden="true"><path d="M18 10l16 14-16 14"/></svg></i></div>`);
-  const fingers = []; // [палец, сторона]: слушаемся того, что лёг последним
-  const tell = () => {
-    const side = fingers.length ? fingers[fingers.length - 1][1] : 0;
-    el.children[0].classList.toggle('held', side < 0);
-    el.children[1].classList.toggle('held', side > 0);
-    on(side);
-  };
-  const sideOf = ({ clientX }) => {
-    const { left, width } = el.getBoundingClientRect();
-    return clientX < left + width / 2 ? -1 : 1;
-  };
-  touch(el, {
-    down(event) {
-      fingers.push([event.pointerId, sideOf(event)]);
-      tell();
-    },
-    move(event) {
-      const mine = fingers.find(([id]) => id === event.pointerId), side = sideOf(event);
-      if (!mine || mine[1] === side) return;
-      mine[1] = side;
-      tell();
-    },
-    up(event) {
-      const at = fingers.findIndex(([id]) => id === event.pointerId);
-      if (at >= 0) fingers.splice(at, 1);
-      tell();
-    },
-  });
-  return { el };
-}
-
 /** Одна кнопка во весь экран. down() и up() — нажали и отпустили; label — что на ней написано. */
 export function createPress(root, { down, up = () => {}, label = '' }) {
   const el = add(root, '<div class="touch press"><b></b></div>');

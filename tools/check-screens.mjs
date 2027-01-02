@@ -136,6 +136,11 @@ const STEPS = {
     const pen = canvas.getContext('2d');
     if (chance() < 0.1) canvas.width = 10 + random(500);
     for (let i = random(5); i; i--) one([() => pen.lineTo(random(99), random(99)), () => pen.fillRect(0, 0, random(9), 5), () => (pen.fillStyle = one(['#fff', '#123456'])), () => pen.putImageData({}, 0, 0)])();
+    if (chance() < 0.3) { // рисуют каждый кадр заново
+      for (let i = 50; i; i--) pen.lineTo(i, 1);
+      pen.clearRect(0, 0, canvas.width, canvas.height);
+      pen.fillRect(1, 1, random(9), 5);
+    }
   }),
   party: () => (fx.pop(random(900), 5), view.draw(Object.assign({}, table))),
   move2: () => one(all().filter(({ nodeType }) => nodeType === 1)).animate([{ transform: 'scale(1)' }, { transform: 'scale(2)' }], 300),

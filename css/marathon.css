@@ -718,32 +718,6 @@
   opacity: 0;
 }
 
-.halves > i {
-  display: flex;
-  flex: 1;
-  align-self: stretch;
-  align-items: center;
-  justify-content: center;
-}
-
-.halves > i + i {
-  box-shadow: inset 3px 0 0 rgba(23, 15, 48, 0.16);
-}
-
-.halves > .held {
-  background: rgba(255, 255, 255, 0.22);
-}
-
-.halves svg {
-  width: 84px;
-  height: 84px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 7;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
 .picks {
   display: grid;
   flex: 1;

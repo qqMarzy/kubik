@@ -1,36 +1,6 @@
 /* Мини-игры марафона: правила каждой начинаются с её класса — .имя-tv на телевизоре и .имя-pad на
    телефоне. Общее — в marathon.css. */
 
-/* ---------- Змейки ---------- */
-
-.eyes {
-  position: absolute;
-  top: -0.18em;
-  left: 0;
-  width: 0;
-  height: 0;
-}
-
-.eyes::before,
-.eyes::after {
-  content: '';
-  position: absolute;
-  left: 0.03em;
-  width: 0.12em;
-  height: 0.12em;
-  margin: -0.06em;
-  border-radius: 50%;
-  background: var(--flash);
-}
-
-.eyes::before {
-  top: -0.08em;
-}
-
-.eyes::after {
-  top: 0.08em;
-}
-
 /* ---------- Беговые дорожки: Жми!, Светофор, Скачки ---------- */
 
 /* Бегуны стоят друг за другом, поэтому имя не над головой, а справа. */

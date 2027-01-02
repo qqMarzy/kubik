@@ -536,9 +536,10 @@ export default {
 
   // Марафон: Змейки
   'Змейки': 'Snakes',
-  'За каждым тянется след. Врежешься в него или в край — вылетаешь. Кто продержится дольше?': 'Everyone leaves a trail. Hit a trail or the edge and you’re out. Who lasts the longest?',
-  'Держи левую половину экрана, чтобы повернуть налево, правую — направо': 'Hold the left half of the screen to turn left, the right half to turn right',
-  'Иногда в следе остаётся просвет, и в него можно проскочить.': 'Sometimes a trail has a gap you can slip through.',
+  'Ешь и расти. Врежешься в хвост, чужой или свой, или в край — рассыплешься. Дольше продержишься — больше очков': 'Eat and grow. Hit a tail, yours or anyone’s, or the edge, and you fall apart. The longer you last, the more points you get',
+  'Веди пальцем: куда тянешь, туда змейка и ползёт': 'Drag your finger: the snake crawls where you pull',
+  'Кто врезался, рассыпается едой, и её могут съесть другие.': 'Anyone who crashes falls apart into food, and others can eat it.',
+  'Время вышло, а змеек ещё несколько — выше та, что длиннее.': 'If time runs out with several snakes left, the longer one places higher.',
   'Бум!': 'Crash!',
   'Скоро новый раунд': 'Next round soon',
 

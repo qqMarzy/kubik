@@ -536,9 +536,10 @@ export default {
 
   // Марафон: Змейки
   'Змейки': 'Węże',
-  'За каждым тянется след. Врежешься в него или в край — вылетаешь. Кто продержится дольше?': 'Za każdym ciągnie się ślad. Wjedziesz w niego albo w krawędź? Odpadasz. Kto wytrzyma najdłużej?',
-  'Держи левую половину экрана, чтобы повернуть налево, правую — направо': 'Trzymaj lewą połowę ekranu, żeby skręcić w lewo, prawą, żeby w prawo',
-  'Иногда в следе остаётся просвет, и в него можно проскочить.': 'Czasem w śladzie zostaje luka, przez którą można przemknąć.',
+  'Ешь и расти. Врежешься в хвост, чужой или свой, или в край — рассыплешься. Дольше продержишься — больше очков': 'Jedz i rośnij. Uderzysz w ogon, cudzy albo własny, lub w krawędź — rozsypiesz się. Im dłużej wytrzymasz, tym więcej punktów',
+  'Веди пальцем: куда тянешь, туда змейка и ползёт': 'Przesuwaj palcem: wąż pełznie tam, gdzie ciągniesz',
+  'Кто врезался, рассыпается едой, и её могут съесть другие.': 'Kto się rozbije, rozsypuje się na jedzenie, a inni mogą je zjeść.',
+  'Время вышло, а змеек ещё несколько — выше та, что длиннее.': 'Jeśli czas minie, a węży zostało kilka, wyżej jest ten dłuższy.',
   'Бум!': 'Bum!',
   'Скоро новый раунд': 'Zaraz nowa runda',
 
