@@ -225,7 +225,8 @@ export const sea = {
     function layout() {
       if (!mini || !cells.length) return;
       const { cols, rows } = mini, [waters, foot] = key.root.children, gap = 3, edge = 12;
-      const wide = key.root.clientWidth, tall = key.root.clientHeight - foot.offsetHeight - 14;
+      const beside = getComputedStyle(key.root).flexDirection === 'row'; // телефон боком: кнопки справа от моря, а не под ним
+      const wide = key.root.clientWidth - (beside ? foot.offsetWidth + 14 : 0), tall = key.root.clientHeight - (beside ? 0 : foot.offsetHeight + 14);
       const cell = Math.floor(Math.min((wide - edge - gap * (cols - 1)) / cols, (tall - edge - gap * (rows - 1)) / rows));
       waters.style.width = `${cell * cols + gap * (cols - 1) + edge}px`;
     }

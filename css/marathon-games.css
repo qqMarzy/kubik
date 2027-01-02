@@ -2297,6 +2297,101 @@
     grid-template-columns: repeat(6, 1fr);
   }
 
+  /* Чисел бывает от трёх до шести: каждому своя колонка. */
+  .picks.worth {
+    grid-template-columns: none;
+    grid-auto-columns: 1fr;
+    grid-auto-flow: column;
+  }
+
+  .picks.worth .key,
+  .picks.odd .key:last-child {
+    grid-column: auto;
+    flex-direction: column;
+  }
+
+  .picks.worth .face,
+  .picks.odd .key:last-child .face {
+    width: 54px;
+  }
+
+  .picks.triple b {
+    margin: 6px 0 0;
+    font-size: 21px;
+  }
+
+  /* Кнопки — справа от стика: под ним на него не осталось бы места. */
+  .marathon-pad .rope-pad {
+    flex-direction: row;
+  }
+
+  .ropes {
+    flex: 0 0 190px;
+    flex-direction: column;
+    justify-content: center;
+    margin: 0 0 0 14px;
+  }
+
+  .ropes .key {
+    flex: 0 1 84px;
+  }
+
+  .ropes .key + .key {
+    margin: 12px 0 0;
+  }
+
+  /* Море во всю высоту, а кнопки сбоку. */
+  .marathon-pad .sea-pad {
+    flex-direction: row;
+  }
+
+  .foot {
+    flex: 0 0 196px;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    justify-content: center;
+    margin: 0 0 0 14px;
+  }
+
+  .foot .key {
+    flex: none;
+    margin: 5px 0;
+  }
+
+  .foot p {
+    flex: none;
+  }
+
+  /* Обе кнопки под кубиком — рядом. */
+  .quarter-pad .tray {
+    min-height: 84px;
+  }
+
+  .route {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 8px;
+  }
+
+  .route p,
+  .route em,
+  .route .key:only-of-type {
+    grid-column: 1 / -1;
+  }
+
+  .route p {
+    min-height: 0;
+  }
+
+  .route em:empty {
+    display: none;
+  }
+
+  .route .key {
+    min-height: 56px;
+    margin-top: 6px;
+  }
+
   .treasure-pad .grid .key i {
     width: auto;
     height: 64%;
