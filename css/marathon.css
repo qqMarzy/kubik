@@ -113,6 +113,29 @@
   opacity: 1;
 }
 
+/* Надпись над полем: что сейчас происходит. */
+.verdict {
+  position: absolute;
+  top: calc(var(--u) * 4.2);
+  left: 50%;
+  width: calc(var(--u) * 100);
+  margin-left: calc(var(--u) * -50);
+  color: var(--flash);
+  font-size: calc(var(--u) * 6.6);
+  font-weight: 700;
+  line-height: 1.1;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.verdict.fair {
+  color: var(--citron);
+}
+
+.verdict.lie {
+  color: var(--tomato);
+}
+
 /* Внизу плитки игроков, поэтому код комнаты — в правом верхнем углу. */
 .marathon-tv ~ .reminder {
   top: calc(var(--u) * 2.4);

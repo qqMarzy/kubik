@@ -5,8 +5,14 @@
 
 /* Бегуны стоят друг за другом, поэтому имя не над головой, а справа. */
 .tap-tv .tag,
-.light-tv .tag {
-  transform: translate(calc(var(--u) * 4.4), calc(var(--u) * -1.4));
+.light-tv .tag,
+.brave-tv .tag {
+  transform: translate(calc(var(--u) * 5), calc(var(--u) * -1.4));
+}
+
+/* Сани встали у правого края — сколько до него, написано слева. */
+.brave-tv .parked .tag {
+  transform: translate(calc(-100% - var(--u) * 5.6), calc(var(--u) * -1.4));
 }
 
 /* ---------- Светофор ---------- */
@@ -90,74 +96,6 @@
 .picks .face svg {
   display: block;
   width: 100%;
-}
-
-/* ---------- Кто смелее ---------- */
-
-.bet {
-  position: absolute;
-  top: calc(var(--u) * 3);
-  left: 0;
-  right: 0;
-  text-align: center;
-}
-
-.bet b {
-  display: block;
-  color: var(--flash);
-  font-size: calc(var(--u) * 19);
-  font-weight: 700;
-  line-height: 1.15;
-}
-
-.bet p {
-  margin-top: calc(var(--u) * 1);
-  font-size: calc(var(--u) * 3.8);
-  font-weight: 500;
-}
-
-.bomb {
-  width: calc(var(--u) * 42);
-  height: calc(var(--u) * 45);
-  margin: calc(var(--u) * 0.6) auto 0;
-  transform-origin: 45% 60%;
-  will-change: transform;
-}
-
-.bomb svg {
-  display: block;
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-}
-
-.ember {
-  transform-origin: 101px 15px;
-  animation: ember 0.22s linear infinite alternate;
-}
-
-@keyframes ember {
-  from {
-    transform: scale(0.75) rotate(0);
-  }
-
-  to {
-    transform: scale(1.35) rotate(40deg);
-  }
-}
-
-.bet.gone .bomb {
-  opacity: 0;
-}
-
-.bet.gone b {
-  margin-top: calc(var(--u) * 16);
-  color: var(--tomato);
-  font-size: calc(var(--u) * 26);
-}
-
-.bet.gone p {
-  opacity: 0;
 }
 
 /* ---------- Внутренние часы ---------- */
@@ -1600,28 +1538,6 @@
 }
 
 /* ---------- Блеф ---------- */
-
-.verdict {
-  position: absolute;
-  top: calc(var(--u) * 4.2);
-  left: 50%;
-  width: calc(var(--u) * 100);
-  margin-left: calc(var(--u) * -50);
-  color: var(--flash);
-  font-size: calc(var(--u) * 6.6);
-  font-weight: 700;
-  line-height: 1.1;
-  text-align: center;
-  white-space: nowrap;
-}
-
-.verdict.fair {
-  color: var(--citron);
-}
-
-.verdict.lie {
-  color: var(--tomato);
-}
 
 /* Что говорит ведущий. */
 .claim {
