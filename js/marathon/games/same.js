@@ -21,7 +21,7 @@ export const same = {
   title: () => t('Все одинаковые'),
   rule: () => t('Бросай шесть кубиков, пока на всех не выпадет одно и то же. Подходящие остаются сами. Кто быстрее?'),
   how: () => t('Жми «Бросить» как можно быстрее'),
-  more: () => [t('Собираешь то число, которого выпало больше всего. Кто-то закончил — остальным ещё {n} секунд.', { n: 14 })],
+  more: () => [t('Собираешь то число, которого выпало больше всего. Кто-то закончил — остальным ещё {n} секунд, а остался один — игра кончилась.', { n: 14 })],
 
   tv(scene) {
     const { players } = scene;
@@ -60,7 +60,7 @@ export const same = {
         scene.sound.gain(place === 1 ? 700 : 300, 0);
         scene.changed();
         const left = players.filter((one) => one.on && !done[one.i]).length;
-        if (!left) scene.after(900, end);
+        if (left < 2) scene.after(900, end); // последнему доигрывать незачем
         else if (done.filter(Boolean).length === 1 && scene.left > 14) scene.timer(14, end); // остальным ещё немного времени
       },
       state: () => ({ done: done.map((time) => (time ? 1 + done.filter((other) => other && other < time).length : 0)) }),

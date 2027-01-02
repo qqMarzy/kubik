@@ -234,6 +234,57 @@
   transition: opacity 0.3s;
 }
 
+.number.away {
+  display: none;
+}
+
+/* Сколько очков даёт число: «+5». */
+.number b {
+  display: block;
+  margin-top: calc(var(--u) * 1);
+  color: var(--ink);
+  font-size: calc(var(--u) * 4);
+  font-style: normal;
+  font-weight: 700;
+  text-align: center;
+}
+
+.number.good b {
+  color: var(--citron);
+}
+
+.picks.worth .face {
+  width: 50%;
+  max-width: 84px;
+}
+
+.picks.worth b {
+  margin-top: 6px;
+  font-size: 21px;
+  font-weight: 700;
+}
+
+.picks.odd .key:last-child {
+  grid-column: 1 / -1;
+}
+
+.picks.odd .key:last-child .face {
+  width: 24%;
+}
+
+.picks.triple {
+  grid-template-columns: 1fr;
+}
+
+.picks.triple .key {
+  flex-direction: row;
+}
+
+.picks.triple b {
+  margin: 0 0 0 22px;
+  font-size: 30px;
+}
+
 .number svg {
   display: block;
   width: 100%;
@@ -265,8 +316,28 @@
   white-space: nowrap;
 }
 
+/* Сколько сейчас на двух кубиках: складывать в уме не нужно. */
+.side.sum {
+  color: var(--flash);
+  font-size: calc(var(--u) * 7.4);
+}
+
 .picks.two {
   grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+/* Две половины стола, а под ними — «Забрать». */
+.picks.bank {
+  grid-template-rows: 1fr 96px;
+  grid-auto-rows: auto;
+}
+
+.picks.bank .key:last-child {
+  grid-column: 1 / -1;
+}
+
+.picks.bank .key:last-child b {
+  font-size: 25px;
 }
 
 .picks.two .key b {
@@ -447,7 +518,9 @@
   background: rgba(23, 15, 48, 0.1);
 }
 
-.pile {
+/* Башня клонится целиком, а груз и обломки — сами по себе: они на отдельном слое. */
+.pile,
+.air {
   position: absolute;
   bottom: calc(var(--u) * 5);
   left: 50%;
@@ -472,6 +545,13 @@
   left: 0;
   transform-origin: 50% 50%;
   will-change: transform;
+}
+
+/* Арбуз, который летит к сопернику. */
+.thing.tossed {
+  top: 0;
+  bottom: auto;
+  z-index: 1;
 }
 
 .thing svg {

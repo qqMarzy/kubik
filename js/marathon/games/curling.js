@@ -1,12 +1,12 @@
 // Перебивка «Кёрлинг»: толкни камень к середине мишени. Чужие можно выбивать.
 
 import { createFlick } from '../keys.js';
-import { ranking } from '../plan.js';
+import { fit, ranking } from '../plan.js';
 import { ring } from '../plane.js';
 import { t } from '../../lang.js';
 
 const W = 16, D = 9.4;
-const THROWS = 2; // камней у каждого
+const throws = (n) => fit(n, 4, 3, 2); // камней у каждого
 const AIM = 8; // секунд на бросок
 const DRAG = 2.7; // на столько клеток в секунду за секунду камень тормозит
 const FAST = [2.2, 9.5]; // самый слабый и самый сильный толчок
@@ -16,7 +16,7 @@ export const curling = {
   short: true,
   title: () => t('Кёрлинг'),
   rule: () => t('Толкни свой камень к середине мишени. Чужие камни можно выбивать. Чей ближе, тот и победил'),
-  how: () => t('Смахни камень вверх: чем резче, тем дальше он уедет. У тебя два камня'),
+  how: () => t('Смахни камень вверх: чем резче, тем дальше он уедет'),
   more: () => [t('В зачёт идёт только твой лучший камень. Улетел за край — не считается.')],
 
   tv(scene) {
@@ -145,7 +145,7 @@ export const curling = {
         still = live || moving ? 0 : still + passed;
         if (still < 0.5 || still > 5) return;
         still = 6;
-        if (turn < THROWS) serve();
+        if (turn < throws(n)) serve();
         else finish();
       },
       state: () => ({ turn, live, thrown: stones.filter((one) => one.turn === turn).map(({ thrown }) => thrown) }),
@@ -166,7 +166,7 @@ export const curling = {
           turn = mini.turn;
           flick.reset();
           key.wake();
-          key.say(t('Камень {n} из {all}', { n: turn, all: THROWS }), t('Смахни вверх, к мишени'));
+          key.say(t('Камень {n} из {all}', { n: turn, all: throws(key.n) }), t('Смахни вверх, к мишени'));
         }
         if (mini.thrown[key.i] || !mini.live) key.rest(t('Смотри на телевизор'));
       },

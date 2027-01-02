@@ -1,11 +1,10 @@
 // Мини-игра «Закрась поле»: каждая фишка красит пол своим цветом, у кого больше — тот и выиграл.
 
 import { createStick } from '../keys.js';
-import { ranking } from '../plan.js';
+import { fit, ranking } from '../plan.js';
 import { createWalkers, spread } from '../walkers.js';
 import { percent, t } from '../../lang.js';
 
-const W = 16, D = 9;
 const FINE = 5; // клеточек, по которым считаем площадь, в одной клетке поля
 const TIME = 48; // секунд
 const HIDE = 9; // за столько секунд до конца счёт прячется: кто выиграл, видно только в конце
@@ -32,9 +31,10 @@ export const paint = {
 
   tv(scene) {
     const { players, n } = scene;
+    const W = fit(n, 12, 14, 16), D = fit(n, 7, 8, 9);
     const plane = scene.plane({ w: W, d: D, edge: 0.3, rect: () => scene.field({ side: 9, top: 5, bottom: 14 }) });
     plane.draw(() => plane.slab(0.4));
-    const { pen } = plane.sheet(42);
+    const { pen } = plane.sheet(672 / W);
     const css = getComputedStyle(document.documentElement);
     const colors = players.map(({ hue }) => css.getPropertyValue(`--${hue}`));
     const owner = new Uint8Array(W * FINE * D * FINE), area = players.map(() => 0);

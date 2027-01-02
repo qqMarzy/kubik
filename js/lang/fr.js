@@ -380,7 +380,7 @@ export default {
   // Марафон: Кёрлинг
   'Кёрлинг': 'Curling',
   'Толкни свой камень к середине мишени. Чужие камни можно выбивать. Чей ближе, тот и победил': 'Pousse ta pierre au centre de la cible. Tu peux chasser les autres. La plus proche gagne',
-  'Смахни камень вверх: чем резче, тем дальше он уедет. У тебя два камня': 'Balaie la pierre vers le haut : plus c’est vif, plus elle va loin. Tu as deux pierres',
+  'Смахни камень вверх: чем резче, тем дальше он уедет': 'Balaie la pierre vers le haut : plus c’est vif, plus elle va loin',
   'В зачёт идёт только твой лучший камень. Улетел за край — не считается.': 'Seule ta meilleure pierre compte. Tombée du bord, elle ne compte pas.',
   'Камень {n} из {all}': 'Pierre {n} sur {all}',
   'Смахни вверх, к мишени': 'Balaie vers le haut, vers la cible',
@@ -390,6 +390,7 @@ export default {
   'Очки растут, пока горит фитиль. Забери их раньше, чем бахнет, — или останешься ни с чем': 'Les points montent tant que la mèche brûle. Prends-les avant l’explosion, sinon tu n’as rien',
   'Нажми, чтобы забрать очки. Но чем дольше ждёшь, тем их больше': 'Touche pour prendre les points. Plus tu attends, plus il y en a',
   'Раундов три, очки складываются.': 'Trois manches, les points s’additionnent.',
+  'Чисел на одно больше, чем игроков, и каждый раунд они другие. В последнем раунде — все шесть.': 'Il y a un chiffre de plus que de joueurs, et ils changent à chaque manche. À la dernière, les six.',
   'Раунд {n} из {all}': 'Manche {n} sur {all}',
   'Бах!': 'Boum !',
   'Забирай!': 'Prends-les !',
@@ -408,9 +409,12 @@ export default {
 
   // Марафон: Больше или меньше
   'Больше или меньше': 'Plus ou moins',
-  'Угадай, что выпадет на кубике дальше: больше или меньше. Ошибка — и ты вылетаешь. Столько же — никто не вылетает': 'Devine le prochain lancer : plus ou moins. Raté, tu sors. Même nombre, personne ne sort',
-  'Смотри, что на кубике сейчас, и выбирай, что будет дальше': 'Regarde le dé et choisis ce qui vient après',
-  'Раундов не больше шести. Чем дольше держишься, тем выше место.': 'Six manches au maximum. Plus tu tiens, meilleure est ta place.',
+  'Больше или меньше выпадет на двух кубиках? Угадал — банк вдвое больше, ошибся — он сгорел. Вовремя нажми «Забрать»!': 'Plus ou moins avec deux dés ? Bien vu, ta cagnotte double ; raté, elle brûle. Appuie sur « Prendre » à temps !',
+  'Смотри, сколько на кубиках сейчас, и решай: больше, меньше или забрать банк': 'Regarde ce que montrent les dés et décide : plus, moins ou prendre la cagnotte',
+  'Банк растёт так: 10, 20, 40, 80 и дальше вдвое. Выпало столько же — он не меняется.': 'La cagnotte grimpe ainsi : 10, 20, 40, 80, puis double encore. Même total : elle ne bouge pas.',
+  'Бросков {n}. После последнего банк твой и так, а не успеешь ответить — он заберётся сам.': '{n} lancers. Après le dernier, la cagnotte est à toi de toute façon ; sans réponse à temps, elle se prend toute seule.',
+  'Забрать {n}': 'Prendre {n}',
+  'Забирать пока нечего': 'Rien à prendre pour l’instant',
   'Меньше': 'Moins',
   'Больше': 'Plus',
   'Мимо!': 'Raté !',
@@ -420,7 +424,7 @@ export default {
 
   // Марафон: Скачки
   'Скачки': 'La course',
-  'Шестеро бегут сами. Поставь на того, кто придёт первым!': 'Six coureurs filent tout seuls. Mise sur celui qui arrivera premier !',
+  'Бегуны обойдутся без тебя. Поставь на того, кто придёт первым!': 'Les coureurs filent tout seuls. Mise sur celui qui arrivera premier !',
   'Выбери бегуна, пока не начался забег. Можно передумать': 'Choisis un coureur avant le départ. Tu peux changer d’avis',
   'Чем раньше прибежит твой бегун, тем выше место. Не успеешь выбрать — решит случай.': 'Plus ton coureur arrive tôt, meilleure est ta place. Si tu ne choisis pas à temps, le hasard décide.',
   'На кого ставишь?': 'Tu mises sur qui ?',
@@ -431,9 +435,14 @@ export default {
   'Башня': 'La tour',
   'Кран качается, касание роняет груз. Построй башню выше всех, но следи, чтобы она не рухнула': 'La grue se balance, un toucher lâche la charge. Bâtis la plus haute tour, mais sans la faire tomber',
   'Нажми, когда груз окажется над башней': 'Touche quand la charge est au-dessus de la tour',
-  'Груз лёг криво — верх башни осыпается. Труднее всего ставить на арбуз.': 'Une charge de travers, et le haut de la tour s’écroule. Le plus dur, c’est de poser sur une pastèque.',
+  'Чем выше и кривее башня, тем сильнее её качает. Труднее всего ставить арбуз и на арбуз.': 'Plus la tour est haute et de travers, plus elle tangue. Le plus dur : poser une pastèque, ou quoi que ce soit dessus.',
+  'Три груза подряд легли ровно — самому сильному сопернику прилетает арбуз.': 'Trois charges d’affilée bien au centre et le rival le plus fort reçoit une pastèque.',
   '{n} м': '{n} m',
   'Отпускай!': 'Lâche !',
+  'Ровно!': 'Pile au centre !',
+  'Лови арбуз!': 'Attrape la pastèque !',
+  'Тебе прислали арбуз!': 'On t’envoie une pastèque !',
+  'Следующим поставишь его': 'Ce sera ta prochaine charge',
 
   // Марафон: Внутренние часы
   'Внутренние часы': 'Horloge interne',
@@ -494,7 +503,7 @@ export default {
   'Все одинаковые': 'Tous pareils',
   'Бросай шесть кубиков, пока на всех не выпадет одно и то же. Подходящие остаются сами. Кто быстрее?': 'Lance six dés jusqu’à ce qu’ils montrent tous le même nombre. Les bons restent tout seuls. Qui sera le plus rapide ?',
   'Жми «Бросить» как можно быстрее': 'Touche « Lancer » le plus vite possible',
-  'Собираешь то число, которого выпало больше всего. Кто-то закончил — остальным ещё {n} секунд.': 'Tu collectionnes le chiffre le plus sorti. Dès que quelqu’un a fini, il reste {n} secondes aux autres.',
+  'Собираешь то число, которого выпало больше всего. Кто-то закончил — остальным ещё {n} секунд, а остался один — игра кончилась.': 'Tu collectionnes le chiffre le plus sorti. Dès que quelqu’un a fini, les autres ont encore {n} secondes, et s’il n’en reste qu’un, c’est terminé.',
   '{n} из {all}': '{n} sur {all}',
   'Все шесть!': 'Les six !',
   'Бросай остальные!': 'Lance le reste !',
@@ -535,7 +544,7 @@ export default {
 
   // Марафон: Чапаев
   'Чапаев': 'Pichenettes',
-  'У каждого по три шашки. Все целятся тайно, потом общий залп: выбей чужие с доски. С каждым залпом она меньше': 'Trois jetons chacun. Tous visent en secret, puis tirent ensemble : chasse les autres du plateau. Il rétrécit à chaque salve',
+  'У каждого свои шашки. Все целятся тайно, потом общий залп: выбей чужие с доски. С каждым залпом она меньше': 'Chacun a ses jetons. Tous visent en secret, puis tirent ensemble : éjecte ceux des autres. Le plateau rétrécit à chaque salve',
   'Тяни от своей шашки туда, куда хочешь её толкнуть: чем дальше, тем сильнее': 'Tire depuis ton jeton vers là où l’envoyer : plus c’est loin, plus c’est fort',
   'Побеждает тот, у кого шашки остались последними. Залпов не больше восьми.': 'Le dernier à avoir des jetons gagne. Huit salves au maximum.',
   'Есть прицел': 'C’est visé',

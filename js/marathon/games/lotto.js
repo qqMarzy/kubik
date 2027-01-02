@@ -1,10 +1,9 @@
 // Мини-игра «Лото»: карточка в телефоне, бочонки на телевизоре. Проспал своё число — вместо него придёт другое.
 
-import { ranking, shuffle } from '../plan.js';
+import { fit, ranking, shuffle } from '../plan.js';
 import { block } from '../plane.js';
 import { format, t } from '../../lang.js';
 
-const POOL = 30; // чисел в мешке
 const SIDE = 3; // карточка 3 × 3
 const GAP = [2600, 1550]; // мс между бочонками: в начале и под конец
 const ROOM = 3; // бочонков на столе
@@ -19,7 +18,8 @@ export const lotto = {
   more: () => [t('Как только кто-то закрыл карточку, игра кончилась. Остальных расставит число закрытых клеток.')],
 
   tv(scene) {
-    const { players } = scene;
+    const { players, n } = scene;
+    const POOL = fit(n, 20, 24, 30); // чисел в мешке
     const W = 11, D = 3.5;
     const plane = scene.plane({ w: W, d: D, edge: 0.3, high: 1.4, rect: () => scene.field({ side: 20, top: 9, bottom: 32 }) });
     plane.draw(() => `${plane.slab(0.8)}<path d="${plane.shape(block(0.2, 0.35, W - 0.2, D - 0.35, 0.7))}" fill="var(--plum)"/>`);

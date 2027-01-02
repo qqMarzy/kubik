@@ -8,7 +8,8 @@ import { t } from '../../lang.js';
 
 const ROUNDS = 3;
 const THINK = 7; // секунд на выбор
-const NUMBERS = [1, 2, 3, 4, 5, 6];
+const ALL = [1, 2, 3, 4, 5, 6];
+const PITCH = 2.42; // клеток от числа до числа
 
 export const only = {
   id: 'only',
@@ -19,36 +20,50 @@ export const only = {
   how: () => t('Выбери число, которое больше никто не возьмёт'),
   more: () => [
     t('Пример: пятёрку больше никто не взял — плюс 5 очков. Взяли двое — обоим ничего.'),
-    t('Раундов три, очки складываются.'),
+    t('Чисел на одно больше, чем игроков, и каждый раунд они другие. В последнем раунде — все шесть.'),
   ],
 
   tv(scene) {
     const { players, n } = scene;
     const W = 15, D = 7;
     const plane = scene.plane({ w: W, d: D, edge: 0.3, high: 0.6, rect: () => scene.field({ side: 10, top: 6, bottom: 15 }) });
-    const middle = (number) => 1.45 + (number - 1) * 2.42;
-    plane.draw(() => `${plane.slab(0.5)}${NUMBERS.map((k) => `<path d="${plane.shape(block(middle(k) - 1.08, 0.4, middle(k) + 1.08, 4.3, 0.3))}" fill="var(--plum)"/>`).join('')}`);
-    const dice = NUMBERS.map((k) => scene.add(`<i class="number">${face(k)}</i>`));
-    const place = () => dice.forEach((el, k) => {
-      const { x, y } = plane.spot(middle(k + 1), 0.95);
-      el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+    const total = players.map(() => 0);
+    let picks = [];
+    let round = 0;
+    let live = false;
+    let numbers = ALL; // из каких чисел выбирают в этом раунде
+    const middle = (number) => W / 2 + (numbers.indexOf(number) - (numbers.length - 1) / 2) * PITCH;
+    const paint = () => plane.draw(() => `${plane.slab(0.5)}${numbers.map((k) => `<path d="${plane.shape(block(middle(k) - 1.08, 0.4, middle(k) + 1.08, 4.3, 0.3))}" fill="var(--plum)"/>`).join('')}`);
+    const dice = ALL.map((k) => scene.add(`<i class="number">${face(k)}<b>+${k}</b></i>`));
+    const place = () => numbers.forEach((k) => {
+      const { x, y } = plane.spot(middle(k), 0.95);
+      dice[k - 1].style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
     });
-    place();
+    deal();
     const home = (i) => [W / 2 + (i - (n - 1) / 2) * Math.min(1.7, (W - 2) / n), 5.9];
     const men = players.map((one, i) => {
       const man = plane.figure([{ color: one.hue, size: 0.86 }], one.name);
       man.put(...home(i));
       return man;
     });
-    const total = players.map(() => 0);
-    let picks = [];
-    let round = 0;
-    let live = false;
+
+    /** Числа на раунд: на одно больше, чем игроков, и не те, что в прошлый раз. В последнем раунде — все. */
+    function deal() {
+      const was = String(numbers), many = round >= ROUNDS ? ALL.length : Math.min(ALL.length, n + 1);
+      do numbers = scene.shuffle(ALL).slice(0, many).sort();
+      while (String(numbers) === was && many < ALL.length);
+      dice.forEach((el, k) => (el.className = numbers.includes(k + 1) ? 'number' : 'number away'));
+      paint();
+      place();
+    }
 
     function ask() {
       round++;
       picks = players.map(() => 0);
-      dice.forEach((el) => (el.className = 'number'));
+      if (round > 1) {
+        deal();
+        numbers.forEach((k) => scene.pop(dice[k - 1].firstElementChild, 260));
+      }
       players.forEach(({ i }) => {
         scene.seat(i, total[i], '');
         men[i].put(...home(i));
@@ -72,7 +87,7 @@ export const only = {
     function show() {
       live = false;
       scene.changed();
-      const crowd = NUMBERS.map((k) => players.filter(({ i }) => picks[i] === k).map(({ i }) => i));
+      const crowd = ALL.map((k) => players.filter(({ i }) => picks[i] === k).map(({ i }) => i));
       let wait = 250;
       crowd.forEach((list, at) => {
         if (!list.length) return;
@@ -108,7 +123,7 @@ export const only = {
     return {
       start: ask,
       act(i, { do: what, id }) {
-        if (what !== 'pick' || !live || !NUMBERS.includes(id)) return;
+        if (what !== 'pick' || !live || !numbers.includes(id)) return;
         picks[i] = id;
         scene.seat(i, '✓', 'done');
         scene.sound.mark(true, 1);
@@ -116,22 +131,30 @@ export const only = {
         if (players.every((one) => !one.on || picks[one.i]) && scene.left > 1.2) scene.timer(1.2, show);
       },
       layout: place,
-      state: () => ({ round, live, total }),
+      state: () => ({ round, live, total, numbers }),
       own: (i) => ({ pick: picks[i] || 0 }),
     };
   },
 
   pad(key) {
-    const choice = createChoice(key.root, NUMBERS.map((id) => ({ id, html: `<i class="face">${face(id)}</i>`, name: String(id) })), {
-      kind: 'faces',
-      on(id) {
-        key.act({ do: 'pick', id });
-        choice.show(id);
-      },
-    });
+    let choice = null;
+    let list = '';
+    /** Разложить числа этого раунда. */
+    function lay(numbers) {
+      list = String(numbers);
+      key.root.textContent = '';
+      choice = createChoice(key.root, numbers.map((id) => ({ id, html: `<i class="face">${face(id)}</i><b>+${id}</b>`, name: String(id) })), {
+        kind: `faces worth${numbers.length === 3 ? ' triple' : numbers.length % 2 ? ' odd' : ''}`,
+        on(id) {
+          key.act({ do: 'pick', id });
+          choice.show(id);
+        },
+      });
+    }
     return {
       show(mini, own) {
         if (!mini) return;
+        if (String(mini.numbers) !== list) lay(mini.numbers);
         choice.show(own.pick, () => !mini.live);
         if (mini.live) key.say(own.pick ? t('Можно передумать') : t('Выбирай!'), t('Раунд {n} из {all}', { n: mini.round, all: ROUNDS }));
         else key.say(t('Смотри на телевизор'), t('Твой счёт: {n}', { n: mini.total[key.i] }));

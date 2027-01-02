@@ -380,7 +380,7 @@ export default {
   // Марафон: Кёрлинг
   'Кёрлинг': 'Curling',
   'Толкни свой камень к середине мишени. Чужие камни можно выбивать. Чей ближе, тот и победил': 'Schieb deinen Stein in die Mitte. Fremde Steine darfst du wegstoßen. Wer am nächsten liegt, gewinnt',
-  'Смахни камень вверх: чем резче, тем дальше он уедет. У тебя два камня': 'Wisch den Stein nach oben: je kräftiger, desto weiter. Du hast zwei Steine',
+  'Смахни камень вверх: чем резче, тем дальше он уедет': 'Wisch den Stein nach oben: je kräftiger, desto weiter',
   'В зачёт идёт только твой лучший камень. Улетел за край — не считается.': 'Es zählt nur dein bester Stein. Was über den Rand rutscht, zählt nicht.',
   'Камень {n} из {all}': 'Stein {n} von {all}',
   'Смахни вверх, к мишени': 'Wisch nach oben, zum Ziel',
@@ -390,6 +390,7 @@ export default {
   'Очки растут, пока горит фитиль. Забери их раньше, чем бахнет, — или останешься ни с чем': 'Die Punkte wachsen, solange die Lunte brennt. Schnapp sie dir vor dem Knall, sonst gehst du leer aus',
   'Нажми, чтобы забрать очки. Но чем дольше ждёшь, тем их больше': 'Tipp, um die Punkte zu nehmen. Je länger du wartest, desto mehr werden es',
   'Раундов три, очки складываются.': 'Drei Runden, die Punkte zählen zusammen.',
+  'Чисел на одно больше, чем игроков, и каждый раунд они другие. В последнем раунде — все шесть.': 'Es gibt eine Zahl mehr als Spieler, und jede Runde sind es andere. In der letzten Runde alle sechs.',
   'Раунд {n} из {all}': 'Runde {n} von {all}',
   'Бах!': 'Bumm!',
   'Забирай!': 'Nimm sie!',
@@ -408,9 +409,12 @@ export default {
 
   // Марафон: Больше или меньше
   'Больше или меньше': 'Höher oder tiefer',
-  'Угадай, что выпадет на кубике дальше: больше или меньше. Ошибка — и ты вылетаешь. Столько же — никто не вылетает': 'Rate den nächsten Wurf: höher oder tiefer. Falsch geraten, und du bist raus. Bei gleicher Zahl fliegt niemand',
-  'Смотри, что на кубике сейчас, и выбирай, что будет дальше': 'Schau, was der Würfel zeigt, und wähl, was als Nächstes kommt',
-  'Раундов не больше шести. Чем дольше держишься, тем выше место.': 'Höchstens sechs Runden. Je länger du durchhältst, desto besser dein Platz.',
+  'Больше или меньше выпадет на двух кубиках? Угадал — банк вдвое больше, ошибся — он сгорел. Вовремя нажми «Забрать»!': 'Fällt mit zwei Würfeln mehr oder weniger? Richtig: Deine Bank verdoppelt sich. Falsch: Sie verbrennt. Drück rechtzeitig „Nehmen“!',
+  'Смотри, сколько на кубиках сейчас, и решай: больше, меньше или забрать банк': 'Schau, was die Würfel jetzt zeigen, und entscheide: mehr, weniger oder Bank nehmen',
+  'Банк растёт так: 10, 20, 40, 80 и дальше вдвое. Выпало столько же — он не меняется.': 'Die Bank wächst so: 10, 20, 40, 80 und immer weiter doppelt. Fällt dieselbe Zahl, bleibt sie gleich.',
+  'Бросков {n}. После последнего банк твой и так, а не успеешь ответить — он заберётся сам.': '{n} Würfe. Nach dem letzten gehört dir die Bank sowieso, und antwortest du nicht rechtzeitig, wird sie für dich genommen.',
+  'Забрать {n}': '{n} nehmen',
+  'Забирать пока нечего': 'Noch nichts zu nehmen',
   'Меньше': 'Tiefer',
   'Больше': 'Höher',
   'Мимо!': 'Daneben!',
@@ -420,7 +424,7 @@ export default {
 
   // Марафон: Скачки
   'Скачки': 'Wettrennen',
-  'Шестеро бегут сами. Поставь на того, кто придёт первым!': 'Sechs laufen von allein. Setz auf den, der zuerst ankommt!',
+  'Бегуны обойдутся без тебя. Поставь на того, кто придёт первым!': 'Die Läufer brauchen dich nicht. Setz auf den, der zuerst ankommt!',
   'Выбери бегуна, пока не начался забег. Можно передумать': 'Wähl einen Läufer, bevor das Rennen beginnt. Du kannst noch ändern',
   'Чем раньше прибежит твой бегун, тем выше место. Не успеешь выбрать — решит случай.': 'Je früher dein Läufer ankommt, desto besser dein Platz. Wählst du nicht rechtzeitig, entscheidet der Zufall.',
   'На кого ставишь?': 'Auf wen setzt du?',
@@ -431,9 +435,14 @@ export default {
   'Башня': 'Turm',
   'Кран качается, касание роняет груз. Построй башню выше всех, но следи, чтобы она не рухнула': 'Der Kran schwingt, ein Tipp lässt die Last fallen. Bau den höchsten Turm, aber lass ihn nicht umkippen',
   'Нажми, когда груз окажется над башней': 'Tipp, wenn die Last über dem Turm ist',
-  'Груз лёг криво — верх башни осыпается. Труднее всего ставить на арбуз.': 'Landet eine Last schief, bricht die Spitze ab. Am schwersten baut es sich auf einer Melone.',
+  'Чем выше и кривее башня, тем сильнее её качает. Труднее всего ставить арбуз и на арбуз.': 'Je höher und schiefer der Turm, desto stärker schwankt er. Am schwersten: eine Melone stapeln oder etwas auf eine Melone.',
+  'Три груза подряд легли ровно — самому сильному сопернику прилетает арбуз.': 'Drei Lasten hintereinander genau mittig: Der stärkste Gegner bekommt eine Melone.',
   '{n} м': '{n} m',
   'Отпускай!': 'Fallen lassen!',
+  'Ровно!': 'Genau mittig!',
+  'Лови арбуз!': 'Fang die Melone!',
+  'Тебе прислали арбуз!': 'Du bekommst eine Melone!',
+  'Следующим поставишь его': 'Sie kommt als Nächstes',
 
   // Марафон: Внутренние часы
   'Внутренние часы': 'Innere Uhr',
@@ -494,7 +503,7 @@ export default {
   'Все одинаковые': 'Alle gleich',
   'Бросай шесть кубиков, пока на всех не выпадет одно и то же. Подходящие остаются сами. Кто быстрее?': 'Würfel mit sechs Würfeln, bis alle dieselbe Zahl zeigen. Passende bleiben von selbst liegen. Wer ist am schnellsten?',
   'Жми «Бросить» как можно быстрее': 'Tipp so schnell wie möglich auf „Würfeln“',
-  'Собираешь то число, которого выпало больше всего. Кто-то закончил — остальным ещё {n} секунд.': 'Du sammelst die Zahl, die am häufigsten gefallen ist. Ist jemand fertig, bleiben den anderen noch {n} Sekunden.',
+  'Собираешь то число, которого выпало больше всего. Кто-то закончил — остальным ещё {n} секунд, а остался один — игра кончилась.': 'Du sammelst die Zahl, die am häufigsten gefallen ist. Ist jemand fertig, haben die anderen noch {n} Sekunden. Ist nur noch einer übrig, ist Schluss.',
   '{n} из {all}': '{n} von {all}',
   'Все шесть!': 'Alle sechs!',
   'Бросай остальные!': 'Würfel den Rest!',
@@ -535,7 +544,7 @@ export default {
 
   // Марафон: Чапаев
   'Чапаев': 'Schnipp-Dame',
-  'У каждого по три шашки. Все целятся тайно, потом общий залп: выбей чужие с доски. С каждым залпом она меньше': 'Jeder hat drei Steine. Alle zielen geheim, dann fliegen sie zugleich: stoß die anderen vom Brett. Es schrumpft mit jeder Salve',
+  'У каждого свои шашки. Все целятся тайно, потом общий залп: выбей чужие с доски. С каждым залпом она меньше': 'Jeder hat eigene Steine. Alle zielen geheim, dann schießen alle zugleich: Wirf die fremden vom Brett. Mit jeder Salve wird es kleiner',
   'Тяни от своей шашки туда, куда хочешь её толкнуть: чем дальше, тем сильнее': 'Zieh von deinem Stein dorthin, wohin er fliegen soll: je weiter, desto stärker',
   'Побеждает тот, у кого шашки остались последними. Залпов не больше восьми.': 'Wer zuletzt noch Steine hat, gewinnt. Höchstens acht Salven.',
   'Есть прицел': 'Ziel steht',

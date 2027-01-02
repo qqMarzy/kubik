@@ -1,11 +1,10 @@
-// Мини-игра «Чапаев»: у каждого по три шашки, все целятся тайно, потом общий залп. Доска тает с краёв.
+// Мини-игра «Чапаев»: у каждого свои шашки, все целятся тайно, потом общий залп. Доска тает с краёв.
 
 import { touch } from '../keys.js';
-import { ranking } from '../plan.js';
+import { fit, ranking } from '../plan.js';
 import { ring } from '../plane.js';
 import { t } from '../../lang.js';
 
-const EACH = 3; // шашек у каждого
 const SIZE = 0.86, R = SIZE / 2;
 const AIM = [10, 7]; // секунд, чтобы прицелиться: в первый раз и потом
 const FAST = [2.4, 13]; // самый слабый и самый сильный щелчок, клеток в секунду
@@ -19,13 +18,14 @@ const angle = (i, n) => Math.PI / 2 + (i / n) * 2 * Math.PI; // где чья с
 export const chapaev = {
   id: 'chapaev',
   title: () => t('Чапаев'),
-  rule: () => t('У каждого по три шашки. Все целятся тайно, потом общий залп: выбей чужие с доски. С каждым залпом она меньше'),
+  rule: () => t('У каждого свои шашки. Все целятся тайно, потом общий залп: выбей чужие с доски. С каждым залпом она меньше'),
   how: () => t('Тяни от своей шашки туда, куда хочешь её толкнуть: чем дальше, тем сильнее'),
   more: () => [t('Побеждает тот, у кого шашки остались последними. Залпов не больше восьми.')],
 
   tv(scene) {
     const { players, n } = scene;
     const BIG = 4.2 + n * 0.18;
+    const EACH = fit(n, 5, 4, 3), MAIN = Math.floor(EACH / 2); // шашек у каждого; над средней — имя
     const plane = scene.plane({ w: 2 * BIG, d: 2 * BIG, edge: 0.1, high: 0.4, rect: () => scene.field({ side: 10, top: 4, bottom: 14 }) });
     let edge = BIG; // где доска кончается сейчас
     let hot = false; // край вот-вот отвалится
@@ -42,12 +42,12 @@ export const chapaev = {
     const men = [];
     players.forEach((one, i) => {
       for (let k = 0; k < EACH; k++) {
-        const far = BIG - 1.15, a = angle(i, n) + ((k - 1) * 1.04) / far;
-        const man = plane.figure([{ shape: 'disc', color: one.hue, size: SIZE }], k === 1 ? one.name : '');
+        const far = BIG - 1.15, a = angle(i, n) + ((k - (EACH - 1) / 2) * 1.04) / far;
+        const man = plane.figure([{ shape: 'disc', color: one.hue, size: SIZE }], k === MAIN ? one.name : '');
         const x = BIG + far * Math.cos(a), z = BIG + far * Math.sin(a);
         men.push({ i, k, x, z, vx: 0, vz: 0, on: true, sink: 0, man });
         man.put(x, z);
-        if (k === 1) man.el.classList.add('named');
+        if (k === MAIN) man.el.classList.add('named');
       }
     });
     const count = (i) => men.filter((man) => man.i === i && man.on).length;

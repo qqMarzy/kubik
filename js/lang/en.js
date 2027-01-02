@@ -380,7 +380,7 @@ export default {
   // Марафон: Кёрлинг
   'Кёрлинг': 'Curling',
   'Толкни свой камень к середине мишени. Чужие камни можно выбивать. Чей ближе, тот и победил': 'Slide your stone to the middle of the target. You can knock other stones away. The closest one wins',
-  'Смахни камень вверх: чем резче, тем дальше он уедет. У тебя два камня': 'Swipe the stone up: the sharper the swipe, the farther it goes. You have two stones',
+  'Смахни камень вверх: чем резче, тем дальше он уедет': 'Swipe the stone up: the sharper the swipe, the farther it goes',
   'В зачёт идёт только твой лучший камень. Улетел за край — не считается.': 'Only your best stone counts. One that slides off the edge doesn’t.',
   'Камень {n} из {all}': 'Stone {n} of {all}',
   'Смахни вверх, к мишени': 'Swipe up, towards the target',
@@ -390,6 +390,7 @@ export default {
   'Очки растут, пока горит фитиль. Забери их раньше, чем бахнет, — или останешься ни с чем': 'The points grow while the fuse burns. Grab them before the bang, or you get nothing',
   'Нажми, чтобы забрать очки. Но чем дольше ждёшь, тем их больше': 'Tap to grab the points. But the longer you wait, the more there are',
   'Раундов три, очки складываются.': 'Three rounds, and the points add up.',
+  'Чисел на одно больше, чем игроков, и каждый раунд они другие. В последнем раунде — все шесть.': 'There’s one more number than there are players, and they change every round. The last round has all six.',
   'Раунд {n} из {all}': 'Round {n} of {all}',
   'Бах!': 'Bang!',
   'Забирай!': 'Grab it!',
@@ -408,9 +409,12 @@ export default {
 
   // Марафон: Больше или меньше
   'Больше или меньше': 'Higher or Lower',
-  'Угадай, что выпадет на кубике дальше: больше или меньше. Ошибка — и ты вылетаешь. Столько же — никто не вылетает': 'Guess the next roll: higher or lower. Get it wrong and you’re out. If it’s the same, nobody is out',
-  'Смотри, что на кубике сейчас, и выбирай, что будет дальше': 'Look at the die now and pick what comes next',
-  'Раундов не больше шести. Чем дольше держишься, тем выше место.': 'Six rounds at most. The longer you last, the higher you place.',
+  'Больше или меньше выпадет на двух кубиках? Угадал — банк вдвое больше, ошибся — он сгорел. Вовремя нажми «Забрать»!': 'Will two dice roll higher or lower? Guess right and your bank doubles, guess wrong and it burns. Hit “Take” in time!',
+  'Смотри, сколько на кубиках сейчас, и решай: больше, меньше или забрать банк': 'See what the dice show now and decide: higher, lower or take the bank',
+  'Банк растёт так: 10, 20, 40, 80 и дальше вдвое. Выпало столько же — он не меняется.': 'The bank grows like this: 10, 20, 40, 80 and keeps doubling. Same number again — it stays as it was.',
+  'Бросков {n}. После последнего банк твой и так, а не успеешь ответить — он заберётся сам.': '{n} rolls. After the last one the bank is yours anyway, and if you don’t answer in time, it’s taken for you.',
+  'Забрать {n}': 'Take {n}',
+  'Забирать пока нечего': 'Nothing to take yet',
   'Меньше': 'Lower',
   'Больше': 'Higher',
   'Мимо!': 'Missed!',
@@ -420,7 +424,7 @@ export default {
 
   // Марафон: Скачки
   'Скачки': 'Races',
-  'Шестеро бегут сами. Поставь на того, кто придёт первым!': 'Six runners race on their own. Bet on the one who’ll come first!',
+  'Бегуны обойдутся без тебя. Поставь на того, кто придёт первым!': 'The runners race on their own. Bet on the one who’ll come first!',
   'Выбери бегуна, пока не начался забег. Можно передумать': 'Pick a runner before the race starts. You can change your mind',
   'Чем раньше прибежит твой бегун, тем выше место. Не успеешь выбрать — решит случай.': 'The sooner your runner finishes, the higher you place. If you don’t choose in time, chance decides.',
   'На кого ставишь?': 'Who’s your bet?',
@@ -431,9 +435,14 @@ export default {
   'Башня': 'Tower',
   'Кран качается, касание роняет груз. Построй башню выше всех, но следи, чтобы она не рухнула': 'The crane swings, a tap drops the load. Build the tallest tower, but don’t let it topple',
   'Нажми, когда груз окажется над башней': 'Tap when the load is right above the tower',
-  'Груз лёг криво — верх башни осыпается. Труднее всего ставить на арбуз.': 'If a load lands crooked, the top of the tower falls off. A watermelon is the hardest thing to build on.',
+  'Чем выше и кривее башня, тем сильнее её качает. Труднее всего ставить арбуз и на арбуз.': 'The taller and crookeder the tower, the more it sways. Hardest of all is stacking a watermelon, or anything on one.',
+  'Три груза подряд легли ровно — самому сильному сопернику прилетает арбуз.': 'Land three loads dead centre in a row and your strongest rival gets a watermelon.',
   '{n} м': '{n} m',
   'Отпускай!': 'Drop it!',
+  'Ровно!': 'Dead centre!',
+  'Лови арбуз!': 'Catch the melon!',
+  'Тебе прислали арбуз!': 'You’ve been sent a melon!',
+  'Следующим поставишь его': 'It’s your next load',
 
   // Марафон: Внутренние часы
   'Внутренние часы': 'Inner Clock',
@@ -494,7 +503,7 @@ export default {
   'Все одинаковые': 'All the Same',
   'Бросай шесть кубиков, пока на всех не выпадет одно и то же. Подходящие остаются сами. Кто быстрее?': 'Roll six dice until they all show the same number. Matching ones stay by themselves. Who’s fastest?',
   'Жми «Бросить» как можно быстрее': 'Hit “Roll” as fast as you can',
-  'Собираешь то число, которого выпало больше всего. Кто-то закончил — остальным ещё {n} секунд.': 'You collect whichever number came up most. Once someone finishes, the rest get {n} more seconds.',
+  'Собираешь то число, которого выпало больше всего. Кто-то закончил — остальным ещё {n} секунд, а остался один — игра кончилась.': 'You collect whichever number came up most. Once someone finishes, the rest get {n} more seconds, and when only one is left, it’s over.',
   '{n} из {all}': '{n} of {all}',
   'Все шесть!': 'All six!',
   'Бросай остальные!': 'Roll the rest!',
@@ -535,7 +544,7 @@ export default {
 
   // Марафон: Чапаев
   'Чапаев': 'Flick Checkers',
-  'У каждого по три шашки. Все целятся тайно, потом общий залп: выбей чужие с доски. С каждым залпом она меньше': 'Three checkers each. Everyone aims in secret, then all fire at once: knock the others off the board. It shrinks after every volley',
+  'У каждого свои шашки. Все целятся тайно, потом общий залп: выбей чужие с доски. С каждым залпом она меньше': 'Everyone has their own checkers. You all aim in secret, then fire at once: knock the others off the board. It shrinks with every volley',
   'Тяни от своей шашки туда, куда хочешь её толкнуть: чем дальше, тем сильнее': 'Drag from your checker to where you want to flick it: the farther, the harder',
   'Побеждает тот, у кого шашки остались последними. Залпов не больше восьми.': 'The last player with checkers left wins. There are at most eight volleys.',
   'Есть прицел': 'Locked on',

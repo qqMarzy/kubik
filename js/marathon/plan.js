@@ -26,6 +26,12 @@ export const points = (place, short, last) => (place ? (PRIZES[place - 1] || RES
  */
 export const ranking = (scores, won = true) => scores.map((mine) => (mine === null || !won ? 0 : 1 + scores.filter((other) => other !== null && other > mine).length));
 
+/**
+ * Сколько чего дать, когда играют n человек: вдвоём, втроём-вчетвером и от пятерых. Мало игроков — и поле, и выбор меньше: пусть
+ * соперники всё время мешают друг другу.
+ */
+export const fit = (n, two, few, many) => (n < 3 ? two : n < 5 ? few : many);
+
 /** Перетасовать копию списка. */
 export function shuffle(list, random = Math.random) {
   const out = list.slice();

@@ -11,10 +11,11 @@ const PUCK = 0.3, BAT = 0.5; // радиусы шайбы и биты
 const FAST = [4.6, 11.5]; // клеток в секунду: на подаче и самая большая
 const LIVES = 3;
 const LIMIT = 100; // секунд: дольше не играем
+const MORE = 24, SOON = 14; // раз в столько секунд шайб на одну больше, а вдвоём вторая — на столько раньше
 
 const angle = (i, n) => Math.PI / 2 + (i / n) * 2 * Math.PI;
-/** Половина ворот в радианах: места у стола поровну, но ворота не шире, чем можно закрыть. */
-const gate = (n) => Math.min(0.42, (0.62 * Math.PI) / n);
+/** Половина ворот в радианах: места у стола поровну, но ворота не шире, чем можно закрыть. Вдвоём они шире: иначе долго ничья. */
+const gate = (n) => (n < 3 ? 0.58 : Math.min(0.42, (0.62 * Math.PI) / n));
 /** Разница углов от −π до π. */
 const apart = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 
@@ -203,7 +204,7 @@ export const hockey = {
         if (play && live) {
           clock += passed;
           const alive = lives.filter(Boolean).length;
-          if (pucks.length < Math.min(4, Math.ceil(alive / 2.5) + Math.floor(clock / 24))) add();
+          if (pucks.length < Math.min(4, Math.ceil(alive / 2.5) + Math.floor((clock + (n < 3 ? SOON : 0)) / MORE))) add();
           for (let left = passed; left > 0; left -= 0.008) {
             const dt = Math.min(left, 0.008);
             pucks.forEach((puck) => puck.on && fly(puck, dt));

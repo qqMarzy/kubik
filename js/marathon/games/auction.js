@@ -1,5 +1,6 @@
 // Мини-игра «Аукцион»: приз на экране, все тайно ставят монеты. Больше всех — забирает, но внутри может быть пусто.
 
+import { COIN } from '../../art.js';
 import { createWheel } from '../keys.js';
 import { ranking, shuffle } from '../plan.js';
 import { format, plural, t } from '../../lang.js';
@@ -16,8 +17,6 @@ const PAINTS = [['red', 'citron'], ['blue', 'snow'], ['green', 'yellow'], ['pink
 const gift = ([body, bow]) => `<svg viewBox="0 0 200 210" aria-hidden="true">
   <g class="base"><path d="M22 92h156v100q0 10-10 10H32q-10 0-10-10z" fill="var(--${body})"/><path d="M22 176h156v16q0 10-10 10H32q-10 0-10-10z" fill="var(--${body}-side)"/><path d="M84 92h32v110H84z" fill="var(--${bow})"/><path d="M84 176h32v26H84z" fill="var(--${bow}-side)"/><path d="M22 92h156v12H22z" fill="var(--shade)" opacity="0.22"/></g>
   <g class="lid"><path d="M96 54C70 8 36 14 40 34c3 14 30 20 56 20zM104 54c26-46 60-40 56-20-3 14-30 20-56 20z" fill="none" stroke="var(--${bow})" stroke-width="13" stroke-linejoin="round"/><rect x="10" y="54" width="180" height="42" rx="10" fill="var(--${body})"/><path d="M10 82h180v4q0 10-10 10H20q-10 0-10-10z" fill="var(--${body}-side)"/><path d="M82 54h36v42H82z" fill="var(--${bow})"/><path d="M82 82h36v14H82z" fill="var(--${bow}-side)"/></g></svg>`;
-
-const COIN = '<svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="22" r="16" fill="var(--yellow-side)"/><circle cx="20" cy="19" r="16" fill="var(--yellow)"/><circle cx="20" cy="19" r="10" fill="none" stroke="var(--yellow-side)" stroke-width="2.6"/></svg>';
 
 export const auction = {
   id: 'auction',

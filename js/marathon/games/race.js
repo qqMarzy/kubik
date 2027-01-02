@@ -1,11 +1,13 @@
-// Перебивка «Скачки»: шесть рожиц бегут сами, а ты ставишь на одну из них.
+// Перебивка «Скачки»: рожицы бегут сами, а ты ставишь на одну из них.
 
 import { createChoice } from '../keys.js';
+import { fit } from '../plan.js';
 import { createTrack } from '../track.js';
 import { FACES } from '../../art.js';
 import { t } from '../../lang.js';
 
-const RUNNERS = ['laugh', 'wow', 'sad', 'cool', 'luck', 'tomato'];
+const ALL = ['laugh', 'wow', 'sad', 'cool', 'luck', 'tomato'];
+const runners = (n) => ALL.slice(0, fit(n, 4, 6, 6)); // кто бежит, если играют n человек
 const BET = 9; // секунд на ставку
 const RACE = 9.5; // примерно столько бежит победитель
 
@@ -14,12 +16,13 @@ export const race = {
   short: true,
   count: false,
   title: () => t('Скачки'),
-  rule: () => t('Шестеро бегут сами. Поставь на того, кто придёт первым!'),
+  rule: () => t('Бегуны обойдутся без тебя. Поставь на того, кто придёт первым!'),
   how: () => t('Выбери бегуна, пока не начался забег. Можно передумать'),
   more: () => [t('Чем раньше прибежит твой бегун, тем выше место. Не успеешь выбрать — решит случай.')],
 
   tv(scene) {
     const { players, n } = scene;
+    const RUNNERS = runners(n);
     const track = createTrack(scene, RUNNERS.map(() => ({ parts: [{ shape: 'puck', color: 'snow', size: 0.6 }], tag: '' })));
     const { plane } = track;
     const faces = track.men.map(({ man }, i) => {
@@ -115,7 +118,7 @@ export const race = {
   },
 
   pad(key) {
-    const choice = createChoice(key.root, RUNNERS.map((name, id) => ({ id, html: `<i class="face">${FACES[name]}</i>` })), {
+    const choice = createChoice(key.root, runners(key.n).map((name, id) => ({ id, html: `<i class="face">${FACES[name]}</i>` })), {
       kind: 'faces',
       on(id) {
         key.act({ do: 'bet', id });

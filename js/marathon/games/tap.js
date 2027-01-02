@@ -64,12 +64,11 @@ export const tap = {
 
   pad(key) {
     let count = 0;
-    const press = createPress(key.root, {
+    createPress(key.root, {
       label: t('Жми!'),
       down() {
         count++;
         key.keys([count]);
-        press.label(String(count));
       },
     });
     return {

@@ -1,7 +1,7 @@
 // Мини-игра «Пол — это лава»: плитки краснеют и проваливаются. Кто продержится дольше?
 
 import { createStick } from '../keys.js';
-import { ranking } from '../plan.js';
+import { fit, ranking } from '../plan.js';
 import { createWalkers, spread } from '../walkers.js';
 import { ring } from '../plane.js';
 import { t } from '../../lang.js';
@@ -22,7 +22,7 @@ export const lava = {
 
   tv(scene) {
     const { players, n } = scene;
-    const W = n > 4 ? 13 : 11, D = n > 4 ? 7 : 6;
+    const W = fit(n, 8, 11, 13), D = fit(n, 5, 6, 7);
     const plane = scene.plane({ w: W, d: D, edge: 0.4, rect: () => scene.field({ side: 7, top: 5, bottom: 14 }) });
     // Лава под плитками: пятна посветлее.
     const pools = Array.from({ length: 16 }, () => {
@@ -76,7 +76,7 @@ export const lava = {
         const col = scene.int(0, W - 1);
         for (let row = 0; row < D; row++) scene.after(row * 60, () => live && heat(tiles[row * W + col]));
       } else {
-        const many = Math.round(3 + n * 0.4 + clock * 0.11);
+        const many = Math.round((3 + n * 0.4 + clock * 0.11) * fit(n, 0.8, 1, 1)); // на маленьком поле и волна меньше
         scene.shuffle(ok).slice(0, many).forEach(heat);
         const one = scene.pick(alive);
         if (one && Math.random() < 0.55) heat(at(one.x, one.z));

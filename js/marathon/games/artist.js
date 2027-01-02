@@ -3,10 +3,9 @@
 import { createChoice } from '../keys.js';
 import { createInk, dot, FULL, LIFT, WIPE } from '../ink.js';
 import { MANY, noun } from '../nouns.js';
-import { ranking, shuffle } from '../plan.js';
+import { fit, ranking, shuffle } from '../plan.js';
 import { format, lang, t } from '../../lang.js';
 
-const DRAW = 22; // секунд на рисунок
 const OPTIONS = 6;
 const PRIZE = [100, 40]; // очков за догадку: сразу и в последний миг
 const FAME = 50; // очков художнику за каждого, кто угадал
@@ -22,6 +21,7 @@ export const artist = {
 
   tv(scene) {
     const { players, n } = scene;
+    const DRAW = fit(n, 22, 22, 16); // секунд на рисунок: в большой компании их много, и ждать своей очереди дольше
     const box = scene.add('<div class="easel"><p></p><div class="paper"><canvas width="760" height="760"></canvas></div><strong></strong></div>');
     const [note, paper, answer] = box.children, [canvas] = paper.children;
     const color = getComputedStyle(document.documentElement).getPropertyValue('--pip').trim();

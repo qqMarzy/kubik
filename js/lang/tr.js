@@ -380,7 +380,7 @@ export default {
   // Марафон: Кёрлинг
   'Кёрлинг': 'Curling',
   'Толкни свой камень к середине мишени. Чужие камни можно выбивать. Чей ближе, тот и победил': 'Taşını hedefin ortasına it. Başkalarının taşlarını çarpıp atabilirsin. En yakın olan kazanır',
-  'Смахни камень вверх: чем резче, тем дальше он уедет. У тебя два камня': 'Taşı yukarı kaydır: ne kadar sert, o kadar uzak. İki taşın var',
+  'Смахни камень вверх: чем резче, тем дальше он уедет': 'Taşı yukarı kaydır: ne kadar sert, o kadar uzak',
   'В зачёт идёт только твой лучший камень. Улетел за край — не считается.': 'Yalnızca en iyi taşın sayılır. Kenardan düşen sayılmaz.',
   'Камень {n} из {all}': 'Taş {n} / {all}',
   'Смахни вверх, к мишени': 'Yukarı, hedefe doğru kaydır',
@@ -390,6 +390,7 @@ export default {
   'Очки растут, пока горит фитиль. Забери их раньше, чем бахнет, — или останешься ни с чем': 'Fitil yandıkça puan büyür. Patlamadan önce al, yoksa eli boş kalırsın',
   'Нажми, чтобы забрать очки. Но чем дольше ждёшь, тем их больше': 'Puanı almak için dokun. Ne kadar beklersen o kadar artar',
   'Раундов три, очки складываются.': 'Üç tur var, puanlar toplanır.',
+  'Чисел на одно больше, чем игроков, и каждый раунд они другие. В последнем раунде — все шесть.': 'Oyunculardan bir fazla sayı var ve her turda değişir. Son turda altısı birden.',
   'Раунд {n} из {all}': 'Tur {n} / {all}',
   'Бах!': 'Bum!',
   'Забирай!': 'Al!',
@@ -408,9 +409,12 @@ export default {
 
   // Марафон: Больше или меньше
   'Больше или меньше': 'Büyük mü küçük mü',
-  'Угадай, что выпадет на кубике дальше: больше или меньше. Ошибка — и ты вылетаешь. Столько же — никто не вылетает': 'Sıradaki zarı tahmin et: büyük mü, küçük mü? Yanılırsan elenirsin. Aynı gelirse kimse elenmez',
-  'Смотри, что на кубике сейчас, и выбирай, что будет дальше': 'Zara bak ve sırada ne geleceğini seç',
-  'Раундов не больше шести. Чем дольше держишься, тем выше место.': 'En fazla altı tur. Ne kadar uzun dayanırsan sıran o kadar iyi olur.',
+  'Больше или меньше выпадет на двух кубиках? Угадал — банк вдвое больше, ошибся — он сгорел. Вовремя нажми «Забрать»!': 'İki zarda daha büyük mü gelecek, daha küçük mü? Bilirsen kasan ikiye katlanır, bilemezsen yanar. Zamanında “Al”a bas!',
+  'Смотри, сколько на кубиках сейчас, и решай: больше, меньше или забрать банк': 'Zarlar şimdi kaç gösteriyor, bak ve karar ver: büyük, küçük ya da kasayı al',
+  'Банк растёт так: 10, 20, 40, 80 и дальше вдвое. Выпало столько же — он не меняется.': 'Kasa şöyle büyür: 10, 20, 40, 80 ve hep ikiye katlanır. Aynı sayı gelirse değişmez.',
+  'Бросков {n}. После последнего банк твой и так, а не успеешь ответить — он заберётся сам.': '{n} atış. Sonuncudan sonra kasa zaten senin, zamanında cevap vermezsen kendiliğinden alınır.',
+  'Забрать {n}': '{n} al',
+  'Забирать пока нечего': 'Henüz alacak bir şey yok',
   'Меньше': 'Küçük',
   'Больше': 'Büyük',
   'Мимо!': 'Olmadı!',
@@ -420,7 +424,7 @@ export default {
 
   // Марафон: Скачки
   'Скачки': 'Yarış',
-  'Шестеро бегут сами. Поставь на того, кто придёт первым!': 'Altı koşucu kendi koşar. Birinci geleceğe oyna!',
+  'Бегуны обойдутся без тебя. Поставь на того, кто придёт первым!': 'Koşucular kendi koşar. Birinci geleceğe oyna!',
   'Выбери бегуна, пока не начался забег. Можно передумать': 'Yarış başlamadan bir koşucu seç. Fikrini değiştirebilirsin',
   'Чем раньше прибежит твой бегун, тем выше место. Не успеешь выбрать — решит случай.': 'Koşucun ne kadar erken varırsa sıran o kadar iyi olur. Zamanında seçmezsen şans karar verir.',
   'На кого ставишь?': 'Kime oynuyorsun?',
@@ -431,9 +435,14 @@ export default {
   'Башня': 'Kule',
   'Кран качается, касание роняет груз. Построй башню выше всех, но следи, чтобы она не рухнула': 'Vinç sallanır, dokununca yükü bırakır. En yüksek kuleyi kur ama devirme',
   'Нажми, когда груз окажется над башней': 'Yük kulenin üstündeyken dokun',
-  'Груз лёг криво — верх башни осыпается. Труднее всего ставить на арбуз.': 'Yük eğri konarsa kulenin tepesi dökülür. En zoru karpuzun üstüne koymaktır.',
+  'Чем выше и кривее башня, тем сильнее её качает. Труднее всего ставить арбуз и на арбуз.': 'Kule ne kadar yüksek ve eğriyse o kadar sallanır. En zoru karpuz koymak, bir de karpuzun üstüne koymak.',
+  'Три груза подряд легли ровно — самому сильному сопернику прилетает арбуз.': 'Üst üste üç yük tam ortaya gelirse en güçlü rakibe karpuz gider.',
   '{n} м': '{n} m',
   'Отпускай!': 'Bırak!',
+  'Ровно!': 'Tam ortası!',
+  'Лови арбуз!': 'Karpuzu yakala!',
+  'Тебе прислали арбуз!': 'Sana karpuz gönderdiler!',
+  'Следующим поставишь его': 'Sıradaki yükün bu',
 
   // Марафон: Внутренние часы
   'Внутренние часы': 'İçindeki saat',
@@ -494,7 +503,7 @@ export default {
   'Все одинаковые': 'Hepsi aynı',
   'Бросай шесть кубиков, пока на всех не выпадет одно и то же. Подходящие остаются сами. Кто быстрее?': 'Altı zarın hepsi aynı gelene kadar at. Uyanlar kendiliğinden kalır. En hızlı kim?',
   'Жми «Бросить» как можно быстрее': '“Zar at”a olabildiğince hızlı dokun',
-  'Собираешь то число, которого выпало больше всего. Кто-то закончил — остальным ещё {n} секунд.': 'En çok gelen sayıyı toplarsın. Biri bitirince diğerlerine {n} saniye daha kalır.',
+  'Собираешь то число, которого выпало больше всего. Кто-то закончил — остальным ещё {n} секунд, а остался один — игра кончилась.': 'En çok gelen sayıyı toplarsın. Biri bitirince diğerlerine {n} saniye kalır, tek kişi kalırsa oyun biter.',
   '{n} из {all}': '{n} / {all}',
   'Все шесть!': 'Altısı da!',
   'Бросай остальные!': 'Kalanları at!',
@@ -535,7 +544,7 @@ export default {
 
   // Марафон: Чапаев
   'Чапаев': 'Fiske daması',
-  'У каждого по три шашки. Все целятся тайно, потом общий залп: выбей чужие с доски. С каждым залпом она меньше': 'Herkesin üç taşı var. Herkes gizlice nişan alır, sonra birlikte atar: diğerlerini tahtadan düşür. Her atışta tahta küçülür',
+  'У каждого свои шашки. Все целятся тайно, потом общий залп: выбей чужие с доски. С каждым залпом она меньше': 'Herkesin kendi taşları var. Herkes gizlice nişan alır, sonra hep birlikte atış: rakip taşları tahtadan düşür. Her atışta tahta küçülür',
   'Тяни от своей шашки туда, куда хочешь её толкнуть: чем дальше, тем сильнее': 'Taşından, göndermek istediğin yere doğru çek: ne kadar uzak, o kadar güçlü',
   'Побеждает тот, у кого шашки остались последними. Залпов не больше восьми.': 'Taşları en son kalan kazanır. En fazla sekiz atış var.',
   'Есть прицел': 'Nişan tamam',

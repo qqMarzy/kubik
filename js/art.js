@@ -81,6 +81,9 @@ export function splat() {
     <g fill="var(--tomato)"><path d="${edge}"/>${drops}</g><g fill="var(--on-olive)" opacity="0.8">${seeds}</g></svg>`;
 }
 
+/** Монета: ставки, банк, кошелёк. */
+export const COIN = '<svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="22" r="16" fill="var(--yellow-side)"/><circle cx="20" cy="19" r="16" fill="var(--yellow)"/><circle cx="20" cy="19" r="10" fill="none" stroke="var(--yellow-side)" stroke-width="2.6"/></svg>';
+
 export const CROWN = `<svg class="crown" viewBox="0 0 60 46" aria-hidden="true">
   <path d="M8.5 42 4.5 15.5 18 25 30 7l12 18 13.5-9.5-4 26.5z" fill="var(--citron-side)" stroke="var(--citron-side)" stroke-width="5" stroke-linejoin="round"/>
   <path d="M8.5 38.5 4.5 12 18 21.5 30 3.5l12 18L55.5 12l-4 26.5z" fill="var(--citron)" stroke="var(--citron)" stroke-width="5" stroke-linejoin="round"/>
