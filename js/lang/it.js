@@ -393,7 +393,7 @@ export default {
   'Сани встали — всё, в этом раунде они больше не поедут.': 'Se la slitta si ferma è finita: in questo round non riparte.',
   'Чисел на одно больше, чем игроков, и каждый раунд они другие. В последнем раунде — все шесть.': 'C’è un numero in più dei giocatori e cambiano a ogni round. Nell’ultimo ci sono tutti e sei.',
   'Раунд {n} из {all}': 'Round {n} di {all}',
-  'За край!': 'Oltre il bordo!',
+  'За край!': 'Caduta!',
   'Держи!': 'Tieni premuto!',
   'Едем!': 'Si va!',
   'Тормозим…': 'Si frena…',

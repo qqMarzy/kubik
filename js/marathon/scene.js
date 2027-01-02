@@ -9,6 +9,7 @@ import { panAt, sound } from '../sound/sound.js';
 import { fx } from '../fx.js';
 import { write } from '../art.js';
 
+const SHORT = 7; // столько знаков поместится и на самой узкой плитке
 const NEAR = 30; // сотых долей высоты экрана: ближе к краю всплывающее слово может не поместиться
 
 /**
@@ -94,7 +95,15 @@ export function createScene({ view, calm, root, players, seats, fuse, changed, t
     seat(i, value, mood) {
       const seat = seats.children[i];
       if (!seat) return null;
-      if (value !== undefined) write(seat.children[1], value);
+      if (value !== undefined) {
+        const el = seat.children[1], was = el.dataset.wrote;
+        write(el, value);
+        // Слово длиннее плитки мельчает. Короткое поместится и так, а мерить стоит времени: числа порой меняются каждый кадр.
+        if (el.dataset.wrote !== was) {
+          if (el.dataset.wrote.length > SHORT) squeeze(el);
+          else if (el.style.fontSize) el.style.fontSize = '';
+        }
+      }
       if (mood !== undefined) seat.dataset.mood = mood;
       return seat;
     },

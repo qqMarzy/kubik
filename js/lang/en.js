@@ -393,7 +393,7 @@ export default {
   'Сани встали — всё, в этом раунде они больше не поедут.': 'Once the sled stops, that’s it: it won’t move again this round.',
   'Чисел на одно больше, чем игроков, и каждый раунд они другие. В последнем раунде — все шесть.': 'There’s one more number than there are players, and they change every round. The last round has all six.',
   'Раунд {n} из {all}': 'Round {n} of {all}',
-  'За край!': 'Over the edge!',
+  'За край!': 'Fell off!',
   'Держи!': 'Hold!',
   'Едем!': 'Go, go!',
   'Тормозим…': 'Braking…',

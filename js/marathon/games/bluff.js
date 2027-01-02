@@ -235,6 +235,7 @@ export const bluff = {
     let tray = null;
 
     function layout() {
+      if (mode === 'guess') Array.from(key.root.querySelectorAll('b')).forEach((el) => key.squeeze(el)); // длинное слово мельчает
       const box = tray && tray.getBoundingClientRect();
       if (!box || !box.width) return null;
       const unit = Math.min(box.width / 3.6, box.height / 1.9, 92);
@@ -272,6 +273,7 @@ export const bluff = {
           key.act({ do: 'pick', id });
         },
       });
+      layout();
     }
 
     function hide() {

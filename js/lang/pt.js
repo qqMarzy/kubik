@@ -393,7 +393,7 @@ export default {
   'Сани встали — всё, в этом раунде они больше не поедут.': 'Parou o trenó, acabou: nesta rodada ele não anda mais.',
   'Чисел на одно больше, чем игроков, и каждый раунд они другие. В последнем раунде — все шесть.': 'Há um número a mais que jogadores, e eles mudam a cada rodada. Na última, os seis.',
   'Раунд {n} из {all}': 'Rodada {n} de {all}',
-  'За край!': 'Passou da beirada!',
+  'За край!': 'Caiu!',
   'Держи!': 'Segure!',
   'Едем!': 'Vamos!',
   'Тормозим…': 'Freando…',

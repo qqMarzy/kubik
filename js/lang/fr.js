@@ -393,7 +393,7 @@ export default {
   'Сани встали — всё, в этом раунде они больше не поедут.': 'Une fois la luge arrêtée, c’est fini : elle ne repart plus dans cette manche.',
   'Чисел на одно больше, чем игроков, и каждый раунд они другие. В последнем раунде — все шесть.': 'Il y a un chiffre de plus que de joueurs, et ils changent à chaque manche. À la dernière, les six.',
   'Раунд {n} из {all}': 'Manche {n} sur {all}',
-  'За край!': 'Dans le vide !',
+  'За край!': 'Chute !',
   'Держи!': 'Appuie !',
   'Едем!': 'C’est parti !',
   'Тормозим…': 'On freine…',

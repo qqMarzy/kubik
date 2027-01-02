@@ -249,7 +249,8 @@
 }
 
 .picks.two .key b {
-  font-size: 34px;
+  width: calc(100% - 14px);
+  font-size: min(34px, 8.2vw);
   line-height: 1.1;
   text-align: center;
   white-space: normal;
