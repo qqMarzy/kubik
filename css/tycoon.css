@@ -1755,14 +1755,26 @@
 }
 
 .events li {
+  position: relative;
   display: flex;
+  overflow: hidden;
   align-items: center;
   margin: 4px 0 8px;
-  padding: 8px 12px 8px 10px;
-  border-left: 6px solid var(--face);
+  padding: 8px 12px 8px 17px;
   border-radius: 14px;
   background: var(--sheet);
   color: var(--on-sheet);
+}
+
+/* Полоска цвета того, с кем это случилось. */
+.events li::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 7px;
+  background: var(--face);
 }
 
 .events .emblem {

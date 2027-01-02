@@ -540,6 +540,7 @@
 .repaint .bidder[class*='hue-'],
 .repaint .slip .owner[class*='hue-'],
 .repaint .news[class*='hue-'] b,
+.repaint .events li,
 .repaint .fees .on {
   --deep: 0px;
   isolation: isolate;
@@ -571,6 +572,7 @@
 .repaint .bidder[class*='hue-']::before,
 .repaint .slip .owner[class*='hue-']::before,
 .repaint .news[class*='hue-'] b::before,
+.repaint .events li::before,
 .repaint .fees .on::before {
   content: '';
   position: absolute;
@@ -611,6 +613,16 @@
 }
 
 .repaint .slip { --paint: url(#paint-sheet); }
+
+.repaint .events li::before {
+  background: var(--sheet);
+  filter: url(#paint-sheet);
+}
+
+.repaint .events li::after { filter: var(--hue); }
+
+/* Углубление, а не плитка. */
+.repaint .whereabouts .odd::before { display: none; }
 .repaint .office { --paint: url(#paint-table); }
 .repaint .leaf .sand { --paint: url(#paint-board-side); }
 .repaint .leaf .sand i { filter: url(#paint-citron); }
