@@ -1601,174 +1601,78 @@
 
 /* ---------- Блеф ---------- */
 
-.dice3 > div {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  opacity: 0;
-  transition: opacity 0.2s;
-}
-
-.dice3.shown > div {
-  opacity: 1;
-}
-
-.dice3 i {
-  width: 0.64em;
-  margin: 0 0.06em;
-}
-
-.dice3 svg {
-  display: block;
-  width: 100%;
-}
-
-.dice3 .good {
-  border-radius: 0.14em;
-  box-shadow: 0 0 0 0.07em var(--citron);
-}
-
-.wager {
+.verdict {
   position: absolute;
-  top: 0;
-  left: 0;
-  width: 0;
-  height: 0;
-  z-index: 4000;
-}
-
-.wager p,
-.wager div,
-.wager strong {
-  position: absolute;
-  left: 0;
+  top: calc(var(--u) * 4.2);
+  left: 50%;
+  width: calc(var(--u) * 100);
+  margin-left: calc(var(--u) * -50);
+  color: var(--flash);
+  font-size: calc(var(--u) * 6.6);
+  font-weight: 700;
+  line-height: 1.1;
+  text-align: center;
   white-space: nowrap;
-  transform: translate(-50%, -50%);
 }
 
-.wager p {
-  top: calc(var(--u) * -13);
-  color: var(--flash);
-  font-size: calc(var(--u) * 4.2);
-  font-weight: 600;
-}
-
-.wager span {
-  display: flex;
-  align-items: center;
-  color: var(--flash);
-  font-size: calc(var(--u) * 15);
-}
-
-.wager div b {
-  font-weight: 700;
-  line-height: 1;
-}
-
-.wager div i {
-  margin: 0 0.18em;
-  font-size: 0.6em;
-  font-style: normal;
-  font-weight: 600;
-  opacity: 0.7;
-}
-
-.wager div svg {
-  width: 0.82em;
-}
-
-.wager strong {
-  top: calc(var(--u) * 13);
-  font-size: calc(var(--u) * 8);
-  font-weight: 700;
-}
-
-.wager.fair strong {
+.verdict.fair {
   color: var(--citron);
 }
 
-.wager.lie strong {
+.verdict.lie {
   color: var(--tomato);
 }
 
-.bluff-pad .tray {
-  flex: 1 1 130px;
-  min-height: 84px;
-  max-height: 210px;
+/* Что говорит ведущий. */
+.claim {
+  position: absolute;
+  z-index: 2000;
+  top: 0;
+  left: 0;
 }
 
-.bluff-pad .now {
+.claim > div {
+  position: relative;
   display: flex;
-  flex: none;
   align-items: center;
   justify-content: center;
-  height: 58px;
-  color: var(--flash);
-  font-size: 36px;
+  width: calc(var(--u) * 15);
+  height: calc(var(--u) * 14);
+  border-radius: calc(var(--u) * 3.4);
+  background: var(--face);
+  box-shadow: 0 calc(var(--u) * 0.9) 0 var(--side);
 }
 
-.bluff-pad .now b {
-  font-weight: 700;
+.claim > div::after {
+  content: '';
+  position: absolute;
+  bottom: calc(var(--u) * -3.4);
+  left: 16%;
+  border: solid transparent;
+  border-width: calc(var(--u) * 3.6) calc(var(--u) * 3.4) 0 0;
+  border-top-color: var(--side);
 }
 
-.bluff-pad .now i {
-  margin: 0 8px;
-  font-size: 24px;
-  font-style: normal;
+.claim svg {
+  width: calc(var(--u) * 9.6);
 }
 
-.bluff-pad .now svg {
-  width: 34px;
+.secret svg {
+  display: block;
+  width: 1.5em;
 }
 
-.offer {
-  display: flex;
-  flex: 2 1 auto;
-  flex-direction: column;
-  max-height: 420px;
-  transition: opacity 0.2s;
+.bluff-pad .tray {
+  flex: 0 1 190px;
+  min-height: 110px;
 }
 
-.offer.wait {
-  opacity: 0.3;
-  pointer-events: none;
+.bluff-pad .faces {
+  grid-template-columns: repeat(3, 1fr);
+  margin-top: 12px;
 }
 
-.wheelbox {
-  display: flex;
-  flex: 1;
-  min-height: 84px;
-}
-
-.bluff-pad .wheel b {
-  width: 110px;
-  font-size: 66px;
-}
-
-.pip-keys {
-  display: flex;
-  flex: none;
-  margin: 14px -4px 0;
-}
-
-.pip-keys .key {
-  flex: 1;
-  min-width: 0;
-  min-height: 60px;
-  margin: 0 4px;
-  padding: 0;
-  --face: var(--plum);
-  --side: var(--plum-side);
-}
-
-.pip-keys .key[aria-pressed='true'] {
-  --face: var(--citron);
-  --side: var(--citron-side);
-}
-
-.pip-keys svg {
-  width: 34px;
-}
+/* ---------- Квартал ---------- */
 
 .answers {
   display: flex;
@@ -1780,14 +1684,6 @@
   flex: 1;
   margin: 14px 6px 0;
 }
-
-.key.tomato {
-  --face: var(--tomato);
-  --side: var(--tomato-side);
-  color: var(--flash);
-}
-
-/* ---------- Квартал ---------- */
 
 .plot {
   color: var(--ink);
@@ -2272,34 +2168,15 @@
 
 @media (max-height: 540px) and (min-aspect-ratio: 1/1) {
   .marathon-pad .bluff-pad {
-    display: grid;
-    grid-template: 'tray offer' 1fr 'now offer' auto / 1fr 1.25fr;
-    column-gap: 14px;
+    flex-direction: row;
   }
 
   .bluff-pad .tray {
-    grid-area: tray;
+    flex: 0 1 32%;
   }
 
-  .bluff-pad .now {
-    grid-area: now;
-  }
-
-  .bluff-pad .offer {
-    grid-area: offer;
-  }
-
-  .bluff-pad .pip-keys .key {
-    min-height: 48px;
-  }
-
-  .bluff-pad .answers .key {
-    min-height: 58px;
-    margin-top: 10px;
-  }
-
-  .bluff-pad .wheelbox {
-    min-height: 60px;
+  .bluff-pad .faces {
+    margin: 0 0 0 14px;
   }
 
   .marathon-pad .artist-pad {

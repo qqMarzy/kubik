@@ -281,31 +281,35 @@ function review() {
 
 /** «Блеф»: кубики под стаканом знает телевизор, но на странице их нет, пока не откроют. */
 async function secrets() {
-  const trays = [], calls = [], el = () => ({ className: '', innerHTML: '', textContent: '', style: {}, classList: { add() {}, remove() {} }, children: [{ textContent: '' }, { firstElementChild: { innerHTML: '', firstElementChild: {} } }, { textContent: '' }], querySelectorAll: () => Array.from({ length: 3 }, el) });
-  const man = () => ({ el: el(), put() {} });
-  const players = ['Аня', 'Боря', 'Вика'].map((name, i) => ({ i, name, on: true, hue: 'red' }));
+  const el = () => ({ className: '', innerHTML: '', textContent: '', style: {}, isConnected: true, classList: { add() {}, remove() {} }, firstElementChild: { innerHTML: '', textContent: '' }, children: [] });
+  const tray = el(), players = ['Аня', 'Боря', 'Вика'].map((name, i) => ({ i, name, on: true, hue: 'red' }));
+  let ring = () => {}; // время вышло
   const scene = {
-    players, n: 3, calm: true, u: 7, int: () => 0, random: () => 0, field: () => ({}), add: el, seat() {}, timer() {}, changed() {}, pop() {}, tell() {}, calmFuse() {}, finish() {},
+    players, n: 3, calm: true, u: 7, field: () => ({}), add: el, seat() {}, timer: (seconds, over) => (ring = over), changed() {}, pop() {}, float() {}, calmFuse() {}, finish() {}, shuffle: (list) => list.slice(), left: 9, pan: () => 0, fx: { pop() {} },
     after: (ms, fn) => setTimeout(fn, ms), wait: (ms) => new Promise((go) => setTimeout(go, ms)),
     sound: new Proxy({}, { get: () => () => {} }),
-    plane: () => ({ draw() {}, slab() {}, spot: () => ({ x: 0, y: 0 }), figure: man, card() {
-      const tray = Object.assign(el(), { firstElementChild: el() });
-      trays.push(tray);
-      return tray;
-    } }),
+    plane: () => ({ draw() {}, slab() {}, spot: () => ({ x: 0, y: 0 }), figure: () => ({ el: el(), put() {} }), card: () => tray }),
   };
-  const game = bluff.tv(scene), seen = () => trays.map((tray) => (tray.firstElementChild.innerHTML.match(/<i>/g) || []).length).join();
+  const game = bluff.tv(scene), seen = () => (tray.firstElementChild.innerHTML.match(/<svg/g) || []).length, stage = () => game.state().stage;
   game.start();
-  await clock.pass(3000);
-  if (game.state().stage !== 'bid' || seen() !== '0,0,0' || game.own(0).dice.length !== 3) fail(`«Блеф»: до вскрытия на странице уже лежат кубики: ${seen()}`);
-  game.act(0, { do: 'raise', many: 1, value: 3 });
-  game.act(1, { do: 'doubt' });
-  await clock.pass(900);
-  if (seen() !== '0,0,0') fail('«Блеф»: кубики на странице раньше, чем подняли стаканы');
-  await clock.pass(400);
-  if (seen() !== '3,3,3') fail(`«Блеф»: стаканы подняли, а кубиков нет: ${seen()}`);
-  await clock.pass(9000);
-  if (game.state().round !== 2 || calls.length) fail('«Блеф»: второй круг не начался');
+  await clock.pass(2000);
+  const { value } = game.own(0);
+  if (stage() !== 'tell' || seen() || !(value >= 1 && value <= 6)) fail(`«Блеф»: ведущий ещё молчит, а кубик уже на странице: ${stage()}, ${seen()}`);
+  if (game.own(1).value || JSON.stringify(game.state()).includes('value')) fail('«Блеф»: что под стаканом, знает не только ведущий');
+  game.act(1, { do: 'tell', id: 2 });
+  if (stage() !== 'tell') fail('«Блеф»: число назвал не ведущий');
+  game.act(0, { do: 'tell', id: (value % 6) + 1 }); // неправда
+  [1, 2].forEach((i) => game.act(i, { do: 'pick', id: i })); // Боря верит, Вика — нет
+  if (stage() !== 'guess' || game.own(1).value || seen()) fail('«Блеф»: что под стаканом, известно раньше, чем его открыли');
+  // Стакан открывают, и очки достаются тому, кто угадал, и столько же — ведущему.
+  ring();
+  await clock.pass(700);
+  if (seen()) fail('«Блеф»: кубик на странице раньше, чем подняли стакан');
+  await clock.pass(2500);
+  const claim = (value % 6) + 1;
+  if (stage() !== 'open' || seen() !== 1 || game.state().score.join() !== `${claim},0,${claim}`) fail(`«Блеф»: стакан подняли, а на столе ${seen()} и счёт ${game.state().score}`);
+  await clock.pass(6000);
+  if (game.state().round !== 2 || game.state().lead !== 1) fail('«Блеф»: второй ведущий не начал');
 }
 
 export async function checkScreens(pages = 40, from = Date.now() % 1e6) {

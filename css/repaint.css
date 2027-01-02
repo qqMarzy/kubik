@@ -423,14 +423,12 @@
 .repaint .foes .hue-orange b { filter: url(#paint-on-orange); }
 .repaint .foes .hue-snow b { filter: url(#paint-pip); }
 
-.repaint .grid .key,
-.repaint .pip-keys .key {
+.repaint .grid .key {
   --paint: url(#paint-plum);
 }
 
 .repaint .grid .key[aria-pressed='true'],
-.repaint .grid.pairs .was,
-.repaint .pip-keys .key[aria-pressed='true'] {
+.repaint .grid.pairs .was {
   --paint: url(#paint-citron);
 }
 
