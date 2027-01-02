@@ -1,11 +1,11 @@
 // Настройки Cloudflare: игра и сервер по одному адресу. Собирает их он сам после каждого пуша. Ветка main — это сайт для всех,
-// а любая другая — пробный, по закрытой ссылке. Что нажать в его кабинете — в README.
+// kubik, а ветка нового обновления — пробный, kubik-test. Что нажать в кабинете и как выключить пробный — в README.
 {
   "name": "kubik", // то же имя, что в кабинете
   "main": "worker.js",
   "compatibility_date": "2026-12-17", // каким правилам платформы следовать; новые сами не включатся
   "workers_dev": true, // сайт для всех: kubik.….workers.dev
-  "preview_urls": true, // пробный: адрес у него рядом, но какой — написано только в кабинете
+  "preview_urls": false, // у отдельных выкладок своих адресов нет: сайта ровно два
 
   // Файлы игры — весь репозиторий, кроме названного в .assetsignore.
   "assets": { "directory": ".." },
@@ -42,24 +42,28 @@
   // Журнал выключен: туда попали бы сетевые адреса тех, кто играет.
   "observability": { "enabled": false },
 
-  // Пробный сайт. Комнаты и счётчики у него свои, и вечер на нём вечеру на сайте для всех не мешает. Остальное — что наверху:
-  // Cloudflare сюда само это не переносит, и, если поменялось там, поменять и здесь. Забудешь — скажет tools/check.mjs.
-  "previews": {
-    "durable_objects": {
-      "bindings": [
-        { "name": "DOOR", "class_name": "Door" },
-        { "name": "ROOM", "class_name": "Room" },
-        { "name": "PULSE", "class_name": "Pulse" }
-      ]
-    },
-    "ratelimits": [
-      { "name": "CODES", "namespace_id": "11", "simple": { "limit": 60, "period": 60 } },
-      { "name": "TOWN", "namespace_id": "12", "simple": { "limit": 120, "period": 60 } },
-      { "name": "STRICT", "namespace_id": "13", "simple": { "limit": 5, "period": 60 } },
-      { "name": "TICKETS", "namespace_id": "14", "simple": { "limit": 120, "period": 60 } },
-      { "name": "OPENINGS", "namespace_id": "15", "simple": { "limit": 3, "period": 60 } }
-    ],
-    "vars": { "SCREENS": 8 },
-    "version_metadata": { "binding": "BUILD" }
+  // Пробный сайт: «--env test». Комнаты и счётчики у него свои, и вечер на нём вечеру на сайте для всех не мешает. Остальное — что
+  // наверху: wrangler сюда само это не переносит, и, если поменялось там, поменять и здесь. Забудешь — скажет tools/check.mjs.
+  // Только ждать, пока комната уснёт, здесь незачем: новое проверяют сразу.
+  "env": {
+    "test": {
+      "name": "kubik-test",
+      "durable_objects": {
+        "bindings": [
+          { "name": "DOOR", "class_name": "Door" },
+          { "name": "ROOM", "class_name": "Room" },
+          { "name": "PULSE", "class_name": "Pulse" }
+        ]
+      },
+      "ratelimits": [
+        { "name": "CODES", "namespace_id": "11", "simple": { "limit": 60, "period": 60 } },
+        { "name": "TOWN", "namespace_id": "12", "simple": { "limit": 120, "period": 60 } },
+        { "name": "STRICT", "namespace_id": "13", "simple": { "limit": 5, "period": 60 } },
+        { "name": "TICKETS", "namespace_id": "14", "simple": { "limit": 120, "period": 60 } },
+        { "name": "OPENINGS", "namespace_id": "15", "simple": { "limit": 3, "period": 60 } }
+      ],
+      "vars": { "SCREENS": 8 },
+      "version_metadata": { "binding": "BUILD" }
+    }
   }
 }

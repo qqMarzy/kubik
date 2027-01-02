@@ -1142,8 +1142,9 @@ console.log(`Таблица: ${THROWS.length} бросков, отпечаток
   if (known.some((name) => settings.exports[name].storage !== 'sqlite')) fail('relay/wrangler.jsonc: на бесплатном тарифе объекты бывают только на SQLite');
   // Пробному сайту то же, что и сайту для всех: платформа сама ничего туда не переносит. Счётчики при этом у каждого свои.
   const same = ({ durable_objects: { bindings }, ratelimits, vars, version_metadata: build }) => JSON.stringify([bindings, ratelimits.map(({ name, simple }) => [name, simple]), vars, build]);
-  if (same(settings.previews) !== same(settings)) fail('relay/wrangler.jsonc: пробный сайт (previews) настроен не так, как сайт для всех');
-  const counters = settings.ratelimits.concat(settings.previews.ratelimits).map((one) => one.namespace_id);
+  const { test } = settings.env;
+  if (same(test) !== same(settings) || test.name !== `${settings.name}-test`) fail('relay/wrangler.jsonc: пробный сайт (env.test) настроен не так, как сайт для всех');
+  const counters = settings.ratelimits.concat(test.ratelimits).map((one) => one.namespace_id);
   if (new Set(counters).size !== counters.length) fail('relay/wrangler.jsonc: у пробного сайта и сайта для всех общий счётчик');
   const hidden = read('.assetsignore').split('\n');
   for (const what of ['.*', 'relay', '*.md', '*.mjs']) if (!hidden.includes(what)) fail(`.assetsignore: нет ${what}, и на сайт попадёт лишнее`);
