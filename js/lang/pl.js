@@ -575,7 +575,8 @@ export default {
 
   // Марафон: Канатоходцы
   'Канатоходцы': 'Linoskoczkowie',
-  'Фишка идёт сама, а ты держи её ровно: чем меньше качает, тем она быстрее. Берегись ветра и птиц!': 'Pionek idzie sam, a ty trzymaj go prosto: im mniej się chwieje, tym jest szybszy. Uważaj na wiatr i ptaki!',
+  'Фишка идёт сама, а ты держи её ровно: чем меньше качает, тем она быстрее. Берегись ветра, птиц и помидоров!': 'Pionek idzie sam, a ty trzymaj go prosto: im mniej się chwieje, tym jest szybszy. Uważaj na wiatr, ptaki i pomidory!',
+  'Помидор летит в того, кто впереди. Помидоров мало, выбирай минуту!': 'Pomidor leci w tego, kto prowadzi. Masz ich mało, więc wybierz moment!',
   'Веди пальцем влево и вправо: куда ведёшь, туда фишка и наклоняется': 'Prowadź palcem w lewo i w prawo: pionek pochyla się tak samo',
   'Держать равновесие можно и наклоном телефона.': 'Równowagę można też trzymać, przechylając telefon.',
   'Упадёшь — повисишь вниз головой и чуть отступишь назад, зато дальше помехи слабее.': 'Spadniesz? Powisisz głową w dół i trochę się cofniesz, ale dalej przeszkody będą słabsze.',

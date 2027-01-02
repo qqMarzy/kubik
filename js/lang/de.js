@@ -575,7 +575,8 @@ export default {
 
   // Марафон: Канатоходцы
   'Канатоходцы': 'Seiltänzer',
-  'Фишка идёт сама, а ты держи её ровно: чем меньше качает, тем она быстрее. Берегись ветра и птиц!': 'Die Figur geht von allein, du hältst sie gerade: je ruhiger, desto schneller. Achtung, Wind und Vögel!',
+  'Фишка идёт сама, а ты держи её ровно: чем меньше качает, тем она быстрее. Берегись ветра, птиц и помидоров!': 'Die Figur läuft von selbst, du hältst sie gerade: je ruhiger, desto schneller. Achtung vor Wind, Vögeln und Tomaten!',
+  'Помидор летит в того, кто впереди. Помидоров мало, выбирай минуту!': 'Die Tomate fliegt auf den, der vorn liegt. Du hast nur wenige, also warte auf den richtigen Moment!',
   'Веди пальцем влево и вправо: куда ведёшь, туда фишка и наклоняется': 'Zieh nach links und rechts: die Figur neigt sich mit',
   'Держать равновесие можно и наклоном телефона.': 'Du kannst auch durch Neigen des Handys balancieren.',
   'Упадёшь — повисишь вниз головой и чуть отступишь назад, зато дальше помехи слабее.': 'Fällst du, hängst du kurz kopfüber und rutschst etwas zurück, dafür stören Wind und Vögel danach weniger.',

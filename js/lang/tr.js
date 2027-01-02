@@ -575,7 +575,8 @@ export default {
 
   // Марафон: Канатоходцы
   'Канатоходцы': 'İp cambazları',
-  'Фишка идёт сама, а ты держи её ровно: чем меньше качает, тем она быстрее. Берегись ветра и птиц!': 'Piyon kendi yürür, sen dik tut: ne kadar az sallanırsa o kadar hızlı. Rüzgâra ve kuşlara dikkat!',
+  'Фишка идёт сама, а ты держи её ровно: чем меньше качает, тем она быстрее. Берегись ветра, птиц и помидоров!': 'Taş kendi yürür, sen onu dik tut: ne kadar az sallanırsa o kadar hızlı gider. Rüzgâra, kuşlara ve domateslere dikkat!',
+  'Помидор летит в того, кто впереди. Помидоров мало, выбирай минуту!': 'Domates öndekine uçar. Az domatesin var, anı iyi seç!',
   'Веди пальцем влево и вправо: куда ведёшь, туда фишка и наклоняется': 'Sağa sola kaydır: piyon da o yana eğilir',
   'Держать равновесие можно и наклоном телефона.': 'Dengeyi telefonu eğerek de koruyabilirsin.',
   'Упадёшь — повисишь вниз головой и чуть отступишь назад, зато дальше помехи слабее.': 'Düşersen baş aşağı sallanır, biraz geri kayarsın; ama sonra rüzgâr ve kuşlar daha az zorlar.',

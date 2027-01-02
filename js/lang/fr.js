@@ -575,7 +575,8 @@ export default {
 
   // Марафон: Канатоходцы
   'Канатоходцы': 'Funambules',
-  'Фишка идёт сама, а ты держи её ровно: чем меньше качает, тем она быстрее. Берегись ветра и птиц!': 'Ton pion marche tout seul, toi, tu le tiens droit : plus il est stable, plus il va vite. Gare au vent et aux oiseaux !',
+  'Фишка идёт сама, а ты держи её ровно: чем меньше качает, тем она быстрее. Берегись ветра, птиц и помидоров!': 'Le pion avance tout seul, toi, tu le tiens droit : moins il tangue, plus il va vite. Gare au vent, aux oiseaux et aux tomates !',
+  'Помидор летит в того, кто впереди. Помидоров мало, выбирай минуту!': 'La tomate vole vers celui qui est en tête. Tu en as peu, choisis ton moment !',
   'Веди пальцем влево и вправо: куда ведёшь, туда фишка и наклоняется': 'Glisse à gauche et à droite : ton pion se penche pareil',
   'Держать равновесие можно и наклоном телефона.': 'Tu peux aussi garder l’équilibre en inclinant le téléphone.',
   'Упадёшь — повисишь вниз головой и чуть отступишь назад, зато дальше помехи слабее.': 'Si tu tombes, tu pends la tête en bas et recules un peu, mais ensuite le vent et les oiseaux gênent moins.',

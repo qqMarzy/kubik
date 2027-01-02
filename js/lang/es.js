@@ -575,7 +575,8 @@ export default {
 
   // Марафон: Канатоходцы
   'Канатоходцы': 'Equilibristas',
-  'Фишка идёт сама, а ты держи её ровно: чем меньше качает, тем она быстрее. Берегись ветра и птиц!': 'La ficha camina sola y tú la mantienes recta: cuanto más firme, más rápida. ¡Ojo con el viento y los pájaros!',
+  'Фишка идёт сама, а ты держи её ровно: чем меньше качает, тем она быстрее. Берегись ветра, птиц и помидоров!': 'La ficha anda sola y tú la mantienes recta: cuanto menos se balancea, más rápido va. ¡Cuidado con el viento, los pájaros y los tomates!',
+  'Помидор летит в того, кто впереди. Помидоров мало, выбирай минуту!': 'El tomate vuela hacia quien va delante. Hay pocos, ¡elige bien el momento!',
   'Веди пальцем влево и вправо: куда ведёшь, туда фишка и наклоняется': 'Desliza a izquierda y derecha: la ficha se inclina igual',
   'Держать равновесие можно и наклоном телефона.': 'También puedes mantener el equilibrio inclinando el móvil.',
   'Упадёшь — повисишь вниз головой и чуть отступишь назад, зато дальше помехи слабее.': 'Si te caes, cuelgas boca abajo y retrocedes un poco, pero luego el viento y los pájaros molestan menos.',

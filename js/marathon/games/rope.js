@@ -3,20 +3,24 @@
 import { createStick } from '../keys.js';
 import { ranking } from '../plan.js';
 import { tilt } from '../tilt.js';
+import { FACES, splat } from '../../art.js';
 import { t } from '../../lang.js';
 
 const ROW = 2.75; // клеток на ряд; клетка — ширина фишки
 const EDGE = 1.5; // площадка по краям каната
-const WALK = 1 / 30; // доля каната в секунду, если держаться ровно
-const LIMIT = 70; // секунд
+const WALK = 1 / 18; // доля каната в секунду, если держаться ровно
+const LIMIT = 35; // секунд
 const FALL = 0.98; // радиан: дальше уже не удержаться
-const BACK = 0.06; // на столько отбрасывает падение
-const HANG = 1.5; // секунд висит вниз головой
-// Подобрано на «игроках», которые замечают наклон через 0,2–0,45 секунды и ошибаются: ловкие проходят
-// за сорок секунд, растерянные — за шестьдесят, и никто не застревает.
+const BACK = 0.05; // на столько отбрасывает падение
+const HANG = 1.1; // секунд висит вниз головой
+// Подобрано на «игроках», которые замечают наклон через 0,2–0,45 секунды и ошибаются: падают они раз
+// или два, а вся игра занимает секунд тридцать.
 const PULL = 2.2, PUSH = 5.4, SLOW = 4.2; // как падает, как слушается, как гасит раскачку
-const WIND = [1.7, 0.25, 4]; // сила первого порыва, прибавка с каждым и предел
-const BIRD = 2.3, SWAY = 0.6; // сколько тянет птица и сколько просто качает
+const WIND = [2.5, 0.4, 5]; // сила первого порыва, прибавка с каждым и предел
+const BIRD = 2.8, SWAY = 0.75; // сколько тянет птица и сколько просто качает
+const TOMATO = 3.1; // толчок от помидора
+const THROW = 620, DRY = 2500; // мс: столько летит помидор, и столько в испачканного больше не кидают
+const ammoFor = (n) => (n > 4 ? 1 : 2); // помидоров у каждого на всю игру
 const KIND = [0.18, 0.3]; // после каждого падения помехи слабее на столько, но не меньше…
 const TRIED = 0.4; // …если перед падением палец работал хотя бы столько секунд: брошенный телефон сам не пройдёт
 
@@ -25,9 +29,10 @@ const FEATHERS = `<svg viewBox="0 0 60 44"><path d="M8 26q-9-3-7-9 8 4 14 2z" fi
 export const rope = {
   id: 'rope',
   title: () => t('Канатоходцы'),
-  rule: () => t('Фишка идёт сама, а ты держи её ровно: чем меньше качает, тем она быстрее. Берегись ветра и птиц!'),
+  rule: () => t('Фишка идёт сама, а ты держи её ровно: чем меньше качает, тем она быстрее. Берегись ветра, птиц и помидоров!'),
   how: () => t('Веди пальцем влево и вправо: куда ведёшь, туда фишка и наклоняется'),
   more: () => [
+    t('Помидор летит в того, кто впереди. Помидоров мало, выбирай минуту!'),
     t('Держать равновесие можно и наклоном телефона.'),
     t('Упадёшь — повисишь вниз головой и чуть отступишь назад, зато дальше помехи слабее.'),
   ],
@@ -49,7 +54,7 @@ export const rope = {
       over.className = 'pole';
       over.append(man.el.querySelector('.tag')); // имя поднимается вместе с фишкой
       man.el.classList.add('named');
-      return { i, man, pole, lean: 0, spin: 0, k: 0, key: 0, hang: 0, side: 1, eased: 0, tried: 0, birds: 0, bird: null, done: 0, phase: 0, noise: 0 };
+      return { i, man, pole, lean: 0, spin: 0, k: 0, key: 0, hang: 0, side: 1, eased: 0, tried: 0, birds: 0, bird: null, done: 0, phase: 0, noise: 0, ammo: ammoFor(n), dry: 0 };
     });
 
     const point = (x, up) => {
@@ -84,7 +89,7 @@ export const rope = {
     function blow() {
       if (!live) return;
       gusts++;
-      const side = Math.random() < 0.5 ? -1 : 1, time = scene.random(1.5, 2.5);
+      const side = Math.random() < 0.5 ? -1 : 1, time = scene.random(0.9, 1.6);
       wind = { force: Math.min(WIND[2], WIND[0] + gusts * WIND[1]), side, left: time };
       scene.sound.whoosh(0.2, -0.6 * side);
       if (!scene.calm) {
@@ -93,7 +98,7 @@ export const rope = {
           scene.after(time * 1000 + 900, () => el.remove());
         }
       }
-      scene.after(time * 1000 + scene.random(2600, 4200), blow);
+      scene.after(time * 1000 + scene.random(1200, 2300), blow);
     }
 
     /** Птица садится на шест тому, к кому прилетала реже. */
@@ -106,9 +111,9 @@ export const rope = {
         const el = scene.add(`<i class="bird ${side < 0 ? 'left' : 'right'}">${FEATHERS}</i>`, one.pole);
         const bird = (one.bird = { el, side, sits: false });
         scene.after(520, () => one.bird === bird && (bird.sits = true) && scene.sound.mark(true, 2));
-        scene.after(4300, () => one.bird === bird && shoo(one));
+        scene.after(3000, () => one.bird === bird && shoo(one));
       }
-      scene.after(scene.random(2600, 4200) / Math.min(2, 0.6 + n * 0.22), land);
+      scene.after(scene.random(1700, 2800) / Math.min(2, 0.6 + n * 0.22), land);
     }
 
     function shoo(one) {
@@ -116,6 +121,33 @@ export const rope = {
       one.bird = null;
       el.classList.add('off');
       scene.after(700, () => el.remove());
+    }
+
+    /** В кого полетит помидор: в того, кто впереди, но не в того, кто висит или только что получил. */
+    const rival = (one) => men.filter((other) => other !== one && !other.done && !other.hang && Date.now() > other.dry).sort((a, b) => b.k - a.k)[0];
+
+    /** Помидор летит в соперника и толкает его туда, куда летел. */
+    function toss(one, aim) {
+      const el = scene.add(`<i class="pelt">${FACES.tomato}</i>`), from = plane.spot(one.x, 0.5, one.up + 0.9), start = performance.now();
+      const spot = () => plane.spot(aim.x, 0.5, aim.up + 0.75), side = Math.sign(spot().x - from.x) || 1;
+      aim.dry = Date.now() + DRY;
+      scene.sound.whoosh(0.16, scene.pan(from.x));
+      (function fly() {
+        const u = Math.min(1, (performance.now() - start) / THROW), to = spot();
+        if (u < 1 && el.isConnected) {
+          el.style.transform = `translate(${(from.x + (to.x - from.x) * u).toFixed(1)}px, ${(from.y + (to.y - from.y) * u - 34 * scene.u * u * (1 - u)).toFixed(1)}px) rotate(${Math.round(u * 420 * side)}deg)`;
+          requestAnimationFrame(fly);
+          return;
+        }
+        el.remove();
+        if (!live || aim.done) return;
+        if (!aim.hang) aim.spin += side * TOMATO;
+        const stain = aim.man.badge(splat(), 0.72);
+        stain.className = 'badge splash';
+        scene.after(2400, () => stain.remove());
+        scene.sound.splat(scene.pan(to.x));
+        scene.tell(aim.i, { hit: 2 });
+      })();
     }
 
     function drop(one) {
@@ -157,12 +189,19 @@ export const rope = {
         live = true;
         scene.timer(LIMIT, stop);
         scene.after(1800, () => men.forEach(({ man }) => man.el.classList.remove('named')));
-        scene.after(4200, blow);
-        scene.after(6500, land);
+        scene.after(2000, blow);
+        scene.after(3200, land);
         scene.changed();
       },
       keys(i, [x]) {
         men[i].key = scene.clamp(Number(x) || 0, -1, 1);
+      },
+      act(i, { do: what }) {
+        const one = men[i], aim = rival(one);
+        if (what !== 'throw' || !live || one.done || !one.ammo || !aim) return;
+        one.ammo--;
+        toss(one, aim);
+        scene.changed();
       },
       frame(passed, play) {
         if (play && live) {
@@ -196,7 +235,7 @@ export const rope = {
         }
         men.forEach((one) => put(one, passed));
       },
-      state: () => ({ live, done: men.map(({ done }) => done) }),
+      state: () => ({ live, done: men.map(({ done }) => done), ammo: men.map(({ ammo }) => ammo) }),
     };
   },
 
@@ -216,12 +255,15 @@ export const rope = {
       body = x;
       send();
     };
-    let button = null;
-    if (tilt.able) {
-      const box = document.createElement('div');
-      box.innerHTML = '<button class="key white tilt"><b></b></button>';
-      [button] = box.children;
-      key.root.append(button);
+    const row = document.createElement('div');
+    row.className = 'ropes';
+    row.innerHTML = `<button class="key white pelter" aria-label="${t('Помидор')}"><i>${FACES.tomato.repeat(ammoFor(key.n))}</i></button>${tilt.able ? '<button class="key white tilt"><b></b></button>' : ''}`;
+    key.root.append(row);
+    const [pelter, button] = row.children;
+    const pelt = () => key.act({ do: 'throw' });
+    pelter.addEventListener('pointerdown', (event) => !event.button && !pelter.disabled && pelt());
+    pelter.addEventListener('click', (event) => event.detail === 0 && pelt()); // клавиатура
+    if (button) {
       const label = (on) => {
         button.firstElementChild.textContent = on ? t('Управлять пальцем') : t('Управлять наклоном');
         button.setAttribute('aria-pressed', String(on));
@@ -249,11 +291,13 @@ export const rope = {
     return {
       show(mini) {
         if (!mini) return;
-        const place = mini.done[key.i];
+        const place = mini.done[key.i], left = mini.ammo[key.i];
+        pelter.disabled = !left;
+        Array.from(pelter.firstElementChild.children).forEach((el, k) => el.classList.toggle('spent', k >= left));
         if (place) key.rest(place === 1 ? t('Первое место!') : t('Канат пройден'), t('Смотри на телевизор'));
         else key.say(t('Держи равновесие'), t('Смотри на телевизор'));
       },
-      tell: () => key.buzz([60, 40, 160]),
+      tell: ({ hit }) => key.buzz(hit > 1 ? 90 : [60, 40, 160]),
       stop: () => tilt.stop(),
     };
   },

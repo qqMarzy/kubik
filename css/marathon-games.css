@@ -1151,10 +1151,72 @@
   }
 }
 
-.tilt {
+/* Помидор на лету и на том, в кого попал. */
+.pelt {
+  position: absolute;
+  z-index: 950;
+  top: calc(var(--u) * -2.6);
+  left: calc(var(--u) * -2.5);
+  width: calc(var(--u) * 5);
+  height: calc(var(--u) * 5.2);
+}
+
+.pelt svg {
+  display: block;
+  width: 100%;
+}
+
+.badge.splash {
+  width: 1em;
+  height: 1em;
+  margin: -0.5em 0 0 -0.5em;
+  transform: none;
+  animation: dry 2.4s ease-in forwards;
+}
+
+@keyframes dry {
+  0%, 70% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0;
+  }
+}
+
+.ropes {
+  display: flex;
   flex: none;
-  min-height: 54px;
   margin-top: 14px;
+}
+
+.ropes .key {
+  flex: 1;
+  min-height: 74px;
+}
+
+.ropes .key + .key {
+  margin-left: 14px;
+}
+
+.ropes .tilt b {
+  padding: 0 10px;
+  font-size: 17px;
+  line-height: 1.2;
+}
+
+.pelter i {
+  display: flex;
+}
+
+.pelter svg {
+  width: 44px;
+  height: 46px;
+  margin: 0 5px;
+}
+
+.pelter .spent {
+  opacity: 0.22;
 }
 
 /* ---------- Аукцион ---------- */

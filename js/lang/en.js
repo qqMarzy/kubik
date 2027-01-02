@@ -575,7 +575,8 @@ export default {
 
   // Марафон: Канатоходцы
   'Канатоходцы': 'Tightrope',
-  'Фишка идёт сама, а ты держи её ровно: чем меньше качает, тем она быстрее. Берегись ветра и птиц!': 'Your piece walks by itself, you keep it upright: the steadier, the faster. Beware of wind and birds!',
+  'Фишка идёт сама, а ты держи её ровно: чем меньше качает, тем она быстрее. Берегись ветра, птиц и помидоров!': 'Your piece walks by itself, you keep it upright: the steadier, the faster. Beware of wind, birds and tomatoes!',
+  'Помидор летит в того, кто впереди. Помидоров мало, выбирай минуту!': 'A tomato flies at whoever is ahead. You only have a few, so pick your moment!',
   'Веди пальцем влево и вправо: куда ведёшь, туда фишка и наклоняется': 'Drag left and right: your piece leans the same way',
   'Держать равновесие можно и наклоном телефона.': 'You can also balance by tilting your phone.',
   'Упадёшь — повисишь вниз головой и чуть отступишь назад, зато дальше помехи слабее.': 'If you fall, you hang upside down and slip back a little, but the wind and birds go easier on you.',

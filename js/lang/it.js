@@ -575,7 +575,8 @@ export default {
 
   // Марафон: Канатоходцы
   'Канатоходцы': 'Funamboli',
-  'Фишка идёт сама, а ты держи её ровно: чем меньше качает, тем она быстрее. Берегись ветра и птиц!': 'La pedina cammina da sola, tu tienila dritta: meno oscilla, più è veloce. Occhio al vento e agli uccelli!',
+  'Фишка идёт сама, а ты держи её ровно: чем меньше качает, тем она быстрее. Берегись ветра, птиц и помидоров!': 'La pedina cammina da sola, tu tienila dritta: meno oscilla, più va veloce. Occhio a vento, uccelli e pomodori!',
+  'Помидор летит в того, кто впереди. Помидоров мало, выбирай минуту!': 'Il pomodoro vola verso chi è in testa. Ne hai pochi, scegli il momento giusto!',
   'Веди пальцем влево и вправо: куда ведёшь, туда фишка и наклоняется': 'Scorri a sinistra e a destra: la pedina si inclina allo stesso modo',
   'Держать равновесие можно и наклоном телефона.': 'Puoi tenere l’equilibrio anche inclinando il telefono.',
   'Упадёшь — повисишь вниз головой и чуть отступишь назад, зато дальше помехи слабее.': 'Se cadi, resti a testa in giù e arretri un po’, ma poi vento e uccelli disturbano meno.',
