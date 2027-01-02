@@ -1826,6 +1826,18 @@
   box-shadow: 0 0 0 12px var(--board);
 }
 
+/* Полоска под стопкой: дошла до конца — стопка возьмёт следующую карту. */
+.dump-tv .place i {
+  position: absolute;
+  top: 308px;
+  left: 0;
+  width: 100%;
+  height: 14px;
+  border-radius: 7px;
+  background: var(--citron);
+  transform-origin: 0 50%;
+}
+
 .dump-tv .flat {
   font-style: normal;
 }
@@ -1858,16 +1870,12 @@
 
 .heap i {
   flex: none;
-  width: calc(var(--u) * 0.46);
+  width: calc(var(--u) * 0.8);
   height: calc(var(--u) * 3.6);
-  margin: 0 calc(var(--u) * 0.05);
-  border-radius: calc(var(--u) * 0.25);
+  margin: 0 calc(var(--u) * 0.13);
+  border-radius: calc(var(--u) * 0.3);
   background: var(--face);
   transition: opacity 0.25s;
-}
-
-.heap i:nth-child(5n) {
-  margin-right: calc(var(--u) * 0.35);
 }
 
 .heap .off {
@@ -1877,11 +1885,20 @@
 .hand {
   display: grid;
   flex: none;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   gap: 12px;
   width: 100%;
-  max-width: 420px;
+  max-width: 440px;
   margin: auto;
+}
+
+/* Три карты сверху и две под ними, посередине. */
+.hand .slot {
+  grid-column: span 2;
+}
+
+.hand .slot:nth-child(4) {
+  grid-column: 2 / span 2;
 }
 
 .hand .slot {
@@ -2291,8 +2308,13 @@
   }
 
   .hand {
-    grid-template-columns: repeat(6, minmax(0, 1fr));
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     max-width: 92vw;
-    max-width: calc((100vh - 130px) / 1.4 * 6 + 60px);
+    max-width: calc((100vh - 130px) / 1.4 * 5 + 48px);
+  }
+
+  .hand .slot,
+  .hand .slot:nth-child(4) {
+    grid-column: auto;
   }
 }
