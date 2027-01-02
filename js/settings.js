@@ -4,7 +4,7 @@ import { LANGS, lang, t } from './lang.js';
 import { sound } from './sound/sound.js';
 import { shake } from './party/shake.js';
 
-const VERSION = '1.2.0'; // та же, что в имени ветки: по ней видно, какой сайт открыт — для всех или пробный
+const VERSION = '1.3.0'; // та же, что в имени ветки: по ней видно, какой сайт открыт — для всех или пробный
 
 const SWITCHES = [
   { key: 'effects', name: () => t('Звуки'), state: (on) => (on ? t('включены') : t('выключены')) },
