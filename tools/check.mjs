@@ -7,7 +7,7 @@
 // 5. Партии на 2–6 игроков идут по кругу и честно заканчиваются.
 // 6. В коде нет опечаток, из-за которых страница не откроется, и слов, которых не знают
 //    браузеры телевизоров 2020 года, а правила безопасности страницы (CSP) не отстали от неё самой.
-//    Версия та же, что в имени ветки.
+//    Версия та же, что в имени ветки. Готовые картинки фигур и копящиеся рисунки живут в обычной памяти.
 // 7. QR-код рисуется правильно, а телевизор и телефоны слышат друг друга, не слушают записок с разметкой и не
 //    читают чужого личного.
 // 8. Звуки без перегруза и щелчков по краям; музыке есть чем сыграть каждую ноту, темы чередуются и
@@ -64,7 +64,7 @@ const fail = (text) => {
 };
 // Здесь — прежняя связь, через MQTT. Новую, через свой сервер, проверяет check-relay.mjs.
 globalThis.location = { search: '?relay=old', hostname: 'localhost', origin: 'http://localhost' };
-const { HOME, createLink, decent } = await import('../js/party/link.js');
+const { HOMES, atHome, createLink, decent } = await import('../js/party/link.js');
 
 const random = (a, b) => a + Math.random() * (b - a);
 const middle = (list) => list.sort((a, b) => a - b)[list.length >> 1].toFixed(2);
@@ -269,12 +269,16 @@ console.log(`Таблица: ${THROWS.length} бросков, отпечаток
   policy.split('; ').forEach((rule) => (rules[rule.split(' ')[0]] = rule.split(' ').slice(1).join(' ')));
   const prints = Array.from(page.replace(/\r/g, '').matchAll(/<script(?! type="module")[^>]*>([^]*?)<\/script>/g), ([, code]) => `'sha256-${createHash('sha256').update(code).digest('base64')}'`);
   // Свой сервер там же, где игра, но старым телевизорам и такое соединение надо разрешить отдельно.
-  const connect = [`wss://*.${HOME}`].concat(OFFICES.map(({ url }) => url.match(/^wss:\/\/[^/]+/)[0]));
+  const connect = HOMES.map((home) => `wss://${home}`).concat(OFFICES.map(({ url }) => url.match(/^wss:\/\/[^/]+/)[0]));
   const wanted = { 'default-src': `'self'`, 'script-src': ["'self'", "'unsafe-inline'"].concat(prints).join(' '), 'connect-src': ["'self'"].concat(connect).join(' ') };
   for (const what of Object.keys(wanted)) if (rules[what] !== wanted[what]) fail(`CSP в index.html, ${what} должно быть: ${wanted[what]}`);
   for (const file of files.concat('index.html')) {
     const found = readFileSync(new URL(file, root), 'utf8').match(/<[^<>]*\son[a-z]+=["'`]/);
     if (found) fail(`${file}: обработчик прямо в разметке CSP не пустит: ${found[0].slice(-40)}`);
+  }
+  // Видеокарта забывает холсты молча, поэтому фигуры и рисунки — только через steady(), см. README.
+  for (const file of ['js/dice/portrait.js', 'js/marathon/ink.js', 'js/evening/tv.js']) {
+    if (readFileSync(new URL(file, root), 'utf8').includes("getContext('2d'")) fail(`${file}: холст нужен в обычной памяти, через steady()`);
   }
   console.log(`Старые телевизоры: ${files.length} файлов без новых слов`);
 }
@@ -1157,7 +1161,11 @@ console.log(`Таблица: ${THROWS.length} бросков, отпечаток
   if (new Set(counters).size !== counters.length) fail('relay/wrangler.jsonc: у пробного сайта и сайта для всех общий счётчик');
   const hidden = read('.assetsignore').split('\n');
   for (const what of ['.*', 'relay', '*.md', '*.mjs']) if (!hidden.includes(what)) fail(`.assetsignore: нет ${what}, и на сайт попадёт лишнее`);
-  if (!read('index.html').includes(`'https://${settings.name}.${HOME}/'`)) fail('index.html: со старого адреса ведёт не туда');
+  // Адрес, которого игра не знает, — это прежняя связь и код из цифр: так и было с koobik.app, пока его сюда не вписали.
+  if (!read('index.html').includes(`'https://${HOMES[0]}/'`)) fail('index.html: со старого адреса ведёт не туда');
+  for (const host of ['koobik.app', 'kubik-test.qqmarzy.workers.dev']) if (!atHome(host)) fail(`js/party/link.js: ${host} — наш сайт, а связь на нём будет прежняя`);
+  for (const host of ['koobik.app.evil.com', 'xkoobik.app', 'qqmarzy.github.io', 'evilqqmarzy.workers.dev']) if (atHome(host)) fail(`js/party/link.js: ${host} — не наш сайт`);
+  if (settings.workers_dev !== false || settings.routes || test.workers_dev !== true || test.routes) fail('relay/wrangler.jsonc: у сайта для всех адрес только koobik.app, у пробного — только workers.dev');
   console.log(`Сервер ${settings.name}: /health правдив, объектов в настройках ${known.length}`);
 }
 

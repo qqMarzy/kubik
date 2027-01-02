@@ -37,7 +37,7 @@ export const snakes = {
     const FOOD = fit(n, 6, 9, 14), BITE = fit(n, 0.9, 0.75, 0.6); // сколько еды на поле и на сколько клеток от неё растёшь
     const plane = scene.plane({ w: W, d: D, edge: 0.3, high: 0.5, rect: () => scene.field({ side: 7, top: 4, bottom: 14 }) });
     plane.draw(() => `${plane.slab(0.5)}<path d="${plane.shape(block(0, 0, W, D, 0.35))}" fill="none" stroke="var(--plum)" stroke-width="${(plane.cell * 0.1).toFixed(1)}"/>`);
-    const plate = plane.sheet(700 / W), sheet = plane.sheet(860 / W); // еда и змейки
+    const plate = plane.sheet(700 / W, { keep: true }), sheet = plane.sheet(860 / W); // еда лежит подолгу, а змеек рисуем каждый кадр
     const css = getComputedStyle(document.documentElement);
     const both = (name) => [css.getPropertyValue(`--${name}`), css.getPropertyValue(`--${name}-side`)];
     const paint = players.map(({ hue }) => both(hue)), citron = both('citron'), shine = css.getPropertyValue('--flash'), pupil = css.getPropertyValue('--pip');

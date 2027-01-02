@@ -175,6 +175,12 @@ function start() {
   view.onRestore(() => current && current.layout());
   if (window.ResizeObserver) new ResizeObserver(layout).observe(root);
   else addEventListener('resize', layout);
+  // Видеокарта потеряла плоский холст — доску или карту — и вернула пустым: экран рисует всё заново.
+  let healing = 0;
+  document.addEventListener('contextrestored', () => {
+    clearTimeout(healing);
+    healing = setTimeout(layout, 50);
+  }, true);
   addEventListener('hashchange', route);
   document.querySelectorAll('[data-settings]').forEach((button) => button.addEventListener('click', () => settings.open()));
   route();

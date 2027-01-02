@@ -1117,10 +1117,10 @@ cases['Знаки кода'] = async () => {
   for (let i = 0; i < many; i++) for (const sign of newCode()) seen[sign] = (seen[sign] || 0) + 1;
   const mean = (many * LENGTH) / SIGNS.length;
   if (Object.keys(seen).sort().join('') !== SIGNS || Object.values(seen).some((n) => Math.abs(n / mean - 1) > 0.025)) fail('одни знаки в кодах встречаются чаще других');
-  const ticket = 'Ab3-_x9QwErTyUiOpAs0Zz', link = `https://kubik.qqmarzy.workers.dev/#K7MP2X.${ticket}`;
+  const ticket = 'Ab3-_x9QwErTyUiOpAs0Zz', link = `https://koobik.app/#K7MP2X.${ticket}`;
   for (const [text, code, odd = ''] of [
     ['K7MP2X', 'K7MP2X'], ['k7mp2x', 'K7MP2X'], ['K7M P2X', 'K7MP2X'], [' k7m-p2x\n', 'K7MP2X'], ['К7МР2Х', 'K7MP2X'], ['к7м р2х', 'K7MP2X'],
-    ['https://kubik.qqmarzy.workers.dev/#K7MP2X', 'K7MP2X'], [link, 'K7MP2X'], ['Заходи: https://kubik.qqmarzy.workers.dev/#K7MP2X', 'K7MP2X'],
+    ['https://koobik.app/#K7MP2X', 'K7MP2X'], [link, 'K7MP2X'], ['Заходи: https://koobik.app/#K7MP2X', 'K7MP2X'],
     ['K7BP5X'.replace('5', 'S'), 'K78P5X'], ['Z7MP2X', '27MP2X'], ['K7', 'K7'], ['', ''], ['O7MP2X', '7MP2X', 'O'], ['1', '', '1'],
   ]) {
     const got = readCode(text);

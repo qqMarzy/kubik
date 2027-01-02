@@ -35,6 +35,7 @@ const MODEST = 2.1e6; // …а его видеокарте хватит и об�
 const HOPE = 1200; // столько ждём, что браузер вернёт отобранную видеопамять
 const KEEP = 24 * 60 * 60 * 1000; // столько помним, какая кисть этому экрану по силам
 const STILL = 400; // мс без новых кадров — кубики замерли
+const LOOK_IN = 600; // мс: раз в столько телевизор проверяет, не потерялись ли картинки, а если всё стоит, ещё и рисует кадр заново
 const PORTRAIT = { tv: [2, 1, 0.8], phone: [2, 1.5, 1] }; // точек в пикселе у готовых картинок фигур, см. power.js
 
 const hex = (s) => [1, 3, 5].map((i) => parseInt(s.slice(i, i + 2), 16) / 255);
@@ -53,7 +54,7 @@ export function createRenderer(canvas, palette, { tv = false, onMove = () => {} 
   let brush = null;
   let rescue = 0;
   let onRestore = () => {};
-  const shoot = createStudio(colors, () => level >= FLAT);
+  const shoot = createStudio(colors, () => level >= FLAT, tv);
 
   // ---------- Кисть ----------
 
@@ -158,6 +159,7 @@ export function createRenderer(canvas, palette, { tv = false, onMove = () => {} 
   let scene = { dice: [], pawns: [], waves: [], marks: [] };
   let later = 0;
   let moving = 0;
+  let rest = 0;
 
   /** Кадр за кадром — это движение, а если их какое-то время нет, всё замерло. */
   function stir() {
@@ -169,13 +171,26 @@ export function createRenderer(canvas, palette, { tv = false, onMove = () => {} 
     }, STILL);
   }
 
+  const busy = () => [scene.dice, scene.pawns, scene.waves, scene.marks].some((list) => list.length);
+
+  /**
+   * Пока всё лежит, рисовать незачем: последний кадр и готовые картинки остаются надолго. Если телевизор, которому тесно в видеопамяти,
+   * их испортит, кубиков и фишек не будет видно, одни тени, пока не сменится экран. Поэтому понемногу проверяем сами.
+   */
+  function lookIn() {
+    rest = busy() ? setTimeout(lookIn, LOOK_IN) : 0;
+    if (!rest || document.visibilityState !== 'visible') return;
+    if (brush.check) brush.check();
+    if (!moving && !later) later = requestAnimationFrame(show);
+  }
+
   /**
    * Нарисовать; если кисть ещё не закончила наводить красоту, она продолжит в следующих кадрах. Пустой холст прячем: он во весь
    * экран, и видеокарта накладывала бы его на страницу в каждом кадре мини-игры.
    */
   function show() {
     let more = false;
-    canvas.style.visibility = [scene.dice, scene.pawns, scene.waves, scene.marks].some((list) => list.length) ? '' : 'hidden';
+    canvas.style.visibility = busy() ? '' : 'hidden';
     try {
       more = brush.draw(scene);
     } catch (error) {
@@ -211,6 +226,7 @@ export function createRenderer(canvas, palette, { tv = false, onMove = () => {} 
       scene = { dice, pawns, waves, marks };
       cancelAnimationFrame(later);
       show();
+      if (tv && !rest) rest = setTimeout(lookIn, LOOK_IN);
     },
 
     /** Готовые картинки фигуры, см. portrait.js. aim — камера: { unit, tilt, far }. */

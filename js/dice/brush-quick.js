@@ -188,6 +188,14 @@ export function createQuickBrush(canvas, camera, colors, events) {
       return more;
     },
 
+    /** Целы ли готовые картинки. Пропали — следующий draw() нарисует и их, и тени заново. */
+    check() {
+      if (stage.gl.isContextLost() || !sheet || sheet.whole()) return;
+      console.warn('Видеопамять потеряла картинки кубиков и фишек');
+      sheet.close();
+      shaded = [];
+    },
+
     close: stage.close,
   };
 }

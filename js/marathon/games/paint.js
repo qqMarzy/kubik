@@ -34,7 +34,7 @@ export const paint = {
     const W = fit(n, 12, 14, 16), D = fit(n, 7, 8, 9);
     const plane = scene.plane({ w: W, d: D, edge: 0.3, rect: () => scene.field({ side: 9, top: 5, bottom: 14 }) });
     plane.draw(() => plane.slab(0.4));
-    const { pen } = plane.sheet(672 / W);
+    const { pen } = plane.sheet(672 / W, { keep: true });
     const css = getComputedStyle(document.documentElement);
     const colors = players.map(({ hue }) => css.getPropertyValue(`--${hue}`));
     const owner = new Uint8Array(W * FINE * D * FINE), area = players.map(() => 0);

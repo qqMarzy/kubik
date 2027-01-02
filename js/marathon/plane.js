@@ -3,7 +3,7 @@
 //
 // Места на поле — в клетках: x слева направо от 0 до w, z от дальнего края к ближнему от 0 до d.
 
-import { power } from '../power.js';
+import { power, steady } from '../power.js';
 
 const THICK = 0.2; // толщина доски в клетках
 const SHIFT = [0.333, 0.357]; // куда и насколько уходит тень, когда фигура поднялась на клетку: лампа слева сзади
@@ -102,15 +102,17 @@ export function createPlane({ view, root, w, d, rect, tilt = 61, far = 2.8 * Mat
     /**
      * Обычный холст, который лежит на поле: рисовать на нём в клетках, как на плане. usual — точек в
      * клетке, а на самом деле их столько, сколько по силам устройству. Возвращает { el, pen }.
+     * keep — нарисованное копится всю игру, и заново его взять неоткуда: такой холст держим в обычной памяти, см. steady().
      */
-    sheet(usual) {
+    sheet(usual, { keep = false } = {}) {
       const el = document.createElement('canvas'), fine = Math.round(usual * power.pick([Math.min(window.devicePixelRatio || 1, 1.5), 1, 0.7]));
       el.className = 'sheet-on';
       el.width = Math.round(w * fine);
       el.height = Math.round(d * fine);
       root.append(el);
-      const pen = el.getContext('2d');
-      pen.setTransform(fine, 0, 0, fine, 0, 0);
+      const pen = keep ? steady(el) : el.getContext('2d'), ready = () => pen.setTransform(fine, 0, 0, fine, 0, 0);
+      ready();
+      el.addEventListener('contextrestored', ready); // видеокарта холст потеряла и вернула пустым, с пером как у нового
       const one = { el, pen, wide: el.width, tall: el.height, box: [0, 0, w, d] };
       sheets.push(one);
       lay(one);
@@ -194,10 +196,11 @@ export function createFigure({ view, plane, parts, tag, aim }) {
         portraits.set(key, view.portrait(parts, Object.assign({}, camera, { unit })));
       }
       const shots = portraits.get(key), k = camera.unit / unit;
+      if (shots.bare) portraits.delete(key); // не вышла: в следующий раз попробуем заново
       [[shade, shots.shade], [body, shots.body]].forEach(([node, { canvas, left, top, width, height }]) => {
         node.width = canvas.width;
         node.height = canvas.height;
-        node.getContext('2d').drawImage(canvas, 0, 0);
+        steady(node).drawImage(canvas, 0, 0);
         Object.assign(node.style, { left: `${left * k}px`, top: `${top * k}px`, width: `${width * k}px`, height: `${height * k}px` });
       });
       el.style.fontSize = `${camera.unit}px`; // значки на фигуре меряются в клетках
