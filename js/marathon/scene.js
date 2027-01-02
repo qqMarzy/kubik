@@ -9,6 +9,8 @@ import { panAt, sound } from '../sound/sound.js';
 import { fx } from '../fx.js';
 import { write } from '../art.js';
 
+const NEAR = 30; // сотых долей высоты экрана: ближе к краю всплывающее слово может не поместиться
+
 /**
  * root — слой под сцену; players — [{ i, id, name, hue, on }]; seats — плитки игроков; fuse —
  * полоска времени; changed() — разослать телефонам новое; tell(i, записка) — шепнуть одному;
@@ -100,7 +102,9 @@ export function createScene({ view, calm, root, players, seats, fuse, changed, t
     /** Надпись, которая всплывает в точке экрана и тает: «+40», «−60». */
     float({ x, y }, text, good) {
       const el = scene.add(`<b class="float ${good ? 'good' : 'bad'}">${text}</b>`);
-      el.style.left = `${x}px`;
+      // У самого края длинное слово ушло бы за экран. Ширину меряем только там: это стоит времени.
+      const near = NEAR * scene.u, half = x < near || x > innerWidth - near ? el.offsetWidth / 2 + scene.u : 0;
+      el.style.left = `${half ? Math.min(Math.max(x, half), innerWidth - half) : x}px`;
       el.style.top = `${y}px`;
       scene.after(1300, () => el.remove());
     },

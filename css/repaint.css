@@ -436,6 +436,11 @@
   --paint: url(#paint-tomato);
 }
 
+/* Помидоры на белой кнопке «Канатоходцев» закрашены сами, как и все картинки. */
+.repaint .key.white.pelter > i {
+  filter: none;
+}
+
 .repaint .picks .key[aria-pressed='true'] > b,
 .repaint .picks .key[aria-pressed='true'] > span,
 .repaint .grid.three .key[aria-pressed='true'] > b {
