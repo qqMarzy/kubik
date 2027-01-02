@@ -11,7 +11,7 @@ import { rulebook as ludoRules } from './ludo/rulebook.js';
 import { SAVE as ludoSave, passed } from './ludo/game.js';
 import { choices, timePhrase, usual } from './ludo/words.js';
 import { rulebook as marathonRules } from './marathon/rulebook.js';
-import { minutesOf } from './evening/words.js';
+import { minutesOf, planFor } from './evening/words.js';
 import { kinds } from './tycoon/words.js';
 import { format, percent, plural, t } from './lang.js';
 
@@ -112,7 +112,10 @@ export const GAMES = [
       usual: 2,
       print: (length) => [t('Короткий'), t('Обычный'), t('Долгий')][length - 1],
       named: true,
-      hint: (length, players) => t('{n} мин', { n: minutesOf(players, length) }),
+      hint(length, players) {
+        const { laps, ring } = planFor(players, length), time = t('{n} мин', { n: minutesOf(length) });
+        return `${ring ? plural('{n} круг|{n} круга|{n} кругов', laps) : t('дорога')}<br>${time}`;
+      },
     }],
     about: ({ length }) => [t('Короткий вечер игр'), t('Вечер игр'), t('Долгий вечер игр')][length - 1],
     load: () => import('./evening/index.js'),

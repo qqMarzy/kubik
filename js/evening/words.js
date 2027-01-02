@@ -45,11 +45,11 @@ export function statusOf(doing, kind, dice) {
   return '';
 }
 
-const ROADS = { 2: 66, 3: 57, 4: 50, 5: 46, 6: 42, 7: 39, 8: 36 }; // клеток в обычном вечере
-const SIZES = { 1: 0.55, 2: 1, 3: 1.5 };
+const LAPS = [1, 2, 4]; // сколько кругов в коротком, обычном и долгом вечере; в коротком дорога в один конец
+const HALF_HOUR = { 2: 70, 3: 57, 4: 48, 5: 41, 6: 36, 7: 33, 8: 30 }; // столько клеток проходят примерно за полчаса
 
-/** Сколько клеток в дороге: чем больше игроков, тем она короче, а size — какой вечер: 1, 2 или 3. */
-export const roadFor = (players, size) => Math.min(92, Math.round((ROADS[players] || ROADS[8]) * SIZES[size]));
+/** Какая карта нужна: size — какой вечер: 1, 2 или 3. Чем больше игроков, тем она короче: ходят-то по очереди. */
+export const planFor = (players, size) => ({ length: HALF_HOUR[players] || HALF_HOUR[8], laps: LAPS[size - 1], ring: LAPS[size - 1] > 1 });
 
 /** Примерно сколько минут длится вечер. */
-export const minutesOf = (players, size) => [15, players > 2 ? 25 : 20, players > 3 ? 40 : 30][size - 1];
+export const minutesOf = (size) => LAPS[size - 1] * 30;

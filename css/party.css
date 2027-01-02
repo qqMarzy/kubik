@@ -1128,7 +1128,8 @@
 }
 
 .pad .settings .choice.wide b {
-  font-size: 21px;
+  font-size: 19px;
+  font-size: min(21px, 5.2vw);
 }
 
 .pad .settings .choice span {
@@ -1139,7 +1140,12 @@
   flex: 1 1 0;
   max-width: 150px;
   min-width: 0;
-  padding: 0 4px;
+  padding: 4px 4px 5px;
+}
+
+.pad .settings .choice.named span {
+  font-size: 14px;
+  line-height: 1.15;
 }
 
 .pad .settings .choice.named b {

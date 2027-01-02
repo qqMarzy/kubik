@@ -13,10 +13,10 @@ import { shuffle } from '../marathon/plan.js';
 import { createShow, pause } from '../marathon/show.js';
 import { panAt, sound } from '../sound/sound.js';
 import { CARD_TEXTS, COIN, pictureOf } from './cards.js';
-import { evening, newGame, rankOf, ranks, reach } from './game.js';
-import { crowd, left, makeMap, pack, unpack } from './map.js';
+import { DUEL, evening, newGame, rankOf, ranks, reach, rush, togo } from './game.js';
+import { crowd, makeMap, pack, unpack } from './map.js';
 import { createRoad, figure } from './road.js';
-import { MEDAL_TEXTS, THEME_NAMES, roadFor, statusOf } from './words.js';
+import { MEDAL_TEXTS, THEME_NAMES, planFor, statusOf } from './words.js';
 
 const WAIT = { roll: 24, ask: 16, away: 4, cast: 30 }; // секунд: на бросок, на ответ, если телефон пропал и на выбор фигурок
 const NUDGE = 11; // через столько секунд напоминаем, что пора бросать
@@ -37,9 +37,9 @@ export function createEveningTv({ view, calm, root, changed, tell }) {
   const hand = createHandful(view, 2, { calm });
   const layer = document.createElement('div');
   layer.className = 'layer';
-  layer.innerHTML = '<b class="steps away"></b><p class="status away"><b class="name"></b><span></span></p><section class="event away"><div class="art"></div><h2></h2><p></p></section>';
+  layer.innerHTML = '<b class="steps away"></b><p class="status away"><b class="name"></b><span></span></p><section class="event away"><div class="art"></div><h2></h2><p></p></section><b class="twice away">×2</b>';
   root.insertBefore(layer, card);
-  const [steps, status, event] = layer.children;
+  const [steps, status, event, twice] = layer.children;
 
   let game = null;
   let ids = [], names = [], hues = [], shapes = [];
@@ -68,6 +68,8 @@ export function createEveningTv({ view, calm, root, changed, tell }) {
   const u = () => Math.min(innerHeight / 100, innerWidth / 177.8); // та же, что в css
   const online = (i) => show.online(ids[i]);
   const spotOf = (cell) => game.map.spots[cell];
+  /** Круг ещё не последний: за финишем дорога продолжается. */
+  const goesOn = (i) => game.men[i].lap < game.laps - 1;
 
   function frame() {
     const k = u();
@@ -101,6 +103,7 @@ export function createEveningTv({ view, calm, root, changed, tell }) {
   /** Сколько у кого монет и что в карманах. */
   function showFolk() {
     show.label();
+    twice.classList.toggle('away', !(game && game.phase === 'road' && rush(game)));
     if (!game || ['intro', 'count', 'play', 'board'].includes(show.stage) || folk.children.length !== ids.length) return;
     game.men.forEach((man, i) => {
       const seat = folk.children[i], text = `${COIN}<b>${format(man.coins)}</b>${man.two ? '<i class="pocket two"></i>' : ''}${man.charm ? '<i class="pocket charm"></i>' : ''}`;
@@ -112,6 +115,10 @@ export function createEveningTv({ view, calm, root, changed, tell }) {
         value.querySelectorAll('.charm').forEach((el) => (el.innerHTML = pictureOf('charm')));
       }
       seat.classList.toggle('going', i === turn && show.stage === 'road');
+      if (game.laps < 2) return;
+      // Какой у кого круг — на уголке плитки.
+      const lap = seat.querySelector('.laps') || seat.appendChild(Object.assign(document.createElement('i'), { className: 'laps' })), now = `${man.lap + 1}/${game.laps}`;
+      if (lap.textContent !== now) lap.textContent = now;
     });
   }
 
@@ -184,9 +191,10 @@ export function createEveningTv({ view, calm, root, changed, tell }) {
     road.onLook();
   }
 
-  /** Где стоит фишка i на своей клетке, если там не одна. */
+  /** Где стоит фишка i на своей клетке, если там не одна. У кольца финиш — та же площадка, что и старт. */
   function standOf(i) {
-    const { at } = game.men[i], here = game.men.map((man, k) => k).filter((k) => game.men[k].at === at), [dx, dy] = crowd(here.length, game.map.kinds[at])[here.indexOf(i)], [x, y] = spotOf(at);
+    const { ring, length, kinds } = game.map, place = ({ at: cell }) => (ring && cell === length ? 0 : cell);
+    const at = place(game.men[i]), here = game.men.map((man, k) => k).filter((k) => place(game.men[k]) === at), [dx, dy] = crowd(here.length, kinds[at])[here.indexOf(i)], [x, y] = spotOf(at);
     return [x + dx, y + dy];
   }
 
@@ -332,7 +340,7 @@ export function createEveningTv({ view, calm, root, changed, tell }) {
       turn = -1;
       doing = 'look';
       showFolk();
-      say(fresh ? t('Вечер игр') : t('Круг {n}', { n: game.round }), fresh ? t('Кто соберёт больше всех монет?') : standings());
+      say(fresh ? t('Вечер игр') : t('Раунд {n}', { n: game.round }), fresh ? t('Кто соберёт больше всех монет?') : standings());
       changed();
       sound.whoosh(0.07);
       await road.fly(road.far);
@@ -359,7 +367,7 @@ export function createEveningTv({ view, calm, root, changed, tell }) {
       onRoad();
       turn = i;
       doing = 'fly';
-      sound.mood = game.men.some(({ at, place }) => !place && at > 0 && left(game.map, at) < 9) ? 2 : 1; // до финиша рукой подать — напряжённее
+      sound.mood = game.men.some((man) => !man.place && togo(game, man) < 9) ? 2 : 1; // до финиша рукой подать — напряжённее
       dice = game.men[i].two ? 2 : 1;
       rolled = [];
       showFolk();
@@ -471,7 +479,7 @@ export function createEveningTv({ view, calm, root, changed, tell }) {
     async coins(list, why) {
       const real = list.filter(({ sum, saved }) => sum || saved);
       note = { n: note.n + 1, sums: ids.map((id, i) => (list.find((one) => one.i === i) || { sum: 0 }).sum), why };
-      const text = why === 'bump' ? t('Тут занято! С соседей по 2 монеты') : why === 'toll' ? t('Вход платный') : why === 'chest' ? (real[0].sum > 10 ? t('Сундук за первое место на финише!') : t('И снова финиш! Тоже с наградой')) : why === 'draw' ? t('Ничья: все при своих') : '';
+      const text = why === 'bump' ? `${t('Тут занято! С соседей по 2 монеты')}${rush(game) ? ' · ×2' : ''}` : why === 'toll' ? t('Вход платный') : why === 'chest' ? (real[0].sum > 10 ? t('Сундук за первое место на финише!') : t('И снова финиш! Тоже с наградой')) : why === 'draw' ? t('Ничья: все при своих') : '';
       if (turn >= 0 && text) say(names[turn], text, hues[turn]);
       real.forEach(({ i, sum, saved }) => {
         const seat = folk.children[i], { x, y } = center(seat.getBoundingClientRect()), man = road.men()[i];
@@ -501,7 +509,7 @@ export function createEveningTv({ view, calm, root, changed, tell }) {
       art.innerHTML = pictureOf(id);
       title.textContent = words.title();
       text.textContent = words.text({ name: names[i], other: other === null ? '' : names[other] });
-      event.className = 'event';
+      event.className = `event${rush(game) ? ' double' : ''}`;
       squeeze(title);
       sound.card();
       if (!calm) event.animate([{ transform: 'perspective(900px) translateY(20%) rotateY(-90deg) scale(0.7)' }, { transform: 'perspective(900px) translateY(0) rotateY(8deg) scale(1.03)', offset: 0.7 }, { transform: 'perspective(900px) translateY(0) rotateY(0deg) scale(1)' }], { duration: 480, easing: 'ease-out' });
@@ -539,6 +547,38 @@ export function createEveningTv({ view, calm, root, changed, tell }) {
       await pause(700);
     },
 
+    /** Круг позади: фишка на старте, и ход идёт дальше. first — раньше всех. */
+    async lap(i, first) {
+      const { x, y } = road.men()[i], over = road.spot(x, y, 1);
+      say(names[i], first ? t('Круг позади — раньше всех!') : t('Круг позади!'), hues[i]);
+      showFolk();
+      changed();
+      sound.gain(500, 0);
+      fx.pop(over.x, over.y, { count: 34, power: 0.6 });
+      await road.leap(i, [x, y], { time: 0.6, high: 1.1, spin: 1 });
+      await pause(300);
+    },
+
+    /** Кто-то начал последний круг: дальше все монеты вдвойне. */
+    async rush() {
+      const who = turn, { x, y } = road.men()[who];
+      turn = -1;
+      doing = 'look';
+      say(t('Пошёл последний круг!'), t('Теперь все монеты вдвойне'));
+      showFolk();
+      changed();
+      sound.last();
+      await road.fly(road.far);
+      pop(twice, 420);
+      await pause(2400);
+      turn = who;
+      doing = 'walk';
+      showFolk();
+      tellStatus();
+      changed();
+      await road.fly({ x, y });
+    },
+
     async finish(i) {
       const [x, y] = spotOf(game.map.length), { x: sx, y: sy } = road.spot(x, y, 1);
       say(names[i], t('На финише!'), hues[i]);
@@ -566,7 +606,8 @@ export function createEveningTv({ view, calm, root, changed, tell }) {
       if (duel) show.seat(who.map((i) => ({ id: ids[i], name: names[i], hue: hues[i] })));
       root.classList.toggle('dueling', duel);
       hand.show(false);
-      const kind = duel ? t('Дуэль на {n} монет', { n: 5 }) : double ? t('Последняя игра: монеты вдвойне!') : why === 'gather' || why === 'party' ? t('Общий сбор!') : t('Выбирает {name}', { name: names[by] });
+      const fast = rush(game) && why !== 'last';
+      const kind = duel ? t('Дуэль на {n} монет', { n: DUEL * (fast ? 2 : 1) }) : why === 'last' ? t('Последняя игра: монеты вдвойне!') : `${why === 'gather' || why === 'party' ? t('Общий сбор!') : t('Выбирает {name}', { name: names[by] })}${double ? ' · ×2' : ''}`;
       if (!(await show.introduce(def, { kind, draw: by === null }))) throw HALT;
       const places = await show.play();
       if (!places) throw HALT;
@@ -686,7 +727,7 @@ export function createEveningTv({ view, calm, root, changed, tell }) {
   function showWays(i, ways, more) {
     const here = spotOf(game.men[i].at), seen = [here];
     ways.forEach((way, k) => {
-      const [x, y] = spotOf(way.cell), angle = Math.atan2(y - here[1], x - here[0]), cells = reach(game.map, game.men[i].at, more, way), goal = spotOf(cells[cells.length - 1]);
+      const [x, y] = spotOf(way.cell), angle = Math.atan2(y - here[1], x - here[0]), cells = reach(game.map, game.men[i].at, more, way, goesOn(i)), goal = spotOf(cells[cells.length - 1]);
       mark([here[0] + 0.56 * Math.cos(angle), here[1] + 0.56 * Math.sin(angle)], `arrow ${WAYS[k]}`, '<svg viewBox="-50 -50 100 100"><path d="M-30-34 34 0l-64 34 14-34z"/></svg>', angle, true);
       mark(goal, `goal ${WAYS[k]}`, '', 0, true);
       seen.push(goal);
@@ -799,7 +840,8 @@ export function createEveningTv({ view, calm, root, changed, tell }) {
         game = null;
         packed = '';
         await cast(me);
-        game = newGame(makeMap(roadFor(ids.length, size), ids.length), ids.length);
+        const { length, laps, ring } = planFor(ids.length, size);
+        game = newGame(makeMap(length, ids.length, Math.random, ring), ids.length, laps);
       }
       packed = pack(game.map);
       idols = [];
@@ -858,14 +900,14 @@ export function createEveningTv({ view, calm, root, changed, tell }) {
 
     state() {
       if (!ids.length) return null;
-      const men = game ? game.men : ids.map(() => ({ at: 0, coins: 0 }));
+      const men = game ? game.men : ids.map(() => ({ at: 0, lap: 0, coins: 0 }));
       return Object.assign(show.state(), {
         phase: show.stage === 'over' ? 'over' : 'play',
         places: result.places, gains: result.gains,
         party: {
           ids, names, hues, shapes,
           map: packed,
-          at: men.map(({ at }) => at), coins: men.map(({ coins }) => coins), pockets: men.map(({ two, charm }) => (two ? 2 : 0) + (charm ? 1 : 0)), ends: men.map(({ place }) => place || 0),
+          at: men.map(({ at }) => at), lap: men.map(({ lap }) => lap), laps: game ? game.laps : 1, rush: Boolean(game && rush(game)), coins: men.map(({ coins }) => coins), pockets: men.map(({ two, charm }) => (two ? 2 : 0) + (charm ? 1 : 0)), ends: men.map(({ place }) => place || 0),
           round: game ? game.round : 0, turn, doing, dice, rolled, more: counted, hold: Boolean(shaking), nudged, peek: Boolean(peeking), note,
           card: event.classList.contains('away') ? '' : event.dataset.id,
           ask: wanted && Object.assign({ n: wanted.n, who: wanted.who, kind: wanted.kind, until: wanted.until }, wanted.data),

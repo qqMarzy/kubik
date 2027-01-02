@@ -15,7 +15,7 @@ import { createFist } from '../party/fist.js';
 import { shake } from '../party/shake.js';
 import { sound } from '../sound/sound.js';
 import { COIN, CARD_TEXTS, pictureOf } from './cards.js';
-import { prize, reach } from './game.js';
+import { DUEL, prize, reach } from './game.js';
 import { crowd, left, unpack } from './map.js';
 import { cellOf, cellPicture, paintMap } from './paint.js';
 import { figure } from './road.js';
@@ -86,7 +86,7 @@ export function createEveningPad(kit) {
       map = packed ? unpack(packed) : null;
       drawn = '';
     }
-    headline(t('Вечер игр'));
+    headline(party.laps > 1 && play.stage !== 'over' ? `${t('Твой круг: {n} из {all}', { n: party.lap[i] + 1, all: party.laps })}${party.rush ? ' · ×2' : ''}` : t('Вечер игр'));
     // Идёт мини-игра: прячем всё своё раньше, чем она начнёт мерить место под рычаги.
     const busy = ['intro', 'count', 'play'].includes(play.stage);
     if (busy) put('');
@@ -180,7 +180,7 @@ export function createEveningPad(kit) {
 
   function show() {
     if (!now || !scene) return;
-    const { play, host, people } = now, { party } = play, i = me(), { ask, turn, doing, names } = party;
+    const { play, host, people } = now, { party } = play, i = me(), { ask, turn, doing, names } = party, rate = party.rush ? 2 : 1, twice = party.rush ? ' · ×2' : '';
     const key = `${scene}${ask ? ask.n : ''}${play.step}`, fresh = key !== drawn;
     drawn = key;
     fillKey(mainKey, '');
@@ -192,7 +192,7 @@ export function createEveningPad(kit) {
     else if (scene === 'hand') {
       const why = ask.why;
       if (!fist.held) say(why ? CARD_TEXTS[why].title() : t('Твой ход!'), party.dice > 1 ? t('Кубиков два! Смахни их вверх') : shake.on ? t('Встряхни телефон или смахни кубик') : t('Смахни кубик вверх'));
-      if (fresh) showAhead(why ? [] : reach(map, party.at[i], 6 * party.dice));
+      if (fresh) showAhead(why ? [] : reach(map, party.at[i], 6 * party.dice, null, goesOn(party, i)));
       if (party.nudged && navigator.vibrate) navigator.vibrate([80, 60, 80]);
       call.hidden = landing || Boolean(sent);
       fillKey(mainKey, t('Бросить'), '', !landing && !sent);
@@ -200,19 +200,19 @@ export function createEveningPad(kit) {
     } else if (scene === 'air') say(t('Смотри на телевизор'));
     else if (scene === 'fork') {
       say(t('Развилка!'), t('Осталось шагов: {n}', { n: ask.more }));
-      if (fresh) showFork(ask, party.at[i], party.coins[i]);
+      if (fresh) showFork(ask, party.at[i], party.coins[i], goesOn(party, i));
       fillKey(moreKey, t('Вся карта'), '', !party.peek);
     } else if (scene === 'game') {
       say(t('Во что играем?'), t('Выбираешь за всех'));
       if (fresh) choose(ask.options.map((id) => {
-        const def = findMini(id), n = names.length, top = prize(1, n, def.short), low = prize(n, n, def.short);
+        const def = findMini(id), n = names.length, top = prize(1, n, def.short, party.rush), low = prize(n, n, def.short, party.rush);
         return { html: `<b>${def.title()}</b><span>${def.short ? t('Перебивка') : t('Мини-игра')}: +${top}…${low < 0 ? `−${-low}` : low}</span>` };
       }));
     } else if (scene === 'rival' || scene === 'victim') {
-      say(scene === 'rival' ? t('Дуэль! С кем?') : t('У кого стащить?'), scene === 'rival' ? t('Кто проиграет, отдаст {n} монет', { n: 5 }) : t('Кот унесёт 4 монеты'));
+      say(scene === 'rival' ? t('Дуэль! С кем?') : t('У кого стащить?'), scene === 'rival' ? t('Кто проиграет, отдаст {n} монет', { n: DUEL * rate }) : `${t('Кот унесёт 4 монеты')}${twice}`);
       if (fresh) choose(ask.rivals.map((k) => ({ html: `<b class="name"></b><span>${COIN}<em>${format(party.coins[k])}</em></span>`, name: names[k], hue: party.hues[k] })), ask.rivals.length > 4 ? 'two' : '');
     } else if (scene === 'guess') {
-      say(t('Чёт или нечет?'), t('Угадаешь — плюс 6 монет, а нет — минус 3'));
+      say(t('Чёт или нечет?'), `${t('Угадаешь — плюс 6 монет, а нет — минус 3')}${twice}`);
       if (fresh) choose([{ html: `<b>${t('Нечет')}</b><span class="faces">${[1, 3, 5].map(face).join('')}</span>` }, { html: `<b>${t('Чёт')}</b><span class="faces">${[2, 4, 6].map(face).join('')}</span>` }]);
     } else if (scene === 'board') {
       const place = play.places[i], gain = play.gains[i], def = findMini(play.id);
@@ -228,13 +228,15 @@ export function createEveningPad(kit) {
   }
 
   const leads = (host) => host === now.me.id;
+  /** Круг ещё не последний: за финишем дорога продолжается. */
+  const goesOn = ({ lap, laps }, i) => lap[i] < laps - 1;
 
   // ---------- Чужой ход: карта ----------
 
   function showWait(fresh, { party, i, ask, turn, doing, names }) {
     const after = turn >= 0 && now.play.stage === 'road' && next(party, turn) === i;
     if (now.play.stage === 'medals') say(t('Награды вечера'), t('Смотри на телевизор'));
-    else if (turn < 0) say(party.round > 1 ? t('Круг {n}', { n: party.round }) : t('Вечер игр'), t('Смотри на телевизор'));
+    else if (turn < 0) say(party.round > 1 ? t('Раунд {n}', { n: party.round }) : t('Вечер игр'), t('Смотри на телевизор'));
     else if (turn === i) say(party.rolled.length ? t('Выпало {n}', { n: party.rolled.join(' + ') }) : t('Твой ход!'), party.card in CARD_TEXTS ? CARD_TEXTS[party.card].title() : t('Смотри на телевизор'));
     else {
       const status = party.hold ? t('Трясёт кубик…') : ask ? (ask.kind === 'roll' ? t('Берёт кубик') : statusOf(doing, ask.kind, party.dice)) : party.card in CARD_TEXTS ? CARD_TEXTS[party.card].title() : '';
@@ -247,8 +249,9 @@ export function createEveningPad(kit) {
     if (!zone.querySelector('.little')) drawLittle();
     const wide = zone.querySelector('.widen');
     wide.disabled = !(now.play.stage === 'road' && ask && !party.peek && !party.hold);
+    const place = (k) => (map.ring && party.at[k] === map.length ? 0 : party.at[k]); // у кольца финиш там же, где старт
     dots.forEach((dot, k) => {
-      const at = party.at[k], [x, y] = map.spots[at], same = names.map((name, j) => j).filter((j) => party.at[j] === at), [dx, dy] = crowd(same.length, map.kinds[at])[same.indexOf(k)], { step } = drawLittle;
+      const at = place(k), [x, y] = map.spots[at], same = names.map((name, j) => j).filter((j) => place(j) === at), [dx, dy] = crowd(same.length, map.kinds[at])[same.indexOf(k)], { step } = drawLittle;
       dot.style.transform = `translate(${((x + dx + map.width / 2 + EDGE) * step).toFixed(1)}px, ${((y + dy + map.height / 2 + EDGE) * step).toFixed(1)}px)`;
       dot.className = `dot hue-${party.hues[k]}${k === turn ? ' turn' : ''}${k === i ? ' mine' : ''}`;
       dot.style.zIndex = k === turn ? 3 : k === i ? 2 : 1;
@@ -297,16 +300,16 @@ export function createEveningPad(kit) {
     zone.querySelectorAll('.key > b').forEach(squeeze);
   }
 
-  function showFork({ ways, more }, at, coins) {
+  function showFork({ ways, more }, at, coins, on) {
     choose(ways.map(([cell, lane], k) => {
       const road = map.lanes[lane], entry = lane >= 0 && road.from === at, toll = entry ? road.toll : 0;
       const price = toll && (coins < toll ? t('Нужно {n} монеты', { n: toll }) : t('Вход: {n} монеты', { n: toll }));
-      const hint = !entry ? t('До финиша: {n}', { n: left(map, cell) + 1 }) : [price || THEME_HINTS[road.theme](), road.more < 0 ? t('короче на {n}', { n: -road.more }) : road.more > 0 ? t('длиннее на {n}', { n: road.more }) : ''].filter(Boolean).map(whole).join(' · ');
+      const hint = !entry ? (on ? t('До конца круга: {n}', { n: left(map, cell) + 1 }) : t('До финиша: {n}', { n: left(map, cell) + 1 })) : [price || THEME_HINTS[road.theme](), road.more < 0 ? t('короче на {n}', { n: -road.more }) : road.more > 0 ? t('длиннее на {n}', { n: road.more }) : ''].filter(Boolean).map(whole).join(' · ');
       return { off: coins < toll, html: `<i class="turnoff ${WAYS[k]}"></i><b>${lane >= 0 ? THEME_NAMES[road.theme]() : t('Главная дорога')}</b><span>${hint}</span><em></em>` };
     }), 'roads');
     const here = map.spots[at];
     ways.forEach(([cell, lane], k) => {
-      const key = zone.querySelectorAll('.key')[k], [x, y] = map.spots[cell], cells = reach(map, at, more, { cell, lane });
+      const key = zone.querySelectorAll('.key')[k], [x, y] = map.spots[cell], cells = reach(map, at, more, { cell, lane }, on);
       const angle = Math.atan2(y - here[1], x - here[0]);
       key.querySelector('.turnoff').innerHTML = `<svg viewBox="-50 -50 100 100" style="transform:rotate(${angle}rad)"><path d="M-30-34 34 0l-64 34 14-34z"/></svg>`;
       key.querySelector('em').append(cellPicture(cellOf(map, cells[cells.length - 1]), 38));

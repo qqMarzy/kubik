@@ -2,6 +2,9 @@
 // просим у stage. Телевизор показывает по-настоящему, а tools/check.mjs — играет тысячи вечеров подряд.
 //
 // Партия — обычный объект, её можно сохранить в начале любого хода и продолжить с него же.
+//
+// Дорога бывает в один конец и кольцом. По кольцу идут несколько кругов: прошёл круг — монеты, а с той минуты, как кто-то
+// начал последний, монеты для всех вдвойне. Кончается вечер одинаково: кто-то дошёл до финиша.
 
 import { FIGURES } from '../dice/shapes.js';
 import { listOf, number, text } from '../memory.js';
@@ -9,6 +12,8 @@ import { THEMES, exits, left, unpack } from './map.js';
 
 export const START = 10; // монет у каждого в начале
 export const CHEST = [15, 8]; // кто дошёл до финиша раньше всех — и остальным, кто успел
+export const LAP = 10, HASTE = 5; // за пройденный круг и сверх того — первому, кто его прошёл
+const FLAT = ['toll', 'lap', 'chest', 'game']; // на последнем круге вдвойне всё, кроме этого: в играх места удвоены раньше, см. prize()
 export const DUEL = 5; // столько проигравший дуэль отдаёт победителю
 export const BUMP = 2; // встал на занятую клетку — столько забираешь у каждого, кто на ней
 export const MEDAL = 5;
@@ -40,16 +45,17 @@ function shuffle(list) {
   return out;
 }
 
-/** Новая партия на карте map для count игроков. Первым ходит случайный. */
-export function newGame(map, count) {
+/** Новая партия на карте map для count игроков; laps — сколько кругов, если карта кольцом. Первым ходит случайный. */
+export function newGame(map, count, laps = 1) {
   const first = Math.floor(random() * count);
   return {
     map, phase: 'road', // 'road' — в пути, 'final' — последняя игра, 'over' — всё
+    laps: map.ring ? laps : 1, led: 0, // led — сколько кругов прошёл тот, кто ушёл дальше всех
     round: 1, turn: 0, order: Array.from({ length: count }, (_, i) => (first + i) % count),
     deck: [], minis: [], shorts: [], quiet: 0, // колоды и сколько ходов подряд никто ни во что не играл
     played: 0, // сколько раз уже играли
     men: Array.from({ length: count }, () => ({
-      at: 0, trail: [], coins: START, two: false, charm: false, place: 0, // place — каким дошёл до финиша
+      at: 0, lap: 0, trail: [], coins: START, two: false, charm: false, place: 0, // lap — сколько кругов позади, place — каким дошёл до финиша
       wins: 0, lost: 0, steps: 0, sixes: 0, cards: 0, duels: 0,
     })),
     medals: [],
@@ -61,9 +67,13 @@ export function newGame(map, count) {
  * единицу и научи older переделывать прежнюю. Карта в записи — одной строкой, см. pack().
  */
 export const SAVE = {
-  version: 1,
+  version: 2,
+  older: {
+    /** Кольца раньше не было: дорога одна, и круг один. */
+    1: (data) => Object.assign({}, data, { game: Object.assign({}, data.game, { laps: 1, led: 0, men: data.game.men.map((man) => Object.assign({}, man, { lap: 0 })) }) }),
+  },
   fits({ ids, names, shapes, game }) {
-    const { phase, round, turn, order, deck, minis, shorts, quiet, played, men, medals } = game, n = ids.length, map = unpack(game.map);
+    const { phase, round, turn, order, deck, minis, shorts, quiet, played, men, medals, laps, led } = game, n = ids.length, map = unpack(game.map);
     const { length, spots, kinds, worth, lanes } = map, cell = (at) => number(at, 0, spots.length - 1), seat = (i) => number(i, 0, n - 1);
     /** Доводит ли дорога от клетки at до финиша: по кругу игра пошла бы без конца. */
     const ends = (at) => {
@@ -74,9 +84,9 @@ export const SAVE = {
       && number(length, 1, spots.length - 1) && spots.every(([x, y]) => Number.isFinite(x + y)) && kinds.every(Boolean) && worth.every((one) => number(one))
       && lanes.every(({ from, to, first, count, theme, toll }) => cell(from) && cell(to) && number(count, 1) && cell(first) && cell(first + count - 1) && theme in THEMES && number(toll))
       && spots.every((spot, at) => ends(at))
-      && ['road', 'final', 'over'].includes(phase) && number(round, 1) && number(turn, 0, n) && listOf(order, seat, n, n) && number(quiet) && number(played)
+      && number(laps, 1, map.ring ? 9 : 1) && number(led, 0, laps - 1) && ['road', 'final', 'over'].includes(phase) && number(round, 1) && number(turn, 0, n) && listOf(order, seat, n, n) && number(quiet) && number(played)
       && listOf(deck, (id) => id in CARDS) && listOf(minis, text) && listOf(shorts, text) && listOf(medals, ({ id, who }) => MEDALS.includes(id) && listOf(who, seat))
-      && listOf(men, (man) => cell(man.at) && listOf(man.trail, cell) && typeof man.two === 'boolean' && typeof man.charm === 'boolean' && number(man.place, 0, n)
+      && listOf(men, (man) => cell(man.at) && number(man.lap, 0, laps - 1) && listOf(man.trail, cell) && typeof man.two === 'boolean' && typeof man.charm === 'boolean' && number(man.place, 0, n)
         && ['coins'].concat(MEDALS).every((key) => number(man[key])), n, n);
   },
 };
@@ -88,18 +98,28 @@ export function prize(place, count, short, double) {
   return Math.round(top - step * (place - 1)) * (double ? 2 : 1);
 }
 
+/** Сколько шагов осталось игроку до финиша, если никуда не сворачивать: вместе с кругами, которые впереди. */
+export const togo = ({ map, laps }, { at, lap }) => left(map, at) + (laps - 1 - lap) * map.length;
+
+/** Кто-то уже на последнем круге из нескольких: монеты вдвойне. */
+export const rush = ({ laps, led }) => laps > 1 && led === laps - 1;
+
 /** Игроки по порядку: у кого больше монет, тот раньше; при равных — кто дальше прошёл. */
-export const ranks = ({ men, map }) => men.map((one, i) => i).sort((a, b) => men[b].coins - men[a].coins || left(map, men[a].at) - left(map, men[b].at) || a - b);
+export const ranks = (game) => game.men.map((one, i) => i).sort((a, b) => game.men[b].coins - game.men[a].coins || togo(game, game.men[a]) - togo(game, game.men[b]) || a - b);
 
 /** Место игрока: у равных оно одно на всех. */
 export const rankOf = ({ men }, i) => 1 + men.filter(({ coins }) => coins > men[i].coins).length;
 
-/** Куда приведут n шагов из клетки at, если на первой же развилке выбрать way, а дальше не сворачивать. */
-export function reach(map, at, n, way) {
+/**
+ * Куда приведут n шагов из клетки at, если на первой же развилке выбрать way, а дальше не сворачивать. on — круг ещё не
+ * последний: за финишем дорога продолжается.
+ */
+export function reach(map, at, n, way, on = false) {
   const cells = [];
   for (let k = 0; k < n && at !== map.length; k++) {
     const ways = exits(map, at);
     at = (k === 0 && way ? way : ways[0]).cell;
+    if (on && at === map.length) at = 0;
     cells.push(at);
   }
   return cells;
@@ -122,7 +142,8 @@ function draw(game, name, all, ok = () => true) {
  *   ask(i, { kind, … }) — вопрос игроку, вернёт номер ответа; hop(i, сколько осталось) — шаг на соседнюю
  *   клетку; fly(список [i, …]) — фишки перелетают на свои новые места; land(i) — остановился;
  *   coins(список { i, sum, saved }, почему) — монеты прибавились или убавились; card(i, какая, кого ещё
- *   касается) — сюрприз; item(i, какой) — вещь в карман; finish(i) — дошёл до финиша;
+ *   касается) — сюрприз; item(i, какой) — вещь в карман; lap(i, первым ли) — прошёл круг; rush() — начался
+ *   последний круг; finish(i) — дошёл до финиша;
  *   contest(id, кто, как) — сыграть в игру, вернёт места; prizes(id, места, монеты) — таблица после неё;
  *   last() — впереди последняя игра; medals(список) — награды; over() — конец; keep() — пора сохранить;
  *   idle(i) — спит ли телефон игрока; minis и shorts — какие игры бывают.
@@ -181,17 +202,31 @@ async function travel(game, stage, i, n) {
         else await pay(game, stage, [[i, -toll]], 'toll');
       }
     }
+    const again = way.cell === map.length && man.lap < game.laps - 1; // это ещё не финиш: кругов впереди хватает
     man.trail.push(man.at);
-    man.at = way.cell;
+    man.at = again ? 0 : way.cell;
     man.steps++;
     await stage.hop(i, more - 1);
-    if (man.at === map.length) {
+    if (again) await lapped(game, stage, i);
+    else if (man.at === map.length) {
       const early = men.filter(({ place }) => place).length;
       man.place = early + 1;
       await stage.finish(i);
-      await pay(game, stage, [[i, CHEST[Math.min(early, CHEST.length - 1)]]], 'chest');
+      await pay(game, stage, [[i, game.laps > 1 ? LAP + (early ? 0 : HASTE) : CHEST[Math.min(early, CHEST.length - 1)]]], 'chest');
     }
   }
+}
+
+/** Круг позади. Первому, кто его прошёл, — надбавка, и он же начинает последний круг для всех. */
+async function lapped(game, stage, i) {
+  const man = game.men[i], first = man.lap === game.led;
+  man.lap++;
+  man.trail = []; // назад за старт уже не вернуться
+  await stage.lap(i, first);
+  await pay(game, stage, [[i, LAP + (first ? HASTE : 0)]], 'lap');
+  if (!first) return;
+  game.led++;
+  if (rush(game)) await stage.rush();
 }
 
 /** n шагов назад по своим же следам. */
@@ -227,11 +262,11 @@ async function land(game, stage, i, deep) {
  * отнимешь, а у кого амулет, тот ничего не теряет, но только один раз.
  */
 async function pay(game, stage, list, why) {
-  const done = [];
+  const done = [], rate = rush(game) && !FLAT.includes(why) ? 2 : 1;
   let pool = 0;
   list.forEach(([i, sum]) => {
     const man = game.men[i];
-    if (sum === 'rest') sum = pool;
+    sum = sum === 'rest' ? pool : sum * rate;
     const saved = sum < 0 && man.charm && why !== 'toll';
     if (saved) man.charm = false;
     const real = saved ? 0 : Math.max(-man.coins, sum);
@@ -247,7 +282,7 @@ async function pay(game, stage, list, why) {
 
 /** Мини-игра для всех. by — кто её запустил: он и выбирает из трёх; null — выбирает случай. */
 async function contest(game, stage, by, why) {
-  const { men } = game, double = why === 'last', all = men.map((one, i) => i);
+  const { men } = game, double = why === 'last' || rush(game), all = men.map((one, i) => i);
   const small = why === 'party';
   const options = small ? [draw(game, 'shorts', stage.shorts)] : by === null ? [draw(game, 'minis', stage.minis)] : [draw(game, 'minis', stage.minis), draw(game, 'minis', stage.minis), draw(game, 'shorts', stage.shorts)];
   const id = options.length > 1 ? options[await stage.ask(by, { kind: 'game', options })] || options[0] : options[0];
@@ -283,7 +318,7 @@ async function duel(game, stage, i) {
 async function surprise(game, stage, i, deep) {
   const { men, map } = game, man = men[i], others = men.map((one, k) => k).filter((k) => k !== i);
   const road = others.filter((k) => !men[k].place && men[k].at > 0 && men[k].at !== man.at); // кого можно двигать
-  const ahead = road.filter((k) => left(map, men[k].at) < left(map, man.at)).sort((a, b) => left(map, men[b].at) - left(map, men[a].at))[0];
+  const ahead = road.filter((k) => men[k].lap === man.lap && left(map, men[k].at) < left(map, man.at)).sort((a, b) => left(map, men[b].at) - left(map, men[a].at))[0]; // через старт магнит не тянет
   const rich = others.filter((k) => men[k].coins > 1);
   const fits = {
     wind: () => !deep, keys: () => !deep && man.trail.length > 3, swap: () => road.length, quake: () => road.length > 1,
@@ -311,6 +346,7 @@ async function surprise(game, stage, i, deep) {
   } else if (id === 'swap') {
     [man.at, men[other].at] = [men[other].at, man.at];
     [man.trail, men[other].trail] = [men[other].trail, man.trail];
+    [man.lap, men[other].lap] = [men[other].lap, man.lap];
     await stage.fly([i, other], id);
   } else if (id === 'magnet') {
     man.trail = men[other].trail.slice();
