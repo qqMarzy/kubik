@@ -24,6 +24,7 @@ const NEW = {
   fountain: `<path d="M50 50V18M50 18q-3-12-15-8t-15 20M50 18q3-12 15-8t15 20M50 24q-14-4-16 14M50 24q14-4 16 14" ${line('blue', 5)}/>${solid('M34 48h32l-7 11H41z', 'die')}${shape('M44 58h12v16H44z', 'die-side')}${solid('M6 66h88q-3 24-24 24H30Q9 90 6 66z', 'die')}<ellipse cx="50" cy="67" rx="40" ry="6" ${fill('blue')}/>`,
   tax: `${solid('M20 6h60v78l-10-7-10 7-10-7-10 7-10-7-10 7z', 'die')}<path d="M64 24L36 60" ${line('red', 7)}/><circle cx="38" cy="29" r="7" ${line('red', 6)}/><circle cx="62" cy="55" r="7" ${line('red', 6)}/>`,
   jewels: `<circle cx="50" cy="69" r="22" ${line('yellow-side', 9)}/><circle cx="50" cy="66" r="22" ${line('yellow', 9)}/>${solid('M34 6h32l14 15-30 28-30-28z', 'teal', 4)}${shape('M34 6l6 15h20l6-15zM40 21l10 28 10-28z', 'flash', ' opacity="0.35"')}`,
+  what: `<path d="M31 33a19 19 0 1 1 29 17c-7 5-10 9-10 17" ${line('citron-side', 13)} transform="translate(0 4)"/><path d="M31 33a19 19 0 1 1 29 17c-7 5-10 9-10 17" ${line('citron', 13)}/>${spot(50, 90, 8, 'citron-side')}${spot(50, 86, 8, 'citron')}`,
   start: `<path d="M26 8v86" ${line('die-side', 8)}/><path d="M25 7v84" ${line('die', 7)}/>${solid('M30 10c18-9 32 9 54 0v38c-22 9-36-9-54 0z', 'citron')}${shine('M40 20q8-1 14 2')}`,
 };
 

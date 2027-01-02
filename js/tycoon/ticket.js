@@ -48,3 +48,14 @@ export function feeOf(game, cell) {
   if (CELLS[cell].kind !== 'works') return rentOf(game, cell, 7, heat(game));
   return WATTS[setOf(cell).filter((k) => own[k] === own[cell]).length - 1] * heat(game);
 }
+
+/** Что написать на клетке: цена, плата гостя или сколько лежит в фонтане. */
+export function priceOf(cell, { rent = 0, pool = 0, owned = false }) {
+  const { kind, price, sum } = CELLS[cell];
+  if (kind === 'fountain') return format(pool);
+  if (kind === 'start') return '+200';
+  if (kind === 'tax') return `−${sum}`;
+  if (!price) return '';
+  if (!owned) return format(price);
+  return kind === 'works' ? `×${rent}` : `−${format(rent)}`;
+}

@@ -23,6 +23,24 @@
   transform-origin: 0 0;
 }
 
+/* Имя над фигуркой того, чей ход. */
+.city .tag {
+  margin-bottom: 0;
+  padding: 0.12em 0.55em;
+  border-radius: 0.6em;
+  font-size: var(--tag);
+  transform: translate(-50%, calc(var(--cell) * -1.02));
+}
+
+/* Над ближним рядом плитки игроков, а над дальним — код комнаты, поэтому там имя под фигуркой. */
+.streets > .low .tag {
+  transform: translate(-50%, calc(var(--cell) * 0.34));
+}
+
+.streets > .named {
+  z-index: 9999 !important; /* порядок фигурок пишет код, а имя должно быть поверх всех */
+}
+
 .halo {
   position: absolute;
   top: 0;
@@ -116,14 +134,16 @@
   touch-action: none;
 }
 
+/* Что случилось последним. Строка своя: кубики сюда не закатываются. */
 .wire {
-  position: absolute;
-  bottom: calc(var(--k) * 1);
-  left: 0;
-  width: 100%;
-  font-size: calc(var(--k) * 2.8);
+  flex: none;
+  overflow: hidden;
+  height: calc(var(--k) * 5.4);
+  color: var(--flash);
+  font-size: calc(var(--k) * 3.3);
   font-weight: 500;
-  line-height: 1.25;
+  line-height: 1.3;
+  white-space: nowrap;
   transition: opacity 0.25s;
 }
 
@@ -438,6 +458,22 @@
   font-weight: 500;
   line-height: 1.3;
   text-align: left;
+}
+
+/* Первый раз попали на такую клетку: что она делает. Слов тут больше, чем у сюрприза. */
+.leaf.is-lesson {
+  width: calc(var(--k) * 96);
+  margin-left: calc(var(--k) * -48);
+}
+
+.leaf.is-lesson h2 {
+  padding-top: 0;
+  white-space: nowrap;
+}
+
+.leaf.is-lesson p {
+  overflow: hidden;
+  font-size: calc(var(--k) * 4.1);
 }
 
 .leaf.is-over {
@@ -1281,6 +1317,7 @@
 /* ---------- Джойстик ---------- */
 
 .tycoon-pad {
+  position: relative;
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -1309,6 +1346,112 @@
   font-size: 16px;
   font-weight: 500;
   line-height: 1.35;
+}
+
+/* Где стоит твоя фигурка и что на двенадцать клеток впереди. */
+.whereabouts {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  margin: 0 12px 4px;
+}
+
+.whereabouts[hidden] {
+  display: none;
+}
+
+.whereabouts > .emblem {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  margin-right: 9px;
+}
+
+.whereabouts p {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.15;
+}
+
+.whereabouts p span,
+.whereabouts p b {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.whereabouts p span {
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.whereabouts p b {
+  color: var(--flash);
+  font-size: 18px;
+  font-weight: 700;
+}
+
+/* Лента в два ряда: в каждом шесть клеток, как очков на кубике. */
+.whereabouts ol {
+  display: flex;
+  flex: 0 0 100%;
+  flex-wrap: wrap;
+  margin: 5px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.whereabouts .stall {
+  flex: 0 0 calc(16.66% - 4px);
+  padding: 4px 0 2px;
+}
+
+.whereabouts .stall small {
+  position: absolute;
+  top: 2px;
+  left: 5px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  opacity: 0.8;
+}
+
+/* Слева от картинки — место для номера. */
+.whereabouts .stall .emblem {
+  margin-left: 11px;
+}
+
+/* Сюрприз, налог, лифт: тут ничего не купить, поэтому это не плитка, а углубление. */
+.whereabouts .stall.odd {
+  background: rgba(23, 15, 48, 0.24);
+  box-shadow: none;
+}
+
+/* Лента нужна перед броском, а пока открыт город, место занимает он. Где стоишь, тогда написано справа от заголовка. */
+.tycoon-pad.aside .words {
+  margin-right: 44%;
+  padding-right: 0;
+  text-align: left;
+}
+
+.tycoon-pad.aside .whereabouts {
+  position: absolute;
+  top: 6px;
+  right: 12px;
+  width: 41%;
+  margin: 0;
+}
+
+.tycoon-pad.aside .whereabouts p b {
+  font-size: 15px;
+  line-height: 1.1;
+  white-space: normal;
+}
+
+.tycoon-pad:not([data-view='dice']) .whereabouts ol,
+.tycoon-pad.dealing[data-view='city'] .whereabouts {
+  display: none;
 }
 
 .tycoon-pad .yard {
@@ -1348,17 +1491,40 @@
   display: none;
 }
 
-.tycoon-pad .magnate.me {
-  --k: 4px;
+/* Своя плитка и рядом с ней — «Что было». */
+.pouch {
   display: flex;
   flex: none;
   align-items: center;
-  align-self: center;
+  justify-content: center;
+  margin: 8px 14px 10px;
+}
+
+.pouch .recent {
+  flex: none;
+  --deep: 4px;
+  min-height: 40px;
+  margin-left: 14px;
+  padding: 0 14px;
+}
+
+.pouch .recent[hidden] {
+  display: none;
+}
+
+.pouch .recent b {
+  font-size: 15px;
+}
+
+.tycoon-pad .magnate.me {
+  --k: 4px;
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
   width: auto;
   min-width: 190px;
-  max-width: calc(100% - 28px);
   height: 44px;
-  margin: 8px 14px 10px;
+  margin: 0;
   padding: 0 18px;
 }
 
@@ -1384,7 +1550,7 @@
   height: 24px;
 }
 
-.tycoon-pad.dealing[data-view='city'] .magnate.me,
+.tycoon-pad.dealing[data-view='city'] .pouch,
 .tycoon-pad.dealing[data-view='city'] .panel,
 .tycoon-pad.dealing[data-view='city'] .words {
   display: none;
@@ -1576,6 +1742,63 @@
   font-size: 26px;
 }
 
+/* «Что было»: пять последних событий. */
+.deed.is-past {
+  justify-content: flex-start;
+  overflow-y: auto;
+}
+
+.events {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.events li {
+  display: flex;
+  align-items: center;
+  margin: 4px 0 8px;
+  padding: 8px 12px 8px 10px;
+  border-left: 6px solid var(--face);
+  border-radius: 14px;
+  background: var(--sheet);
+  color: var(--on-sheet);
+}
+
+.events .emblem {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  margin-right: 11px;
+}
+
+.events p {
+  flex: 1;
+  min-width: 0;
+}
+
+.events b,
+.events span {
+  display: block;
+  line-height: 1.25;
+}
+
+.events b {
+  color: var(--flash);
+  font-size: 17px;
+  font-weight: 700;
+  overflow-wrap: break-word;
+}
+
+.events span {
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.events span:empty {
+  display: none;
+}
+
 .deed.is-deal .swap .emblem {
   width: 54px;
   height: 54px;
@@ -1661,7 +1884,14 @@
 
   .tycoon-pad .magnate.me {
     height: 38px;
+  }
+
+  .pouch {
     margin: 6px 14px 8px;
+  }
+
+  .pouch .recent {
+    min-height: 34px;
   }
 
   .deed .ticket {
@@ -1757,6 +1987,11 @@
 }
 
 @media (max-width: 385px) {
+  .tycoon-pad .magnate.me {
+    min-width: 166px;
+    padding: 0 14px;
+  }
+
   .slip .ticket .about b {
     font-size: 15px;
   }
@@ -1862,9 +2097,58 @@
     grid-row: 1;
   }
 
-  .tycoon-pad > .magnate.me {
+  .tycoon-pad > .whereabouts,
+  .tycoon-pad.aside > .whereabouts {
+    position: static;
+    grid-row: 2;
+    align-self: start;
+    width: auto;
+    margin: 0 8px;
+  }
+
+  .tycoon-pad.aside .words {
+    margin-right: 0;
+    padding-right: 18px;
+    text-align: center;
+  }
+
+  .tycoon-pad > .pouch {
     grid-row: 3;
-    justify-self: center;
+    margin: 6px 8px 8px;
+  }
+
+  .tycoon-pad .magnate.me {
+    min-width: 0;
+    padding: 0 12px;
+  }
+
+  .tycoon-pad .magnate.me .name {
+    margin-right: 8px;
+    font-size: 16px;
+  }
+
+  .tycoon-pad .magnate.me .cash {
+    font-size: 18px;
+  }
+
+  .pouch .recent {
+    margin-left: 8px;
+    padding: 0 10px;
+  }
+
+  .pouch .recent b {
+    font-size: 13px;
+  }
+
+  /* Лента — над кубиками: справа ей мало места. */
+  .tycoon-pad[data-view='dice'] > .whereabouts {
+    grid-row: 1;
+    grid-column: 1;
+    margin: 0 6px 0 12px;
+  }
+
+  .tycoon-pad[data-view='dice'] > .fling {
+    grid-row: 2 / 5;
   }
 
   .tycoon-pad > .panel {
@@ -1879,7 +2163,7 @@
     display: block;
   }
 
-  .tycoon-pad.dealing[data-view='city'] .magnate.me {
+  .tycoon-pad.dealing[data-view='city'] .pouch {
     display: flex;
   }
 

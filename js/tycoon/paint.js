@@ -4,7 +4,6 @@
 import { CELLS, SETS, setOf } from './city.js';
 import { artOf } from './signs.js';
 import { PLACE_NAMES, DISTRICT_NAMES } from './words.js';
-import { format } from '../lang.js';
 
 export const EDGE = 0.26; // на столько клеток доска выступает за крайние клетки…
 const LIP = 0.15; // …а внутрь кольца — меньше
@@ -228,17 +227,6 @@ function signs(pen, W, D, at) {
       pen.restore();
     }
   });
-}
-
-/** Что написать на клетке: цена, плата гостя или сколько лежит в фонтане. */
-export function priceOf(cell, { rent = 0, pool = 0, owned = false }) {
-  const { kind, price, sum } = CELLS[cell];
-  if (kind === 'fountain') return format(pool);
-  if (kind === 'start') return '+200';
-  if (kind === 'tax') return `−${sum}`;
-  if (!price) return '';
-  if (!owned) return format(price);
-  return kind === 'works' ? `×${rent}` : `−${format(rent)}`;
 }
 
 export { PLACE_NAMES, setOf };

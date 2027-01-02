@@ -23,7 +23,7 @@ const WHY = {
   cash: () => t('Не хватает монет'),
 };
 
-const LOCK = '<svg class="lock" viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 9V6.5a4.5 4.5 0 0 1 9 0V9" fill="none" stroke="currentColor" stroke-width="2.6"/><rect x="3" y="8.5" width="14" height="10" rx="2.2" fill="currentColor"/></svg>';
+export const LOCK = '<svg class="lock" viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 9V6.5a4.5 4.5 0 0 1 9 0V9" fill="none" stroke="currentColor" stroke-width="2.6"/><rect x="3" y="8.5" width="14" height="10" rx="2.2" fill="currentColor"/></svg>';
 
 /** Места картинками в ряд: для предложения обмена. */
 const pictures = (cells) => cells.map((cell) => `<i class="emblem">${sign(CELLS[cell].id)}</i>`).join('');

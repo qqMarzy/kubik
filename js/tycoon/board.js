@@ -13,6 +13,8 @@ const PIXELS = 5e6; // больше точек на холсте не нужно
 const MAN = 0.44; // ширина подставки фигурки в клетках
 const HOP = 0.42; // высота прыжка
 const READABLE = 64; // пикселей в клетке: мельче названия районов не прочесть
+const PALE = 0.5; // насколько видны фигурки тех, кто сейчас не ходит
+const NAME = 13; // пикселей в имени над фигуркой: мельче не прочесть
 
 const clamp = (v, a, b) => Math.min(Math.max(v, a), b);
 const ease = (k) => (k < 0.5 ? 4 * k * k * k : 1 - (2 - 2 * k) ** 3 / 2);
@@ -87,6 +89,8 @@ export function createBoard({ view, calm, root }) {
       x += rect.left + rect.width / 2 - (x0 + x1) / 2;
       y += rect.top + rect.height / 2 - (top + y1) / 2;
     }
+    box.style.setProperty('--cell', `${cell.toFixed(1)}px`);
+    box.style.setProperty('--tag', `${Math.max(NAME, cell * 0.27).toFixed(1)}px`);
     paint();
     men.forEach(({ man }) => man.dress());
     settle(true);
@@ -142,7 +146,10 @@ export function createBoard({ view, calm, root }) {
     });
   }
 
-  const set = ({ man, x, z, up, squash, turn }) => man.put(x, z, up, { squash, turn });
+  function set({ man, x, z, up, squash, turn, fade }) {
+    man.put(x, z, up, { squash, turn, fade });
+    man.el.classList.toggle('low', z > D - 1 || z < 1);
+  }
 
   function tick(now) {
     power.tick(now);
@@ -199,18 +206,29 @@ export function createBoard({ view, calm, root }) {
       return CELLS.findIndex((one, i) => at(i)[0] === a && at(i)[1] === b);
     },
 
-    /** Фигурки игроков: list — [{ shape, hue, at, gone }]. */
+    /** Фигурки игроков: list — [{ shape, hue, name, at, gone }]. */
     cast(list) {
       men.forEach(({ man }) => man.el.remove());
-      men = list.map(({ shape, hue, at: place, gone }) => {
-        const man = createFigure({ view, plane, parts: pawnOf(shape, hue, MAN), tag: '', aim: () => ({ unit: cell, tilt: aim.tilt, far: aim.far / scale }) });
+      men = list.map(({ shape, hue, name = '', at: place, gone }) => {
+        const man = createFigure({ view, plane, parts: pawnOf(shape, hue, MAN), tag: name, aim: () => ({ unit: cell, tilt: aim.tilt, far: aim.far / scale }) });
         if (gone) man.el.hidden = true;
         streets.append(man.el);
-        return { man, at: place, gone, x: 0, z: 0, up: 0, squash: 1, turn: 0 };
+        return { man, at: place, gone, x: 0, z: 0, up: 0, squash: 1, turn: 0, fade: 1 };
       });
       settle(true);
     },
     men: () => men,
+
+    /** Чей сейчас ход: над его фигуркой имя, а остальные бледнее. −1 — ничей. */
+    spotlight(i) {
+      men.forEach((one, k) => {
+        const mine = k === i, fade = i < 0 || mine ? 1 : PALE;
+        one.man.el.classList.toggle('named', mine);
+        if (one.fade === fade) return;
+        one.fade = fade;
+        set(one);
+      });
+    },
 
     /** Фигурка i идёт на n клеток (меньше нуля — назад); step(k, клетка) — после каждого шага. */
     async walk(i, n, step = () => {}) {

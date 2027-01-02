@@ -113,11 +113,11 @@ export function createTycoonTv({ view, calm, root, changed }) {
 
     /** Что должны знать телефоны: почти вся партия, но монеты — те, что уже прилетели. */
     state() {
-      const { game, locked, flying, shaking, seen: cash } = table;
+      const { game, locked, flying, shaking, seen: cash, past } = table;
       if (!game) return null;
       const { players, own, level, pawned, phase, turn, lap, laps, calm: quiet, lot, debt, deals, dice, pool } = game;
       return {
-        step, ids, phase, busy: locked, fly: flying, hold: shaking, host,
+        step, ids, phase, busy: locked, fly: flying, hold: shaking, host, past,
         game: {
           players: players.map(({ name, at, stuck, keys, out, got, best, built }, i) => ({ name, at, stuck, keys, out, got, best, built, cash: cash[i] })),
           own, level, pawned: pawned.map(Number), phase, turn, lap, laps, calm: quiet, lot, debt, deals, dice: flying ? [] : dice, pool,

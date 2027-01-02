@@ -15,11 +15,12 @@ import { center, count, pop, soar, squeeze } from '../motion.js';
 import { panAt, sound } from '../sound/sound.js';
 import { createBoard } from './board.js';
 import { CARD_TEXTS, pictureFor } from './cards.js';
-import { CELLS, FLOORS, FOUNTAIN, LIFT } from './city.js';
+import { CELLS, FOUNTAIN, LIFT } from './city.js';
 import * as rules from './game.js';
-import { priceOf } from './paint.js';
+import { lineOf, remember } from './news.js';
+import { LESSONS, lessonOf } from './rulebook.js';
 import { sign } from './signs.js';
-import { coins, feeOf, homes, ticket } from './ticket.js';
+import { coins, feeOf, homes, priceOf, ticket } from './ticket.js';
 import { PLACE_NAMES } from './words.js';
 
 const { BANK, POOL } = rules;
@@ -27,6 +28,8 @@ const TINY = 0.05; // такого размера кубик, когда ныр�
 const TIRED = 9000; // мс: дольше кубики в руке не трясут, даже если телефон пропал
 const FIRST = 7, NEXT = 3.8; // секунд на первую ставку и после каждой
 const PAIR = [0, 1];
+const LESSON = 4200; // мс на карточку «что это за клетка»
+const WHISPER = 4200; // мс: столько видно строчку о том, что сделали не в свой ход
 
 const random = (a, b) => a + Math.random() * (b - a);
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -44,11 +47,12 @@ export function createTable({ view, calm, root, places, pads = false, onChange }
   plaza.className = 'plaza';
   plaza.innerHTML = `
     <div class="news"><b><i></i></b><span></span></div>
-    <div class="felt"><button class="call" aria-hidden="true" tabindex="-1"></button><p class="wire away"></p></div>
+    <div class="felt"><button class="call" aria-hidden="true" tabindex="-1"></button></div>
+    <p class="wire away"></p>
     <ol class="rich"></ol>
     <div class="leaf away"></div>`;
   root.append(plaza);
-  const [news, felt, rich, paper] = plaza.children, wire = felt.children[1];
+  const [news, felt, wire, rich, paper] = plaza.children;
 
   let game = null; // null — партии ещё нет
   let shapes = []; // фигурка каждого игрока
@@ -63,6 +67,8 @@ export function createTable({ view, calm, root, places, pads = false, onChange }
   let until = 0; // когда кончатся торги
   let hammer = 0; // и таймер, который их закончит
   let murmur = 0;
+  let past = []; // последние события, см. news.js: о самом новом написано под кубиками
+  let taught = new Set(); // про какие клетки уже рассказали в этой партии
   let running = null; // полоска времени на торгах
 
   const seat = (i) => rich.children[i];
@@ -154,12 +160,40 @@ export function createTable({ view, calm, root, places, pads = false, onChange }
     say(nameOf(from), t('Нужно {sum}, не хватает {n}', { sum: format(sum), n: format(Math.max(0, sum - game.players[from].cash)) }), HUES[from]);
   }
 
-  /** Коротко о том, что сделали не в свой ход. */
-  function whisper(text) {
-    wire.textContent = text;
-    wire.className = 'wire';
+  /** Строчка под кубиками: что случилось последним. Ход идёт дальше, а она остаётся — успеет прочесть и тот, кто отвлёкся. */
+  function echo(text = past.length ? lineOf(past[past.length - 1], (i) => (game.players[i] || {}).name) : '') {
     clearTimeout(murmur);
-    murmur = setTimeout(() => (wire.className = 'wire away'), 2600);
+    wire.textContent = text;
+    wire.className = `wire${text ? '' : ' away'}`;
+    squeeze(wire);
+  }
+
+  /** Запомнить, что случилось: вид записи — в news.js. */
+  function note(one) {
+    past = remember(past, one);
+    echo();
+  }
+
+  /** Коротко о том, что в последние события не попадает. */
+  function whisper(text) {
+    echo(text);
+    murmur = setTimeout(() => game && echo(), WHISPER);
+  }
+
+  /** Впервые за партию попали на такую клетку: коротко рассказываем, что она делает. */
+  async function teach(cell, why) {
+    const id = lessonOf(cell, why), me = life;
+    if (taught.has(id)) return;
+    taught.add(id);
+    const { id: place } = CELLS[cell], text = LESSONS[id]();
+    await stow(game.turn);
+    if (me !== life) return;
+    show('what is-lesson', `<i class="emblem">${sign(place)}</i><h2>${PLACE_NAMES[place]()}</h2><p>${text}</p>`);
+    squeeze(paper.children[1]);
+    sound.card();
+    tellAloud(`${PLACE_NAMES[place]()}. ${text}`);
+    await pause(LESSON);
+    if (me === life) hide();
   }
 
   /** Обвести клетки; без них — убрать рамку. */
@@ -216,9 +250,16 @@ export function createTable({ view, calm, root, places, pads = false, onChange }
     });
   }
 
+  /** Над фигуркой того, кто сейчас решает, — имя, а остальные бледнее. На торгах и в конце все равны. */
+  function spotlight() {
+    const { phase, turn, debt } = game;
+    board.spotlight(phase === 'over' || phase === 'lot' ? -1 : phase === 'debt' ? debt.from : turn);
+  }
+
   function changed() {
     if (game) {
       seatPlayers();
+      spotlight();
       sound.mood = game.phase === 'over' ? 0 : game.phase === 'lot' || game.phase === 'debt' ? 2 : 1;
     }
     onChange();
@@ -363,7 +404,7 @@ export function createTable({ view, calm, root, places, pads = false, onChange }
 
   /** Одно событие из game.js. */
   async function play(event) {
-    const { do: what, i, cell, sum } = event;
+    const { do: what, i, cell, sum } = event, me = life;
 
     if (what === 'walk') {
       const all = Math.abs(event.n), long = all > 12;
@@ -380,7 +421,9 @@ export function createTable({ view, calm, root, places, pads = false, onChange }
       refresh();
       await pause(180);
     } else if (what === 'land') {
-      const { kind } = CELLS[cell];
+      const { kind, price } = CELLS[cell];
+      if (!price && kind !== 'trap') await teach(cell); // о лифте расскажем, когда приедем
+      if (me !== life) return;
       if (kind === 'lift') tell(t('Лифт едет мимо'));
       else if (kind === 'start') tell(PLACE_NAMES.start());
       else if (CELLS[cell].price && game.own[cell] === i) tell(t('{place}: своё место', { place: PLACE_NAMES[CELLS[cell].id]() }));
@@ -388,12 +431,14 @@ export function createTable({ view, calm, root, places, pads = false, onChange }
       else return;
       await pause(620);
     } else if (what === 'offer') {
+      await teach(cell);
       await pause(120);
     } else if (what === 'pay') await payment(event);
     else if (what === 'gain') {
       const fountain = event.from === POOL;
       if (fountain) {
         tell(t('Фонтан: все монеты твои!'));
+        note({ k: 'pool', i: event.who[0], sum });
         fx.pop(board.middle(FOUNTAIN).x, board.middle(FOUNTAIN).y, { count: 40, power: 0.6 });
       }
       sound.gain(sum, 0);
@@ -408,6 +453,7 @@ export function createTable({ view, calm, root, places, pads = false, onChange }
       paper.children[2].textContent = text(words);
       squeeze(paper.children[1]);
       tell(PLACE_NAMES.what());
+      note({ k: 'card', i, to: event.other, id: event.id, sum: event.sum });
       sound.card();
       tellAloud(`${title()}. ${text(words)}`);
       await pause(event.id === 'key' ? 2000 : 2300);
@@ -422,7 +468,10 @@ export function createTable({ view, calm, root, places, pads = false, onChange }
       ring([LIFT]);
       tell(event.why === 'doubles' ? t('Третий дубль подряд: лифт застрял!') : t('Лифт застрял!'));
       sound.fall(panAt(board.middle(LIFT).x));
+      note({ k: 'lift', i });
       await board.fly(i, LIFT);
+      await teach(LIFT, 'stuck');
+      if (me !== life) return;
       await pause(500);
       ring();
     } else if (what === 'free') await freed(event);
@@ -436,6 +485,7 @@ export function createTable({ view, calm, root, places, pads = false, onChange }
       ring([cell], `hue-${HUES[i]}`);
       if (event.why === 'lot') say(nameOf(i), t('{place} за {n}', { place: PLACE_NAMES[CELLS[cell].id](), n: format(sum) }), HUES[i]);
       else tell(t('Куплено: {place}', { place: PLACE_NAMES[CELLS[cell].id]() }));
+      note({ k: 'bought', i, cell, sum });
       burst(cell, 24, 0.45);
       sound.gain(300, 0);
       await transfer(i, BANK, sum);
@@ -448,10 +498,12 @@ export function createTable({ view, calm, root, places, pads = false, onChange }
       ring();
     } else if (what === 'unsold') {
       tell(t('Никому не нужно'));
+      note({ k: 'unsold', i, cell });
       await pause(700);
       ring();
     } else if (what === 'broke') {
       say(nameOf(i), t('Банкрот! Выбывает из игры'), HUES[i]);
+      note({ k: 'broke', i });
       sound.bust();
       board.leave(i);
       refresh();
@@ -461,6 +513,12 @@ export function createTable({ view, calm, root, places, pads = false, onChange }
   }
 
   async function payment({ from, to, sum, each, why, cell }) {
+    const me = life;
+    if (why === 'rent') {
+      await teach(cell, why);
+      if (me !== life) return;
+    }
+    if (why === 'rent' || why === 'tax') note({ k: why, i: from, to, cell, sum }); // остальное платят из-за сюрприза, а он уже записан
     if (why === 'rent') {
       ring([cell], `hue-${HUES[to]}`);
       tell(t('{place}: плата {n}', { place: PLACE_NAMES[CELLS[cell].id](), n: format(sum) }));
@@ -581,22 +639,17 @@ export function createTable({ view, calm, root, places, pads = false, onChange }
   /** Дом построили или продали. */
   const raised = (cell) => sound.thud(0.5, burst(cell, 20, 0.4));
 
-  const DEEDS = {
-    build: { act: rules.build, text: () => t('строит') },
-    raze: { act: rules.raze, text: () => t('продаёт дом') },
-    pawn: { act: rules.pawn, text: () => t('закладывает') },
-    redeem: { act: rules.redeem, text: () => t('выкупает') },
-  };
+  const DEEDS = { build: rules.build, raze: rules.raze, pawn: rules.pawn, redeem: rules.redeem };
 
   /** Стройка и залог: можно в любой момент, хоть в чужой ход. */
   function manage(i, what, cell) {
     if (!game || !DEEDS[what]) return false;
     const before = game.players[i].cash;
-    if (!DEEDS[what].act(game, i, cell)) return false;
+    if (!DEEDS[what](game, i, cell)) return false;
     credit(i, game.players[i].cash - before);
     refresh();
     raised(cell);
-    whisper(`${nameOf(i)} ${DEEDS[what].text()}: ${PLACE_NAMES[CELLS[cell].id]()}${what === 'build' && game.level[cell] === FLOORS ? ` — ${t('отель')}` : ''}`);
+    note({ k: what, i, cell, level: game.level[cell] });
     // Набралось на долг — можно расплатиться.
     if (!locked && game.phase === 'debt') decide();
     changed();
@@ -609,7 +662,7 @@ export function createTable({ view, calm, root, places, pads = false, onChange }
     refresh();
     give.concat(take).forEach((cell) => burst(cell, 14, 0.35));
     sound.hot();
-    whisper(`${t('Обмен!')} ${nameOf(from)} ⇄ ${nameOf(to)}${sum ? ` · ${format(Math.abs(sum))}` : ''}`);
+    note({ k: 'swap', i: from, to, sum: Math.abs(sum) });
     if (!locked && game.phase === 'debt') decide();
     changed();
   }
@@ -670,7 +723,7 @@ export function createTable({ view, calm, root, places, pads = false, onChange }
 
   /** Поставить фигурки: в партии — где стоят, до неё — все на старте. */
   function cast(list = game.players) {
-    board.cast(list.map((one, i) => ({ shape: shapes[i], hue: HUES[i], at: one.at || 0, gone: Boolean(one.out) })));
+    board.cast(list.map((one, i) => ({ shape: shapes[i], hue: HUES[i], name: one.name, at: one.at || 0, gone: Boolean(one.out) })));
   }
 
   /** Начать всё заново от нынешнего положения: после открытия, новой партии или перезагрузки. */
@@ -681,6 +734,9 @@ export function createTable({ view, calm, root, places, pads = false, onChange }
     out = false;
     hand.show(false);
     seen = game.players.map(({ cash }) => cash);
+    past = [];
+    taught = new Set(game.lap > 1 ? Object.keys(LESSONS) : []); // продолжаем партию: про клетки уже рассказывали
+    echo();
     seatPlayers();
     layout();
     cast();
@@ -718,6 +774,9 @@ export function createTable({ view, calm, root, places, pads = false, onChange }
     },
     get until() {
       return until;
+    },
+    get past() {
+      return past;
     },
     seat, relayout, hold, manage, say, whisper,
     hue: (i) => HUES[i],
@@ -797,6 +856,7 @@ export function createTable({ view, calm, root, places, pads = false, onChange }
       relayout();
       if (!game) return;
       seatPlayers();
+      echo();
       const old = paper.querySelector('.ticket');
       if (old && ['offer', 'lot'].includes(game.phase)) {
         old.outerHTML = ticket(game, game.lot ? game.lot.cell : game.players[game.turn].at);
@@ -884,6 +944,8 @@ export function createTable({ view, calm, root, places, pads = false, onChange }
       hand.show(false);
       hide();
       ring();
+      past = [];
+      echo('');
       say('');
       cast(Array.from({ length: count }, () => ({ at: 0 })));
       changed();

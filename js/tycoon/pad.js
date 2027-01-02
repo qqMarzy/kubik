@@ -11,16 +11,18 @@ import { createFist } from '../party/fist.js';
 import { shake } from '../party/shake.js';
 import { sound } from '../sound/sound.js';
 import { CELLS } from './city.js';
-import { createDesk, dealCard } from './desk.js';
+import { LOCK, createDesk, dealCard } from './desk.js';
 import { FEE, raiseOf, rankOf, ranks, reserve, worth } from './game.js';
+import { newsOf } from './news.js';
 import { sign } from './signs.js';
-import { coins, ticket } from './ticket.js';
+import { coins, feeOf, priceOf, ticket } from './ticket.js';
 import { PLACE_NAMES } from './words.js';
 
 const PATIENCE = 2500; // столько ждём, что телевизор ответит на нажатие, потом показываем, как у него
 const SALUTE = 160; // мс между залпами победителя
 const GRACE = 400; // мс после смены экрана кнопки молчат: палец мог целиться ещё в прошлые
 const PAIR = [0, 1];
+const AHEAD = 12; // клеток впереди: дальше два кубика не занесут
 
 const random = (a, b) => a + Math.random() * (b - a);
 
@@ -31,10 +33,11 @@ const random = (a, b) => a + Math.random() * (b - a);
 export function createTycoonPad({ view, calm, root, act, cheers, headline }) {
   root.innerHTML = `
     <div class="words"><h2></h2><p></p></div>
+    <div class="whereabouts"><i class="emblem"></i><p><span></span><b></b></p><ol></ol></div>
     <div class="yard"></div>
     <div class="deed"></div>
     <div class="fling"><button class="call" data-t-label aria-label="Бросить кубики"></button></div>
-    <div class="magnate tile me"><b class="name"></b><span class="cash"></span><i class="things"></i></div>
+    <div class="pouch"><div class="magnate tile me"><b class="name"></b><span class="cash"></span><i class="things"></i></div><button class="key recent"><b></b></button></div>
     <footer class="panel">
       <p class="tally"></p>
       <div class="actions">
@@ -44,9 +47,10 @@ export function createTycoonPad({ view, calm, root, act, cheers, headline }) {
       </div>
     </footer>`;
   translate(root);
-  const [words, yard, deed, fling, mine, panel] = root.children;
+  const [words, here, yard, deed, fling, pouch, panel] = root.children;
   const [title, note] = words.children, [call] = fling.children, [tally, actions] = panel.children;
   const [firstKey, moreKey, extraKey] = actions.children;
+  const [mark, spot, ahead] = here.children, [mine, recent] = pouch.children;
   const hand = createHandful(view, 2, { calm });
   const desk = createDesk({
     root: yard,
@@ -60,6 +64,7 @@ export function createTycoonPad({ view, calm, root, act, cheers, headline }) {
   let now = null; // последнее от телевизора: { play, me, host, people }
   let scene = ''; // 'wait', 'hand', 'air', 'offer', 'lot', 'debt', 'deal' или 'over'
   let town = false; // в свой ход вместо кубиков открыт город
+  let recall = false; // открыто «Что было»
   let sent = null; // нажатие, на которое ещё нет ответа: { step, time }
   let since = 0; // когда сменился экран
   let replied = []; // предложения, на которые уже ответили: телевизор мог ещё не узнать
@@ -131,13 +136,42 @@ export function createTycoonPad({ view, calm, root, act, cheers, headline }) {
     topline();
   }
 
+  /** Где стоит своя фигурка и что впереди: до чего можно дойти за один бросок. Пока она идёт, о новом месте молчим. */
+  function showHere({ game, busy }, i) {
+    const { own, level, pawned, pool, lap, players } = game, { at } = players[i], key = JSON.stringify([at, own, level, pawned, pool, lap, t('Ты здесь')]);
+    if (here.dataset.key === key || (busy && here.dataset.key)) return;
+    here.dataset.key = key;
+    mark.innerHTML = sign(CELLS[at].id);
+    spot.children[0].textContent = t('Ты здесь');
+    spot.children[1].textContent = PLACE_NAMES[CELLS[at].id]();
+    squeeze(spot.children[1]);
+    ahead.innerHTML = Array.from({ length: AHEAD }, (_, k) => {
+      const cell = (at + k + 1) % CELLS.length, { id, price } = CELLS[cell], owner = own[cell], owned = owner >= 0;
+      const text = owner === i ? t('Твоё') : pawned[cell] ? LOCK : priceOf(cell, { owned, pool, rent: owned ? feeOf(game, cell) : 0 });
+      return `<li class="stall${owned ? ` hue-${HUES[owner]}` : price ? '' : ' odd'}" aria-label="${k + 1}: ${PLACE_NAMES[id]()}"><small>${k + 1}</small><i class="emblem">${sign(id)}</i><b>${text}</b></li>`;
+    }).join('');
+  }
+
+  /** «Что было»: пять последних событий, сверху самое новое. */
+  function showPast({ past, game }) {
+    const list = past.slice().reverse().map((one) => Object.assign(newsOf(one, (k) => (game.players[k] || {}).name), { hue: HUES[one.i] }));
+    fill(`past${JSON.stringify(past)}`, () => (list.length ? `<ol class="events">${list.map(({ picture, hue }) => `<li class="hue-${hue}"><i class="emblem">${picture}</i><p><b></b><span></span></p></li>`).join('')}</ol>` : `<p class="remark">${t('Пока ничего не случилось')}</p>`), 'past');
+    deed.querySelectorAll('.events p').forEach((row, k) => {
+      row.children[0].textContent = list[k].title;
+      row.children[1].textContent = list[k].text;
+    });
+  }
+
   /** Своя плитка: имя, монеты, ключи от лифта. Монет стало больше или меньше — телефон вздрогнет. */
   function showMine({ players }, i) {
     const { name, cash, keys, stuck, out } = players[i], [label, sum, things] = mine.children;
     mine.className = `magnate tile me hue-${HUES[i]}`;
     if (label.textContent !== name) label.textContent = name;
     const text = out ? t('банкрот') : coins(cash);
-    if (sum.dataset.html !== text) sum.innerHTML = sum.dataset.html = text;
+    if (sum.dataset.html !== text) {
+      sum.innerHTML = sum.dataset.html = text;
+      squeeze(label); // рядом ещё «Что было», и длинному имени может не хватить места
+    }
     const has = `${sign('key').repeat(Math.min(keys, 2))}${stuck ? sign('lift') : ''}`;
     if (things.dataset.html !== has) things.innerHTML = things.dataset.html = has;
     if (purse >= 0 && purse !== cash && !out) {
@@ -160,6 +194,7 @@ export function createTycoonPad({ view, calm, root, act, cheers, headline }) {
     if (next === 'debt' || next === 'over') desk.close();
     if (next === 'over') replied = []; // в новой партии номера пойдут сначала
     town = next === 'hand' && desk.trading; // ход пришёл, пока составляли обмен: пусть закончит
+    recall = false;
     drawn = '';
     landing = false;
     fist.open();
@@ -199,12 +234,19 @@ export function createTycoonPad({ view, calm, root, act, cheers, headline }) {
   function show() {
     if (!now || !scene) return;
     const { play } = now, { game } = play, i = me(), man = game.players[i], { players } = game, ready = !sent && !landing;
-    const city = scene === 'wait' || scene === 'debt' || ((scene === 'hand' || scene === 'offer' || scene === 'lot') && town);
-    root.dataset.view = city ? 'city' : ['offer', 'lot', 'deal', 'over'].includes(scene) ? 'deed' : 'dice';
+    const city = !recall && (scene === 'wait' || scene === 'debt' || ((scene === 'hand' || scene === 'offer' || scene === 'lot') && town));
+    const placed = !man.out && ['wait', 'hand', 'air'].includes(scene);
+    here.hidden = !placed;
+    recent.hidden = scene !== 'wait' && scene !== 'hand';
+    if (root.classList.contains('aside') !== (city && placed)) {
+      root.classList.toggle('aside', city && placed);
+      [title, spot.children[1]].forEach(squeeze);
+    }
+    root.dataset.view = city ? 'city' : recall || ['offer', 'lot', 'deal', 'over'].includes(scene) ? 'deed' : 'dice';
     [firstKey, moreKey, extraKey].forEach((key) => fillKey(key, ''));
     fillNote(tally, []);
-    call.hidden = !ready || scene !== 'hand' || town;
-    if (scene === 'hand') document.body.classList.toggle('covered', town);
+    call.hidden = !ready || scene !== 'hand' || town || recall;
+    if (scene === 'hand') document.body.classList.toggle('covered', town || recall);
     else document.body.classList.remove('covered');
     const chat = scene === 'wait' || (scene === 'over' && !root.classList.contains('won'));
     if (chat && cheers.parentNode !== panel) panel.insertBefore(cheers, actions);
@@ -214,7 +256,7 @@ export function createTycoonPad({ view, calm, root, act, cheers, headline }) {
       if (man.stuck) {
         if (!fist.held) say(t('Лифт застрял!'), t('Двери откроет дубль, ключ или мастер'));
         fillKey(extraKey, man.keys ? t('Свой ключ') : t('Мастер'), man.keys ? '' : `−${FEE}`, ready && (man.keys > 0 || man.cash >= FEE));
-      } else if (!fist.held) say(t('Твой ход!'), shake.on ? t('Встряхни телефон или смахни кубики') : t('Смахни кубики вверх'));
+      } else if (!fist.held) say(t('Твой ход!'), town || recall ? '' : shake.on ? t('Встряхни телефон или смахни кубики') : t('Смахни кубики вверх'));
       fillKey(firstKey, t('Бросить'), '', ready);
       fillKey(moreKey, town ? t('К кубикам') : t('Дела'));
     } else if (scene === 'offer') {
@@ -241,15 +283,19 @@ export function createTycoonPad({ view, calm, root, act, cheers, headline }) {
     } else if (scene === 'over') showOver(game, i);
     else showWait(play, i);
     if (scene === 'air') say(t('Смотри на телевизор'));
+    showHere(play, i);
+    recent.children[0].textContent = recall ? t('Закрыть') : t('Что было');
+    recent.setAttribute('aria-pressed', recall);
+    if (recall) showPast(play);
     layout();
   }
 
   /** Середина экрана: рисуем заново, только если там другое. */
-  function fill(key, html) {
+  function fill(key, html, look = scene) {
     if (drawn === key + t('Дела')) return;
     drawn = key + t('Дела');
     deed.innerHTML = html();
-    deed.className = `deed is-${scene}`;
+    deed.className = `deed is-${look}`;
     deed.querySelectorAll('.about b').forEach(squeeze);
   }
 
@@ -320,7 +366,7 @@ export function createTycoonPad({ view, calm, root, act, cheers, headline }) {
   const beyond = () => view.spotAt(aim ? aim.x : 0, -140).z;
 
   function roll() {
-    if (sent || landing || scene !== 'hand' || town) return;
+    if (sent || landing || scene !== 'hand' || town || recall) return;
     fist.open();
     flight++;
     scene = 'air';
@@ -334,7 +380,7 @@ export function createTycoonPad({ view, calm, root, act, cheers, headline }) {
     view, hand, call, act, say,
     low: () => mine.getBoundingClientRect().top - 4,
     words: { fly: () => t('Отпустишь — полетят'), stay: () => t('Отпустишь — останутся'), stop: () => t('Остановишься — полетят') },
-    may: () => !sent && !landing && scene === 'hand' && !town,
+    may: () => !sent && !landing && scene === 'hand' && !town && !recall,
     take: () => ({ dice: PAIR, spots: spots() }),
     roll,
     back() {
@@ -347,8 +393,16 @@ export function createTycoonPad({ view, calm, root, act, cheers, headline }) {
 
   /** Открыть город вместо кубиков, карточки или торгов — и обратно. */
   function swap() {
+    recall = false;
     town = !town;
     if (!town) desk.close();
+    drawn = '';
+    show();
+  }
+
+  /** Открыть «Что было» и закрыть. */
+  function look() {
+    recall = !recall;
     drawn = '';
     show();
   }
@@ -363,10 +417,12 @@ export function createTycoonPad({ view, calm, root, act, cheers, headline }) {
     render(now);
   }
 
+  recent.addEventListener('click', () => !early() && look());
   firstKey.addEventListener('click', () => {
     const { play } = now;
     if (early()) return;
     if (scene === 'hand') {
+      if (recall) look();
       if (town) swap();
       roll();
     } else if (scene === 'offer') answer({ do: 'buy' });
@@ -440,6 +496,8 @@ export function createTycoonPad({ view, calm, root, act, cheers, headline }) {
       now = sent = null;
       replied = [];
       scene = drawn = '';
+      recall = false;
+      delete here.dataset.key;
       purse = -1;
       fx.clear();
     },
